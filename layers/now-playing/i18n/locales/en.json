@@ -3,7 +3,7 @@
 		"now-playing": {
 			"showControls": "Show play controls",
 			"nothing": "Nothing playing",
-			"noInfo": "macOS isn't saying what's playing",
+			"noInfo": "The system isn't saying what's playing",
 			"previous": "Previous",
 			"next": "Next",
 			"play": "Play",
@@ -12,8 +12,9 @@
 			"volume": "Volume",
 			"position": "Position in the track",
 			"moveWithMusic": "Move with the music",
-			"moveWithMusicHelp": "The line follows the sound your Mac plays. macOS asks the first time.",
-			"levelsUnsupported": "This system can't share its sound (macOS 14.2 or later)."
+			"moveWithMusicHelp": "The line follows the sound your computer plays.",
+			"macosAsks": "macOS asks the first time.",
+			"levelsUnsupported": "This system can't share its sound."
 		}
 	}
 }

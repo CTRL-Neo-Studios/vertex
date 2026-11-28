@@ -1,5 +1,6 @@
 //! Now Playing's system side (plugin `vertex-media`, for the core plugin `now-playing`): the system's audio as the line's
-//! bands, the output's volume, and the scriptable players' controls (`system.rs`).
+//! bands, the output's volume, what's playing and its controls (`system.rs` per system; every system answers with the
+//! types here, and says what it can do with `media_capabilities`).
 //!
 //! The bands: one capture for the app, started by the first listener and torn down after the last; every ~33 ms a
 //! thread turns the latest samples into `bands::BANDS` levels (0–255) and sends them to each listener as raw bytes. A
@@ -21,9 +22,11 @@ mod tap {
 mod system;
 #[cfg(not(target_os = "macos"))]
 mod system {
-    pub type Volume = ();
-    pub type Player = ();
-    pub type NowPlaying = ();
+    //! A system without Now Playing yet: it can do nothing, and every call says `unsupported`.
+    use crate::{Capabilities, NowPlaying, Player, Volume};
+    pub fn capabilities() -> Capabilities {
+        Capabilities { platform: std::env::consts::OS, levels: false, now_playing: false, volume: false, controls: false }
+    }
     pub fn now_playing() -> Result<Option<NowPlaying>, String> {
         Err("unsupported".into())
     }
@@ -44,7 +47,65 @@ mod system {
     }
 }
 
+/// What this system can do, so the plugin draws only what works. With nothing, the line stays the plain hairline.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    /// `macos`, `windows`, `linux`: what the plugin's words name.
+    pub platform: &'static str,
+    /// `media_levels_listen` can capture the system's sound.
+    pub levels: bool,
+    pub now_playing: bool,
+    pub volume: bool,
+    /// `media_player` can name an app to control.
+    pub controls: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Volume {
+    /// 0–1.
+    pub volume: f32,
+    pub muted: bool,
+}
+
+/// A track as the system reports it. `elapsed` is the position at `timestamp`; the position now is
+/// `elapsed + rate × (now − timestamp)`.
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct NowPlaying {
+    /// The app playing: a bundle id on macOS.
+    pub app: Option<String>,
+    pub playing: bool,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    /// Seconds.
+    pub duration: Option<f64>,
+    pub elapsed: Option<f64>,
+    pub rate: Option<f64>,
+    /// ISO 8601.
+    pub timestamp: Option<String>,
+}
+
+/// The app the popover's controls go to, as `media_command` and `media_seek` name it, and what it lets them do.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Player {
+    pub app: String,
+    /// `playing` or `paused`.
+    pub state: String,
+    pub can: Can,
+}
+
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct Can {
+    pub play_pause: bool,
+    pub next: bool,
+    pub previous: bool,
+    pub seek: bool,
+}
+
 pub use bands::BANDS;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -70,6 +131,7 @@ pub const GRANTS: api::Grants = &[(
         "vertex-media:allow-media-command",
         "vertex-media:allow-media-now-playing",
         "vertex-media:allow-media-seek",
+        "vertex-media:allow-media-capabilities",
     ],
 )];
 
@@ -219,9 +281,15 @@ fn media_levels_stop(levels: State<'_, Levels>, id: u32) {
     levels.stop(id);
 }
 
+/// What this system can do (`Capabilities`): the plugin asks once and draws only that.
+#[tauri::command]
+fn media_capabilities() -> Capabilities {
+    system::capabilities()
+}
+
 /// The default output's volume (0–1) and mute; `unsupported` for a device without a volume.
 #[tauri::command]
-async fn media_volume() -> Result<system::Volume, String> {
+async fn media_volume() -> Result<Volume, String> {
     api::blocking(system::volume).await
 }
 
@@ -230,34 +298,34 @@ async fn media_set_volume(volume: f32) -> Result<(), String> {
     api::blocking(move || system::set_volume(volume)).await
 }
 
-/// Music or Spotify, when one is running and playing or paused; `null` otherwise (no controls to draw).
+/// The app the controls go to and what it allows; `null` when there's none (no controls to draw).
 #[tauri::command]
-async fn media_player() -> Result<Option<system::Player>, String> {
+async fn media_player() -> Result<Option<Player>, String> {
     api::blocking(system::player).await
 }
 
-/// `play_pause`, `next` or `previous` to `music` or `spotify`.
+/// `play_pause`, `next` or `previous` to the `app` `media_player` named; `not-playing` when another app plays now.
 #[tauri::command]
 async fn media_command(app: String, command: String) -> Result<(), String> {
     api::blocking(move || system::command(&app, &command)).await
 }
 
-/// Moves `music`'s or `spotify`'s track to `seconds`.
+/// Moves the `app`'s track to `seconds`; `not-playing` as `media_command`.
 #[tauri::command]
 async fn media_seek(app: String, seconds: f64) -> Result<(), String> {
     api::blocking(move || system::seek(&app, seconds)).await
 }
 
-/// The track macOS says is playing (any app): title, artist, position, the app's bundle id; `null` when none;
-/// `unsupported` when macOS won't say. One call is ~80 ms; the popover asks while it's open.
+/// The track the system says is playing (any app): title, artist, position, the app; `null` when none; `unsupported`
+/// when the system won't say. One call is ~80 ms on macOS; the popover asks while it's open.
 #[tauri::command]
-async fn media_now_playing() -> Result<Option<system::NowPlaying>, String> {
+async fn media_now_playing() -> Result<Option<NowPlaying>, String> {
     api::blocking(system::now_playing).await
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("vertex-media")
-        .invoke_handler(tauri::generate_handler![media_levels_listen, media_levels_stop, media_volume, media_set_volume, media_player, media_command, media_now_playing, media_seek])
+        .invoke_handler(tauri::generate_handler![media_capabilities, media_levels_listen, media_levels_stop, media_volume, media_set_volume, media_player, media_command, media_now_playing, media_seek])
         .setup(|app, _api| {
             app.manage(Levels::default());
             api::grant(app, PLUGIN, GRANTS);

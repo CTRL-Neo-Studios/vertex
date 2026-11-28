@@ -3,11 +3,11 @@
  * Now Playing's line: the rest of a pane's action row (`ctx.views.paneRule`). Dots at rest; with "Move with the
  * music" on and sound playing, each dot a bar grown both ways from the middle, tallest in the middle of the line and
  * nothing at its ends (`heights`). Drawn on a canvas, only while something moves. Primary when hovered or open; a
- * click opens the play controls.
+ * click opens the play controls. On a system Now Playing can do nothing on (`capabilities`), the row's plain hairline.
  */
 import type {PaneRuleProps} from '#shared/plugin/api'
-import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from 'vue'
-import {levels, useLevels} from '../lib/media'
+import {computed, onBeforeUnmount, ref, useTemplateRef, watch} from 'vue'
+import {anything, levels, useCapabilities, useLevels} from '../lib/media'
 import {ease, heights} from '../lib/shape'
 import {nowPlayingContext} from '../plugin'
 
@@ -15,7 +15,10 @@ defineProps<PaneRuleProps>()
 
 const {t} = useI18n()
 const ctx = nowPlayingContext()
-const on = computed(() => ctx.config.value.visualizer)
+const caps = useCapabilities()
+/** Anything to draw on this system; until it's known, and with nothing, the row's hairline. */
+const live = computed(() => anything(caps.value))
+const on = computed(() => ctx.config.value.visualizer && !!caps.value?.levels)
 const open = ref(false)
 const hovered = ref(false)
 const lit = computed(() => hovered.value || open.value)
@@ -65,7 +68,11 @@ const resize = new ResizeObserver(([entry]) => {
     el.height = Math.round(size.height * devicePixelRatio)
     redraw()
 })
-onMounted(() => canvas.value && resize.observe(canvas.value))
+// The canvas comes and goes with `live`.
+watch(canvas, (el, old) => {
+    if (old) resize.unobserve(old)
+    if (el) resize.observe(el)
+})
 
 let release: (() => void) | undefined
 watch(on, (yes) => {
@@ -85,7 +92,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UPopover v-model:open="open" :content="{side: 'bottom', align: 'center', sideOffset: 6}">
+  <div v-if="!live" class="absolute inset-x-0 top-1/2 border-t border-default" data-now-playing-hairline/>
+  <UPopover v-else v-model:open="open" :content="{side: 'bottom', align: 'center', sideOffset: 6}">
     <UTooltip :text="t('plugins.now-playing.showControls')" :disabled="open" :content="{side: 'top'}">
       <button
         type="button"

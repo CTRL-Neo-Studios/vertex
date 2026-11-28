@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the media_capabilities command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-capabilities",
+          "markdownDescription": "Enables the media_capabilities command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_capabilities command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-capabilities",
+          "markdownDescription": "Denies the media_capabilities command without any pre-configured scope."
+        },
+        {
           "description": "Enables the media_command command without any pre-configured scope.",
           "type": "string",
           "const": "allow-media-command",

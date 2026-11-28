@@ -2,6 +2,8 @@
 //! by their scripting (`osascript`), asked only while running so nothing is launched. Media keys and MediaRemote's
 //! commands sent by an app reach no player on macOS 27 (the App Plugins Plan, B0).
 
+use crate::{Can, Capabilities, NowPlaying, Player, Volume};
+use objc2::runtime::AnyClass;
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_audio::{
     kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar, kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
@@ -9,16 +11,20 @@ use objc2_core_audio::{
     AudioObjectID, AudioObjectPropertyAddress, AudioObjectSetPropertyData,
 };
 use objc2_foundation::NSString;
-use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::process::Command;
 use std::ptr::{self, NonNull};
 
-#[derive(Serialize, Debug, PartialEq)]
-pub struct Volume {
-    /// 0–1.
-    pub volume: f32,
-    pub muted: bool,
+/// What macOS gives here: levels from macOS 14.2 (the tap), now playing through `osascript`, the output's volume when
+/// it has one, controls for Music and Spotify.
+pub fn capabilities() -> Capabilities {
+    Capabilities {
+        platform: "macos",
+        levels: AnyClass::get(c"CATapDescription").is_some(),
+        now_playing: true,
+        volume: output().is_ok_and(|d| !volume_elements(d).is_empty()),
+        controls: true,
+    }
 }
 
 fn address(selector: u32, scope: u32, element: u32) -> AudioObjectPropertyAddress {
@@ -86,12 +92,8 @@ pub fn set_volume(volume: f32) -> Result<(), String> {
 /// The players Vertex may control, by the name the plugin uses and their bundle id.
 pub const PLAYERS: &[(&str, &str)] = &[("music", "com.apple.Music"), ("spotify", "com.spotify.client")];
 
-#[derive(Serialize, Debug, PartialEq)]
-pub struct Player {
-    pub app: &'static str,
-    /// `playing` or `paused`.
-    pub state: String,
-}
+/// Music and Spotify script all four controls.
+const SCRIPTED: Can = Can { play_pause: true, next: true, previous: true, seek: true };
 
 fn running(bundle: &str) -> bool {
     NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(bundle)).count() > 0
@@ -131,24 +133,6 @@ if (info.isNil()) 'null'; else {
 }
 "#;
 
-/// A track as macOS reports it. `elapsed` is the position at `timestamp`; the position now is
-/// `elapsed + rate × (now − timestamp)`.
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
-pub struct NowPlaying {
-    /// The bundle id of the app playing.
-    pub app: Option<String>,
-    pub playing: bool,
-    pub title: Option<String>,
-    pub artist: Option<String>,
-    pub album: Option<String>,
-    /// Seconds.
-    pub duration: Option<f64>,
-    pub elapsed: Option<f64>,
-    pub rate: Option<f64>,
-    /// ISO 8601.
-    pub timestamp: Option<String>,
-}
-
 fn parse_now_playing(json: &str) -> Result<Option<NowPlaying>, String> {
     serde_json::from_str(json).map_err(|e| format!("now playing: {e}"))
 }
@@ -174,7 +158,7 @@ pub fn player() -> Result<Option<Player>, String> {
 
 fn pick(now: Option<&str>, states: &[(&'static str, &str, String)]) -> Option<Player> {
     let candidates: Vec<_> = states.iter().filter(|(_, bundle, _)| now.is_none_or(|n| n == *bundle)).collect();
-    let with = |state: &str| candidates.iter().find(|(_, _, s)| s == state).map(|(app, _, s)| Player { app, state: s.clone() });
+    let with = |state: &str| candidates.iter().find(|(_, _, s)| s == state).map(|(app, _, s)| Player { app: app.to_string(), state: s.clone(), can: SCRIPTED });
     with("playing").or_else(|| with("paused"))
 }
 
@@ -188,10 +172,17 @@ pub fn script(command: &str) -> Option<&'static str> {
     }
 }
 
-/// The bundle id of a player Vertex controls, by the plugin's name for it, if it's running.
+/// The bundle id of a player Vertex controls, by the plugin's name for it, if it's running and still the one macOS says
+/// is playing (`not-playing` otherwise: a click mustn't land on an app the popover wasn't showing).
 fn controlled(app: &str) -> Result<&'static str, String> {
     let bundle = PLAYERS.iter().find(|(name, _)| *name == app).map(|(_, b)| *b).ok_or_else(|| format!("not a player Vertex controls: {app:?}"))?;
-    if running(bundle) { Ok(bundle) } else { Err(format!("{app} isn't running")) }
+    if !running(bundle) {
+        return Err(format!("{app} isn't running"));
+    }
+    if now_playing().ok().flatten().and_then(|n| n.app).is_some_and(|now| now != bundle) {
+        return Err("not-playing".into());
+    }
+    Ok(bundle)
 }
 
 pub fn command(app: &str, command: &str) -> Result<(), String> {
@@ -227,13 +218,14 @@ mod tests {
         let music_paused = ("music", "com.apple.Music", "paused".to_string());
         let spotify_playing = ("spotify", "com.spotify.client", "playing".to_string());
         let both = [music_paused.clone(), spotify_playing.clone()];
+        let player = |app: &str, state: &str| Some(Player { app: app.into(), state: state.into(), can: SCRIPTED });
         // Cider plays while Music sits paused: no controls.
         assert_eq!(pick(Some("sh.cider.genten.mac"), &[music_paused.clone()]), None);
         // macOS names one of the two: that one, even paused while the other plays.
-        assert_eq!(pick(Some("com.apple.Music"), &both), Some(Player { app: "music", state: "paused".into() }));
+        assert_eq!(pick(Some("com.apple.Music"), &both), player("music", "paused"));
         // macOS can't say: playing first, else paused.
-        assert_eq!(pick(None, &both), Some(Player { app: "spotify", state: "playing".into() }));
-        assert_eq!(pick(None, &[music_paused]), Some(Player { app: "music", state: "paused".into() }));
+        assert_eq!(pick(None, &both), player("spotify", "playing"));
+        assert_eq!(pick(None, &[music_paused]), player("music", "paused"));
         assert_eq!(pick(None, &[]), None);
     }
 

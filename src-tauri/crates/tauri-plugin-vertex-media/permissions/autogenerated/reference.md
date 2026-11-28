@@ -10,6 +10,32 @@
 <tr>
 <td>
 
+`vertex-media:allow-media-capabilities`
+
+</td>
+<td>
+
+Enables the media_capabilities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex-media:deny-media-capabilities`
+
+</td>
+<td>
+
+Denies the media_capabilities command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex-media:allow-media-command`
 
 </td>
