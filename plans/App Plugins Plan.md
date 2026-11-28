@@ -411,7 +411,34 @@ output's `IAudioEndpointVolume`.
 
 #### Acceptance
 - [ ] The kernel compiles and its tests pass on `windows-latest`, before any Windows code is written (today's stubs).
+  (The workflow is written; it hasn't run: it needs a push, which is the user's.)
 - [ ] On macOS nothing changes (B3's checks, quickly again); with every capability off, the row is the hairline.
+  (macOS checked; the hairline path not seen, as macOS has every capability.)
+
+#### As built
+- **Kernel:** the types every system answers with moved to `lib.rs` (`Capabilities`, `Volume`, `NowPlaying`, `Player`
+  with `can: Can`); `Player.app` is a `String` (a Windows app id isn't one of two names). `media_capabilities()` →
+  `{platform, levels, nowPlaying, volume, controls}`: macOS says levels if `CATapDescription` exists, volume if the
+  output has one, the rest true; any other system all false. On macOS `can` is all four for Music and Spotify, and a
+  command or seek is refused with `not-playing` when macOS names another app as playing (one more `osascript`, ~60
+  ms). Granted to session windows. 7 tests (the pick test now checks `can`).
+- **Plugin:** `useCapabilities()` asks once per window. The line draws the plain hairline until they're known and
+  where there are none (`data-now-playing-hairline`); it listens for levels only where `levels`. The popover draws
+  each button and the seek slider only where `can` allows; "Play controls work with Music and Spotify" and "macOS
+  asks the first time." only on macOS; the switch only where `levels`; a refused control just refreshes. Strings:
+  "The system isn't saying what's playing", "The line follows the sound your computer plays.", new `macosAsks`,
+  "This system can't share its sound." (en, zh-CN).
+- **Windows check:** `.github/workflows/windows-check.yml` (pull requests touching `src-tauri/**`,
+  `layers/now-playing/**` or itself, and by hand): `windows-latest`, stable Rust, an empty `.output/public` for
+  `generate_context!`, `cargo check --workspace --all-targets`, `cargo test -p tauri-plugin-vertex-media`. Checking
+  for `x86_64-pc-windows-msvc` here fails in `ring`'s build script (no MSVC C compiler), so CI is the only check.
+- **Checked:** crate tests (7), `cargo check --workspace`, Vertex typecheck 7 (baseline), plugin tests 5. In `tauri
+  dev` on macOS: `media_capabilities` → all true, `macos`; the line (not the hairline); the popover with Cider
+  playing: title, 8:35 / 15:53, the Music-and-Spotify note, no buttons, the switch with "… your computer plays.
+  macOS asks the first time." (a lost space before "macOS" found and fixed). Music wasn't running, so its buttons
+  weren't seen again.
+- **Not done:** the Settings page still shows "Move with the music" on every system (the manifest's schema can't
+  depend on capabilities).
 
 ### B4b: Windows levels
 
