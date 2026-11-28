@@ -1,5 +1,6 @@
 import { openUrl, openPath } from "@tauri-apps/plugin-opener"
 import { vertexInvoke } from "~/utils/vertexInvoke"
+import type {PossiblyRef} from "#shared/types/types"
 
 /**
  * Opens a web or mail link in the default app. Anything else is refused: links come from notes, diagrams, bases
