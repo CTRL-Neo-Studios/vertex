@@ -410,8 +410,10 @@ output's `IAudioEndpointVolume`.
   `cargo check --target x86_64-pc-windows-msvc -p tauri-plugin-vertex-media` where it works without MSVC.
 
 #### Acceptance
-- [ ] The kernel compiles and its tests pass on `windows-latest`, before any Windows code is written (today's stubs).
-  (The workflow is written; it hasn't run: it needs a push, which is the user's.)
+- [x] The kernel compiles and its tests pass on `windows-latest`, before any Windows code is written (today's stubs).
+  (Run 46303591718, from draft PR #62, 29 Nov: `cargo check --workspace --all-targets` in 2 min 57 s, the media
+  crate's 4 tests that aren't macOS-only passed, no compiler warnings; 6.5 min in all. A manual run can't start
+  until the workflow is on `dev`.)
 - [ ] On macOS nothing changes (B3's checks, quickly again); with every capability off, the row is the hairline.
   (macOS checked; the hairline path not seen, as macOS has every capability.)
 
