@@ -532,6 +532,10 @@ output's `IAudioEndpointVolume`.
 Run by the user on their x86_64 Windows 11 PC (20 Nov), after the Windows check on PR #62 passes for B4d's push.
 Without this run B4 isn't done: everything before it is only compiled.
 
+**The Windows check passed** for B4c (run 46500719655, `88d213e`) and B4d (run 46500998168, `4672050`): the kernel
+builds, no warnings, and the media crate's 8 tests pass on Windows, the 4 Windows-only ones among them (the ISO
+conversion, a bad control or position refused, the mix formats, the mono mix).
+
 **Setup:** the repo at `t32/refactor/plugins`, `bun install`, Rust (stable, MSVC), then `bun tauri dev`. Open any
 workspace; the line is the end of the left panel's action row.
 
