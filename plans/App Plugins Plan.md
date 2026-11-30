@@ -452,7 +452,28 @@ output's `IAudioEndpointVolume`.
 
 #### Acceptance
 - [ ] Music playing: 30 frames a second that follow it; paused: a zero frame, then none; the last listener gone:
-  the capture thread ends. Under 1% of a core.
+  the capture thread ends. Under 1% of a core. (On the user's Windows PC, in B4e.)
+
+#### As built (compiled, not run)
+- `loopback.rs`, chosen as `mod tap` on Windows (`#[path]`), with the macOS tap's interface (`start(ring) -> Tap`,
+  `sample_rate`, stops on drop), so `Levels` is unchanged. `windows` 0.62.2 (the version Tauri already builds: one
+  line in `Cargo.lock`), Win32 audio and COM features.
+- A thread of its own (COM multithreaded): opens the default render endpoint (`eRender`, `eConsole`) in shared
+  loopback mode at its mix format with a 200 ms buffer, reports the first open's result (rate, or the error) back
+  to `start`, then every 10 ms drains each packet into the ring (mixed to mono; `AUDCLNT_BUFFERFLAGS_SILENT` packets
+  skipped, so a pause reads as silence). Polling rather than WASAPI's event: loopback's event isn't signalled on
+  older Windows 10.
+- **Formats:** 32-bit float, 16- and 32-bit PCM, plain or `WAVE_FORMAT_EXTENSIBLE` (the sub-format GUID's first word
+  is the tag); anything else (24-bit packed) refuses with the tag and size, which the switch shows.
+- **The output changing:** a failed drain (device unplugged or disabled) drops the capture; once a second the default
+  output's id is compared, and a different one (or none open) is opened. ponytail: the sample rate is the first
+  open's; a switch to another rate shifts the bands until the line is switched off and on.
+- `media_capabilities` on Windows: `levels: true`, the rest false (B4c, B4d), so the line moves and its popover has
+  the switch and "The system isn't saying what's playing".
+- **Checked:** on macOS the crate's 7 tests. For Windows, `loopback.rs` in a throwaway crate (`cargo check --target
+  x86_64-pc-windows-msvc --all-targets`), which found a packed field formatted by reference (fixed); the kernel
+  itself can't be checked for Windows here (`ring` needs MSVC), so the workflow on the next push is its check, with
+  2 more tests (`kind`, `mono`) that only run on Windows.
 
 ### B4c: Windows now playing, controls and seek
 
