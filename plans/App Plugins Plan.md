@@ -515,12 +515,42 @@ output's `IAudioEndpointVolume`.
 - `IAudioEndpointVolume` on the default render endpoint: get, set, and unmute above 0, as on macOS.
 
 #### Acceptance
-- [ ] The slider moves the system volume; a change from the flyout shows in the open popover within a poll.
+- [ ] The slider moves the system volume; a change from the flyout shows in the open popover within a poll. (On the
+  user's Windows PC, in B4e.)
+
+#### As built (compiled, not run)
+- `system_windows.rs`: `IAudioEndpointVolume` activated on the default output (`default_output`, now
+  `pub(crate)` in `loopback.rs`, shared); `volume` reads `GetMasterVolumeLevelScalar` and `GetMute`; `set_volume`
+  clamps to 0–1, sets the scalar, and unmutes above 0. No output → `unsupported`. `media_capabilities` says
+  `volume` when the endpoint volume opens; it's now `async` on the blocking pool (on Windows the main thread is
+  WebView2's STA, and it now opens a device). The COM setup (`CoIncrementMTAUsage`, once) is shared by SMTC and the
+  volume. `windows` gets `Win32_Media_Audio_Endpoints`.
+- **Checked:** macOS crate tests (7), `cargo check --workspace`; both Windows files against stand-ins for
+  `x86_64-pc-windows-msvc`: clean. The kernel's Windows check is the push.
 
 ### B4e: Checked on Windows
-- Run by the user on their x86_64 Windows 11 PC (20 Nov): `bun tauri dev` there, or the release build from `main`.
-  Each of B4b–B4d's boxes, then B3's (line in two windows, typing with the line moving). Without that run B4 isn't
-  done: everything before it is only compiled.
+Run by the user on their x86_64 Windows 11 PC (20 Nov), after the Windows check on PR #62 passes for B4d's push.
+Without this run B4 isn't done: everything before it is only compiled.
+
+**Setup:** the repo at `t32/refactor/plugins`, `bun install`, Rust (stable, MSVC), then `bun tauri dev`. Open any
+workspace; the line is the end of the left panel's action row.
+
+**The run, each with what to see:**
+1. **Nothing playing:** dots. Hover: primary colour, "Show play controls". Click: "Nothing playing", the volume
+   slider at the system's level, the "Move with the music" switch (no "macOS asks" line, no Music-and-Spotify note).
+2. **Spotify playing**, switch on: the bars move with the music (no permission asked); pause in Spotify: they settle
+   to dots within about half a second. The popover: title, artist, the bar moving, previous / pause / next, a
+   draggable bar. Each button and a drag do what they say in Spotify.
+3. **A YouTube tab** in Edge or Chrome playing (pause Spotify): its title and controls; whatever the tab doesn't
+   allow (often previous) has no button.
+4. **Media Player** with a local file: the same.
+5. **Volume:** drag the slider (Windows' volume flyout follows); change it in the flyout (the open popover follows
+   within about 2 s); at 0 the icon is crossed out; raising it unmutes.
+6. **Switch outputs** (speakers ↔ headphones) while the line moves: it keeps moving within about a second.
+7. **Two workspace windows**: both lines move. **Typing** in a note with the line moving: no stutter.
+8. **Task Manager** with the line moving: Vertex's CPU about as without it (the capture is under 1% of a core).
+
+Report what differs, with a screenshot where it helps.
 
 ## Not in this plan
 
