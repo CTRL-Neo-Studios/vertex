@@ -23,12 +23,15 @@ mod tap {
 }
 #[cfg(target_os = "macos")]
 mod system;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "system_windows.rs"]
+mod system;
+#[cfg(not(any(target_os = "macos", windows)))]
 mod system {
-    //! A system without Now Playing's popover yet: Windows has levels (`loopback.rs`), the rest says `unsupported`.
+    //! A system without Now Playing yet: it can do nothing, and every call says `unsupported`.
     use crate::{Capabilities, NowPlaying, Player, Volume};
     pub fn capabilities() -> Capabilities {
-        Capabilities { platform: std::env::consts::OS, levels: cfg!(windows), now_playing: false, volume: false, controls: false }
+        Capabilities { platform: std::env::consts::OS, levels: false, now_playing: false, volume: false, controls: false }
     }
     pub fn now_playing() -> Result<Option<NowPlaying>, String> {
         Err("unsupported".into())
