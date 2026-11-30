@@ -1,28 +1,35 @@
 //! Now Playing on Windows: the System Media Transport Controls (what the media flyout by the volume shows), so any app
 //! that publishes to them (Spotify, browsers, most players) gives its track and takes play/pause, next, previous and
-//! seek, as far as it allows each. Asked of the current session, the one the flyout shows. Volume is B4d's.
+//! seek, as far as it allows each. Asked of the current session, the one the flyout shows. The volume is the default
+//! output's endpoint volume.
 
+use crate::tap::default_output;
 use crate::{Can, Capabilities, NowPlaying, Player, Volume};
 use std::sync::LazyLock;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
-use windows::Win32::System::Com::CoIncrementMTAUsage;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::System::Com::{CoIncrementMTAUsage, CLSCTX_ALL};
 
 pub fn capabilities() -> Capabilities {
-    Capabilities { platform: "windows", levels: true, now_playing: true, volume: false, controls: true }
+    Capabilities { platform: "windows", levels: true, now_playing: true, volume: endpoint_volume().is_ok(), controls: true }
+}
+
+/// The calls come from Tauri's blocking pool, whose threads never set up COM: keeping a multithreaded apartment for
+/// the process lets any thread call COM and WinRT. Taken once, never let go.
+fn mta() {
+    static MTA: LazyLock<()> = LazyLock::new(|| {
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
+    LazyLock::force(&MTA);
 }
 
 /// The session the flyout shows; `None` when nothing has one. `unsupported` when the system has no such controls
 /// (Windows before 10 1809, or Windows Server without the media feature).
 fn session() -> Result<Option<Session>, String> {
-    // The calls come from Tauri's blocking pool, whose threads never set up COM: keeping a multithreaded apartment
-    // for the process lets any thread call WinRT. Taken once, never let go.
-    static MTA: LazyLock<()> = LazyLock::new(|| {
-        let _ = unsafe { CoIncrementMTAUsage() };
-    });
-    LazyLock::force(&MTA);
+    mta();
     let manager = Manager::RequestAsync().and_then(|op| op.join()).map_err(|_| "unsupported".to_string())?;
     // No session is a null, which `windows` gives as an error.
     Ok(manager.GetCurrentSession().ok())
@@ -139,12 +146,33 @@ pub fn seek(app: &str, seconds: f64) -> Result<(), String> {
     done(session.TryChangePlaybackPositionAsync(start + (seconds * TICKS) as i64).and_then(|op| op.join()))
 }
 
-pub fn volume() -> Result<Volume, String> {
-    Err("unsupported".into())
+/// The default output's volume control; `unsupported` when there's no output.
+fn endpoint_volume() -> Result<IAudioEndpointVolume, String> {
+    mta();
+    let device = default_output().map_err(|_| "unsupported".to_string())?;
+    unsafe { device.Activate(CLSCTX_ALL, None) }.map_err(|_| "unsupported".to_string())
 }
 
-pub fn set_volume(_: f32) -> Result<(), String> {
-    Err("unsupported".into())
+pub fn volume() -> Result<Volume, String> {
+    let control = endpoint_volume()?;
+    unsafe {
+        Ok(Volume {
+            volume: control.GetMasterVolumeLevelScalar().map_err(|e| e.to_string())?,
+            muted: control.GetMute().map_err(|e| e.to_string())?.as_bool(),
+        })
+    }
+}
+
+/// Sets the volume; above zero it also unmutes, as the system's own slider does.
+pub fn set_volume(volume: f32) -> Result<(), String> {
+    let control = endpoint_volume()?;
+    unsafe {
+        control.SetMasterVolumeLevelScalar(volume.clamp(0.0, 1.0), std::ptr::null()).map_err(|e| e.to_string())?;
+        if volume > 0.0 && control.GetMute().is_ok_and(|m| m.as_bool()) {
+            control.SetMute(false, std::ptr::null()).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

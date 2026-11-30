@@ -132,7 +132,8 @@ fn mono(kind: Kind, data: &[u8], channels: usize) -> impl ExactSizeIterator<Item
     })
 }
 
-fn default_output() -> Result<IMMDevice, String> {
+/// The default output device; also the volume's (`system_windows.rs`).
+pub(crate) fn default_output() -> Result<IMMDevice, String> {
     unsafe {
         let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.to_string())?;
         enumerator.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|_| "no output device".to_string())

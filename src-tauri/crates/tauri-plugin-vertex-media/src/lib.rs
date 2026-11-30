@@ -287,10 +287,11 @@ fn media_levels_stop(levels: State<'_, Levels>, id: u32) {
     levels.stop(id);
 }
 
-/// What this system can do (`Capabilities`): the plugin asks once and draws only that.
+/// What this system can do (`Capabilities`): the plugin asks once and draws only that. Off the main thread: it opens
+/// the output device to see whether it has a volume.
 #[tauri::command]
-fn media_capabilities() -> Capabilities {
-    system::capabilities()
+async fn media_capabilities() -> Result<Capabilities, String> {
+    api::blocking(|| Ok(system::capabilities())).await
 }
 
 /// The default output's volume (0–1) and mute; `unsupported` for a device without a volume.
