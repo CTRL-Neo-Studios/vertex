@@ -485,7 +485,29 @@ output's `IAudioEndpointVolume`.
 #### Acceptance
 - [ ] With Spotify, then a browser tab (YouTube), then the Windows Media Player: title, artist and position read;
   play/pause, next, previous and seek do what they say where the app allows them; buttons it doesn't allow aren't
-  drawn.
+  drawn. (On the user's Windows PC, in B4e.)
+
+#### As built (compiled, not run)
+- **B4b's run:** run 46499339903 on the push of `03bd7a0` passed: the kernel builds for Windows and the loopback's
+  two tests (`kind`, `mono`) pass there.
+- `system_windows.rs` (not `smtc.rs`: it's the whole Windows `system` module, volume included in B4d), chosen with
+  `#[path]` on Windows; `windows` gets `Foundation` and `Media_Control`. Every call takes the current session (the one
+  the flyout shows) through `GlobalSystemMediaTransportControlsSessionManager::RequestAsync().join()` on the blocking
+  pool, with `CoIncrementMTAUsage` once for the process (the pool's threads never set up COM).
+  - `now_playing`: app = `SourceAppUserModelId`; title, artist, album from the media properties (empty → none);
+    duration `EndTime − StartTime`, elapsed `Position − StartTime` (100 ns ticks); `timestamp` from
+    `LastUpdatedTime`, written as ISO 8601 by a civil-from-days conversion (no date crate); rate the playback rate
+    while playing, else 0.
+  - `player`: the session's app, `playing` or else `paused`, `can` from its controls' `IsPlayPauseToggleEnabled`,
+    `IsNextEnabled`, `IsPreviousEnabled`, `IsPlaybackPositionEnabled`.
+  - `command` / `seek`: an unknown control or a bad position refused first; then `not-playing` unless the current
+    session is the `app` named; `TryTogglePlayPause`, `TrySkipNext`, `TrySkipPrevious`,
+    `TryChangePlaybackPosition(StartTime + seconds)`; an app answering `false` is `refused`.
+  - `media_capabilities` on Windows: levels, now playing and controls; volume still false (B4d).
+- **Checked:** macOS crate tests (7) and `cargo check --workspace`; `loopback.rs` and `system_windows.rs` against
+  stand-in types in a throwaway crate, `cargo check --target x86_64-pc-windows-msvc --all-targets`: clean. Two tests
+  that only run on Windows: the ISO conversion (1970, 2000-02-29, a WinRT time from 2026), and a bad control or
+  position refused before any app is asked. The workflow on the next push is the kernel's Windows check.
 
 ### B4d: Windows volume
 
