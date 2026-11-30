@@ -6082,6 +6082,7 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "tauri-plugin-vertex",
+ "windows 0.62.2",
 ]
 
 [[package]]
