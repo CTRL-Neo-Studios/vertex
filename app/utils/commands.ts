@@ -1,11 +1,14 @@
+import {shallowReactive} from 'vue'
+import type {MenuSection, PluginCommand} from '#shared/plugin/api'
+
 /**
- * App commands: the single source for the native menu (and anything else that lists actions).
+ * App commands: the single source for the native menu and the palette's Commands group.
  *
- * Components register the commands they can actually perform while mounted. The menu is rebuilt from
- * what is registered, so an item is only enabled when something handles it — no more menu entries that
- * silently do nothing.
+ * The kernel's menu items are `MENU_LAYOUT`; components register the handlers they can actually perform while mounted
+ * (`useCommands`), so an item is only enabled when something handles it. Plugins register whole commands
+ * (`registerCommand`, through `ctx.commands`), placed in the kernel's groups after the kernel's items.
  */
-export type MenuSection = 'app' | 'file' | 'edit' | 'view' | 'help'
+export type {MenuSection}
 
 export interface Command {
     id: string
@@ -29,10 +32,6 @@ export const MENU_LAYOUT: {id: string, section: MenuSection, group: number, labe
 
     {id: 'file.newFile', section: 'file', group: 0, label: 'app.commands.newFile', accelerator: 'CmdOrCtrl+N'},
     {id: 'file.newFolder', section: 'file', group: 0, label: 'app.commands.newFolder', accelerator: 'CmdOrCtrl+Shift+N'},
-    {id: 'file.newCanvas', section: 'file', group: 0, label: 'app.commands.newCanvas'},
-    {id: 'file.newBase', section: 'file', group: 0, label: 'app.commands.newBase'},
-    {id: 'file.newWorkflow', section: 'file', group: 0, label: 'app.commands.newWorkflow'},
-    {id: 'file.newChat', section: 'file', group: 0, label: 'app.commands.newChat', accelerator: 'CmdOrCtrl+Shift+L'},
     {id: 'file.newWorkspace', section: 'file', group: 1, label: 'app.commands.newWorkspace'},
     {id: 'file.openFile', section: 'file', group: 1, label: 'app.commands.openFile', accelerator: 'CmdOrCtrl+O'},
     {id: 'file.openFolder', section: 'file', group: 1, label: 'app.commands.openFolder', accelerator: 'CmdOrCtrl+Shift+O'},
@@ -60,12 +59,38 @@ export interface MenuEntry extends MenuLayoutItem {
     enabled: boolean
 }
 
-/** Resolves the menu: one entry per layout item, enabled only when a handler is registered and allows it. */
-export function resolveMenu(handlers: CommandHandlers): MenuEntry[] {
-    return MENU_LAYOUT.map(item => {
+/** A plugin's command, its id `<plugin>:<id>`. */
+export interface RegisteredCommand extends PluginCommand {
+    plugin: string
+}
+
+/** This window's registered commands, by id. */
+export const registeredCommands = shallowReactive(new Map<string, RegisteredCommand>())
+
+/** Adds a command; returns its removal. A second command with the same id is an error. */
+export function registerCommand(command: RegisteredCommand): () => void {
+    if (registeredCommands.has(command.id)) throw new Error(`the command ${command.id} is already registered`)
+    registeredCommands.set(command.id, command)
+    return () => {
+        if (registeredCommands.get(command.id) === command) registeredCommands.delete(command.id)
+    }
+}
+
+/**
+ * Resolves the menu: one entry per layout item, enabled only when a handler is registered and allows it; and the
+ * registered commands that ask for the menu (default group 100, at the end). Within a group, the kernel's items come
+ * first, then registered ones in registration order.
+ */
+export function resolveMenu(handlers: CommandHandlers, registered: Iterable<RegisteredCommand> = []): MenuEntry[] {
+    const kernel = MENU_LAYOUT.map(item => {
         const handler = handlers[item.id]
         return {...item, run: handler?.run, enabled: !!handler && (handler.enabled?.() ?? true)}
     })
+    const plugin = [...registered]
+        .filter(c => c.menu)
+        .map(c => ({id: c.id, section: c.menu!.section, group: c.menu!.group ?? 100, label: c.label, accelerator: c.accelerator, run: c.run, enabled: c.enabled?.() ?? true}))
+    // A stable sort by group: `menuSections` splits sections, keeping this order within each.
+    return [...kernel, ...plugin].sort((a, b) => a.group - b.group)
 }
 
 /** Groups resolved entries into sections; `null` marks a separator between groups. */

@@ -1,8 +1,11 @@
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {PanelArea, PanelLayout, PanelSlot, PanelViewId} from "#shared/types/app/settings";
 import {DEFAULT_PANEL_LAYOUT, isPanelMarker, movePanelSlot, panelAreaOf, panesOf, tidySlots, type PanelSlotRef} from "#shared/utils/panelLayout";
-import {withAt, type AppSettingPath} from "#shared/utils/settings/scopes";
-import {panelSlotMenu, panelViews, withRegisteredViews, type PanelActionContext, type PanelViewContext} from "~/utils/panelViews";
+import type {AppSettingPath} from "#shared/utils/settings/scopes";
+import {withAt} from "#shared/utils/settings/paths";
+import type {PanelActionContext, PanelViewContext} from "#shared/plugin/api";
+import {panelSlotMenu, panelViews, withRegisteredViews} from "~/utils/panelViews";
+import {viewerFor} from "~/utils/viewers";
 import {useActiveLayouts} from "~/composables/active/useActiveLayouts";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
@@ -47,7 +50,8 @@ const LAYOUT_PATHS = ['viewConfig.panels.left', 'viewConfig.panels.right', 'view
  */
 export function usePanels(session?: ActiveSession) {
     const nuxtApp = useNuxtApp()
-    const {t} = useI18n()
+    // Not `useI18n`: plugins' session code (`onSession` callbacks) runs outside a component.
+    const {t} = nuxtApp.$i18n
     const settings = useSettingsScope()
     const {config, save: saveSettings} = useAppSettings()
     const layouts = useActiveLayouts(session)
@@ -58,12 +62,16 @@ export function usePanels(session?: ActiveSession) {
     const style = computed(() => panels.value.style)
     const layout = computed<PanelLayout>(() => withRegisteredViews({left: panels.value.left, right: panels.value.right, bottom: panels.value.bottom, hidden: panels.value.hidden}))
 
-    const context = computed<PanelViewContext>(() => ({
-        session,
-        isWorkspace: !!session?.workspaceSession,
-        activeFile: getFileByUuid(activeTabUuid.value ?? undefined) ?? undefined,
-        settings: settings.effective.value ?? undefined,
-    }))
+    const context = computed<PanelViewContext>(() => {
+        const activeFile = getFileByUuid(activeTabUuid.value ?? undefined) ?? undefined
+        return {
+            session,
+            isWorkspace: !!session?.workspaceSession,
+            activeFile,
+            activeViewer: activeFile && viewerFor(activeFile.fileExt, session?.workspaceSession ? 'workspace' : 'singlespace')?.id,
+            settings: settings.effective.value ?? undefined,
+        }
+    })
     /** Registered, and its `when` holds in this window. */
     const available = (id: PanelViewId) => {
         const view = panelViews.get(id)
@@ -73,7 +81,10 @@ export function usePanels(session?: ActiveSession) {
     const shown = layouts.shownPanelViews
     const collapsedOf = {left: layouts.leftPanelCollapsed, right: layouts.rightPanelCollapsed, bottom: layouts.bottomPanelCollapsed}
 
-    const isView = (item: PanelSlotItem) => !isPanelMarker(item.slot) && !!panelViews.get(item.slot)?.component
+    const isView = (item: PanelSlotItem) => {
+        const view = isPanelMarker(item.slot) ? undefined : panelViews.get(item.slot)
+        return !!(view?.component || view?.mount)
+    }
 
     function areaState(area: PanelArea): PanelAreaState {
         const list = layout.value[area]
@@ -93,7 +104,10 @@ export function usePanels(session?: ActiveSession) {
     /** What an action sees: the view shown in the pane holding it. */
     const actionContext = (area: PanelArea, id: PanelViewId): PanelActionContext => {
         const pane = paneOf(area, id)
-        return {...context.value, area, shown: areas.value[area].open ? pane?.active : undefined}
+        const shown = areas.value[area].open ? pane?.active : undefined
+        const search = shown === undefined ? undefined : panelViews.get(shown)?.search
+        const ctx: PanelActionContext = {...context.value, area, shown, shownSearch: search && (() => search(ctx))}
+        return ctx
     }
 
     /** The keyboard hints of an area's view buttons, by view. */
@@ -181,5 +195,5 @@ export function usePanels(session?: ActiveSession) {
     const slotMenu = (area: PanelArea, index?: number, pane?: PanelPaneState) =>
         panelSlotMenu({layout: layout.value, list: area, index, shown: areas.value[area].slots.map(s => s.index), splitBefore: pane?.splitBefore, save, reset, t})
 
-    return {style, layout, areas, available, kbdsOf, select, toggle, showView, placeView, openInTab, moveToPanel, move, slotMenu}
+    return {style, layout, areas, available, context, kbdsOf, select, toggle, showView, placeView, openInTab, moveToPanel, move, slotMenu}
 }

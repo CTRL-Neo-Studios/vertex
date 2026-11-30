@@ -1,5 +1,5 @@
-import type {FileTrustMode} from "#shared/workflows/trust"
-import type {AppAiConfig} from "#shared/types/app/ai"
+import type {FileTrustMode} from "#shared/utils/trust"
+import type {PluginConfigs} from "#shared/plugin/api"
 
 export type SessionRecoveryMode = 'none' | 'workspaces' | 'singlespaces' | 'both'
 
@@ -11,16 +11,35 @@ export interface AppSettings {
     themeConfig: AppThemeConfig,
     advancedThemeConfig: AppAdvancedThemeConfig,
     viewConfig: AppViewConfig,
-    workflowConfig: AppWorkflowConfig,
-    /** Assistive AI; only `features` is workspace-overridable (trusted workspaces). Keys are in the keychain. */
-    aiConfig: AppAiConfig,
-    /** Global only: a workspace mustn't choose which program runs as git. */
-    gitConfig: AppGitConfig,
+    /** Global only: what trust remembers (the trusted folders and files themselves are in `trust.json`). */
+    trustConfig: AppTrustConfig,
     /** Moving and renaming files; workspace-overridable. */
     fileConfig: AppFileConfig,
+    /** Plugins: which are on, and their config. Workspace-overridable as their manifests allow (`settingsAllowlist`). */
+    plugins: AppPluginsConfig,
 	deviceId: string,
     /** Update channel (stable, beta, …); sent to the updater backend as `x-updater-channel`. */
     updateChannel: string
+}
+
+export interface AppPluginsConfig {
+    /**
+     * Plugin id → on or off; a plugin not listed follows its manifest's `enabledByDefault` (on). A workspace may turn
+     * any off; only a trusted one may turn one on.
+     */
+    enabled: Record<string, boolean>,
+    /**
+     * Plugin id → its config, as stored: a plugin's schema defaults apply when it runs (`pluginConfig`). Kept for plugins
+     * this device doesn't have. Typed for the plugins that declare `PluginConfigs`.
+     */
+    config: { [Id in keyof PluginConfigs]?: PluginConfigs[Id] },
+    /**
+     * Plugin id → where it was installed from: `git+https://host/owner/repo#releases` (or `#branch:<b>`, `#tag:<t>`,
+     * `#commit:<sha>`), an https `.zip` URL, a `.zip` file or a folder (watched). A vault that uses it can offer to install it.
+     */
+    sources: Record<string, string>,
+    /** Check the installed plugins' sources for updates at launch and daily; off: only when asked (Settings → Plugins). */
+    checkUpdates: boolean,
 }
 
 export interface AppFileConfig {
@@ -32,8 +51,6 @@ export interface AppFileConfig {
     /** Where files from outside go when chat or the editor takes them (and pasted screenshots), relative to the
      *  workspace; created when first needed. */
     attachmentsFolder: string,
-    /** OS files dropped or pasted into chat are copied into the workspace first: ask each time, or always do it. */
-    importToChat: 'ask' | 'always',
     /**
      * Where Files' Delete sends items: the system Trash (Recycle Bin), the workspace's `.trash/` folder (hidden from
      * Files), or nowhere (deleted for good, after a confirmation, and not undoable).
@@ -41,31 +58,9 @@ export interface AppFileConfig {
     deletedFiles: 'trash' | 'workspaceTrash' | 'permanent',
 }
 
-export interface AppGitConfig {
-    /** The git executable; `''` finds it (src-tauri/src/git.rs `find_git`). */
-    path: string,
-    /** Keeping workspaces in step without the Sync button (`useGitAutoSync`); everything off by default. */
-    autoSync: {
-        /** Commit, pull and push every this many minutes; 0 is off. */
-        interval: number,
-        /** Sync once when a workspace window opens. */
-        onOpen: boolean,
-        /** Pull when the window gets focus. */
-        pullOnFocus: boolean,
-    },
-}
-
-/** Trusted folders and files aren't settings: they live in `trust.json` (`shared/workflows/trust.ts`). */
-export interface AppWorkflowConfig {
-    /** Step limit per run (`limits.steps`): every node activation counts, so loops can't run forever. */
-    maxLoopIterations: number,
-    /** Call depth limit (`limits.depth`). */
-    maxStackDepth: number,
-    /** Wall-clock limit per run; 0 = none. */
-    wallClockTimeoutMs: number,
-    /** Ask before a run's first move to the vault trash. */
-    confirmTrash: boolean,
-    /** What a trusted file remembers: its path, or its path and program (an edit asks again). */
+/** Trusted folders and files aren't settings: they live in `trust.json` (`shared/utils/trust.ts`). */
+export interface AppTrustConfig {
+    /** What a trusted file remembers: its path, or its path and program (an edit outside Vertex asks again). */
     fileTrust: FileTrustMode,
 }
 
@@ -87,15 +82,6 @@ export interface AppAdvancedThemeConfig {
 }
 
 export interface AppViewConfig {
-    fileTree: {
-        showFoldArrows: boolean,
-        showFileExtInName: boolean,
-        showFileExtAsTag: boolean,
-        showDefaultFileIcons: boolean,
-        showDefaultFolderIcons: boolean,
-        allowCustomFileIcons: boolean,
-        allowCustomFolderIcons: boolean,
-    },
     editorPanel: {
         showStatusBar: 'show-on-hover' | 'always-shown' | 'always-hidden',
         selectionToolbar: boolean,
@@ -105,23 +91,8 @@ export interface AppViewConfig {
         headerHistory: HeaderToolsPosition,
         headerFormatting: HeaderToolsPosition,
     },
-    /** `.canvas` tabs (`@type32/jsoncanvas-editor`); the snap switches are also the canvas's own settings menu. */
-    canvas: AppCanvasConfig,
     /** The side panels' views: which side each sits on, in what order (with separators), or hidden; and how they're switched. */
     panels: AppPanelsConfig,
-}
-
-export interface AppCanvasConfig {
-    /** What a plain mouse wheel does; the other happens with Mod or Space held. */
-    wheelBehavior: 'pan' | 'zoom',
-    /** What Mod+drag on empty canvas creates at the drawn size. */
-    modDragBehavior: 'menu' | 'card' | 'file' | 'media' | 'webpage' | 'group',
-    /** File names and URLs above file and link cards. */
-    cardLabels: 'always' | 'hover' | 'never',
-    snapToGrid: boolean,
-    snapToObjects: boolean,
-    /** How much further out (log2 units, −2…2) cards keep their content before showing placeholders. */
-    zoomBreakpoint: number,
 }
 
 export type HeaderToolsPosition = 'left' | 'right' | 'hidden'

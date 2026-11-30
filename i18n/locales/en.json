@@ -13,9 +13,6 @@
 			"quit": "Quit Vertex",
 			"newFile": "New File…",
 			"newFolder": "New Folder…",
-			"newCanvas": "New Canvas…",
-			"newBase": "New Base…",
-			"newWorkflow": "New Workflow…",
 			"openFile": "Open File…",
 			"openFolder": "Open Folder…",
 			"save": "Save",
@@ -28,7 +25,6 @@
 			"docs": "Documentation",
 			"reportIssue": "Report an Issue",
 			"repo": "Source Code on GitHub",
-			"newChat": "New Chat",
 			"newWorkspace": "New Workspace…"
 		},
 		"about": {
@@ -71,23 +67,29 @@
 			"recoveryMissing": "{count} window(s) from your last session couldn't be reopened: their folder or file is gone.",
 			"newWorkspaceDialog": "Create a Workspace Folder",
 			"newWorkspaceName": "New Workspace",
-			"folderExists": "Something already exists at that path.",
-			"cloneWorkspace": "Clone Workspace…"
+			"folderExists": "Something already exists at that path."
 		},
 		"settings": {
 			"title": "Settings",
 			"resetSection": "Reset to defaults",
+			"info": "More about this",
+			"search": {
+				"placeholder": "Search settings",
+				"noResults": "No settings match."
+			},
+			"list": {
+				"selectAll": "Select all shown",
+				"filter": "Filter",
+				"select": "Select",
+				"noMatch": "Nothing matches the search."
+			},
 			"nav": {
 				"about": "About",
 				"general": "General",
 				"theme": "Theme",
+				"plugins": "Plugins",
 				"view": "View",
-				"workflows": "Workflows",
-				"git": "Git",
-				"ai": "Assistive AI",
-				"aiProviders": "Providers",
-				"aiModels": "Model profiles",
-				"aiFeatures": "Features"
+				"trust": "Trust"
 			},
 			"about": {
 				"version": "The app's current version.",
@@ -99,7 +101,8 @@
 				"startup": "Startup",
 				"recovery": {
 					"label": "Reopen windows on launch",
-					"description": "Which of the windows open when you last quit Vertex (or when it crashed) are reopened when it starts. Each comes back at its size and place, with its tabs.",
+					"description": "Which windows reopen when Vertex starts.",
+					"info": "The windows open when you last quit Vertex (or when it crashed). Each comes back at its size and place, with its tabs.",
 					"none": "None",
 					"workspaces": "Workspaces only",
 					"singlespaces": "Single files only",
@@ -121,7 +124,8 @@
 				},
 				"token": {
 					"label": "Channel token",
-					"description": "Optional token for restricted channels. Stored in your system keychain.",
+					"description": "Optional token for restricted channels.",
+					"info": "Stored in your system keychain.",
 					"saved": "A token is saved in your system keychain.",
 					"save": "Save",
 					"remove": "Remove Token"
@@ -175,58 +179,13 @@
 				"customCss": "Custom CSS",
 				"customCssLabel": "Style sheet",
 				"customCssDescription": "Added after Vertex's own styles. Saved when you leave the editor.",
-				"customCssPlaceholder": "/* Your CSS, e.g. .tiptap h1 */",
+				"customCssPlaceholder": "/* Your CSS, e.g. .cm-heading-1 */",
 				"customCssUntrusted": "This workspace's CSS is off until you trust the workspace: it could restyle or hide anything, the trust prompt included.",
 				"trustWorkspace": "Trust workspace"
 			},
 			"view": {
 				"title": "View",
-				"fileTree": "File Tree",
 				"editorPanel": "Editor Panel",
-				"canvas": "Canvas",
-				"canvasOptions": {
-					"wheelBehavior": "Scroll wheel",
-					"wheelBehaviorDescription": "What scrolling does on a canvas; the other happens with {mod} or Space held.",
-					"wheelPan": "Pan",
-					"wheelZoom": "Zoom",
-					"modDragBehavior": "{mod}+drag",
-					"modDragBehaviorDescription": "What dragging on empty canvas with {mod} held creates, at the size drawn.",
-					"modDrag": {
-						"menu": "Ask",
-						"card": "Card",
-						"file": "Note from file",
-						"media": "Media",
-						"webpage": "Web page",
-						"group": "Group"
-					},
-					"cardLabels": "Card names",
-					"cardLabelsDescription": "File names and addresses above file and web page cards.",
-					"cardLabel": {
-						"always": "Always",
-						"hover": "On hover",
-						"never": "Never"
-					},
-					"snapToGrid": "Snap to grid",
-					"snapToGridDescription": "Moved and resized cards snap to the grid.",
-					"snapToObjects": "Snap to objects",
-					"snapToObjectsDescription": "Moved and resized cards snap to other cards’ edges and centres.",
-					"zoomBreakpoint": "Content zoom threshold",
-					"zoomBreakpointDescription": "How far out cards keep their content before they show placeholders; higher keeps it further out."
-				},
-				"showExtInName": "Show Extension in File Name",
-				"showExtInNameDescription": "Shows the file extension in the item name label.",
-				"showExtAsTag": "Show Extension as Tag",
-				"showExtAsTagDescription": "Shows the file extension as a tag at the end of the item entry.",
-				"showFileIcons": "Show File Icons",
-				"showFileIconsDescription": "Shows the file item icon.",
-				"showFolderIcons": "Show Folder Icons",
-				"showFolderIconsDescription": "Shows the folder item icons.",
-				"showFoldArrows": "Show Folder Fold Arrows",
-				"showFoldArrowsDescription": "Shows the folder folding arrows on the right side.",
-				"customFileIcons": "Allow Custom File Icons",
-				"customFileIconsDescription": "Allow displaying custom icons configured in the file.",
-				"customFolderIcons": "Allow Custom Folder Icons",
-				"customFolderIconsDescription": "Allow displaying custom icons configured in the folder.",
 				"statusBar": "Show Status Bar",
 				"statusBarDescription": "Display mode of the status bar.",
 				"selectionToolbar": "Selection Toolbar",
@@ -241,251 +200,220 @@
 				"headerHistory": "Undo & Redo Buttons",
 				"headerHistoryDescription": "Where the header shows undo and redo.",
 				"headerFormatting": "Formatting Buttons",
-				"headerFormattingDescription": "Where the header shows bold, italic, strikethrough and highlight.",
+				"headerFormattingDescription": "Where the header shows the formatting buttons.",
 				"headerToolsLeft": "Left",
 				"headerToolsRight": "Right",
 				"headerToolsHidden": "Hidden",
 				"panels": "Side Panels",
-				"panelsDescription": "Which views each side panel has, in what order, and how you switch between them. Rearrange them here, or by dragging or right-clicking their buttons in a window.",
+				"panelsDescription": "Which views each side panel has, and how you switch between them.",
+				"panelsInfo": "Rearrange them here, or by dragging or right-clicking their buttons in a window.",
 				"panelStyle": "View Buttons",
-				"panelStyleDescription": "Buttons inside the panels, or icon strips at the window’s edges (click the shown view’s icon to collapse its panel).",
+				"panelStyleDescription": "Buttons inside the panels, or icon strips at the edges.",
+				"panelStyleInfo": "With strips, click the shown view’s icon to collapse its panel.",
 				"panelStyleButtons": "In the panels",
 				"panelStyleStrip": "Strips at the edges",
 				"panelLayout": "Arrangement",
-				"panelLayoutDescription": "Drag views between the sides and Hidden; right-click one to move it, hide it or add a separator.",
+				"panelLayoutDescription": "Drag views between the lists, or right-click one to move, hide or separate it.",
 				"files": "Files",
 				"updateLinks": "Update links after a move or rename",
-				"updateLinksDescription": "When a note or folder is moved or renamed, what happens to the links that pointed to it. Ask is the default; the dialog's Remember choice sets it for a workspace.",
+				"updateLinksDescription": "What happens to links when their note moves or is renamed.",
+				"updateLinksInfo": "Ask is the default; the dialog's Remember choice sets it for a workspace.",
 				"updateLinksAsk": "Ask each time",
 				"updateLinksUpdate": "Update links",
 				"updateLinksKeep": "Keep as written",
 				"deletedFiles": "Deleted files",
-				"deletedFilesDescription": "Where Delete in Files sends items. The Trash and the workspace’s .trash folder (hidden from Files) can be undone; deleting permanently asks first and cannot be undone.",
+				"deletedFilesDescription": "Where Delete in Files sends items.",
+				"deletedFilesInfo": "The Trash and the workspace’s .trash folder (hidden from Files) can be undone; deleting permanently asks first and cannot be undone.",
 				"deletedFilesTrash": "Move to the Trash",
 				"deletedFilesWorkspace": "Move to .trash in the workspace",
 				"deletedFilesPermanent": "Delete permanently",
 				"attachmentsFolder": "Attachments folder",
-				"attachmentsFolderDescription": "Where files from outside the workspace go when chat or a note takes them, and pasted screenshots. Created when first needed.",
-				"attachmentsFolderTop": "Top level",
-				"importToChat": "Files from outside in chat",
-				"importToChatDescription": "Files dropped or pasted into chat from Finder or Explorer are copied into the attachments folder first. Ask is the default; the dialog’s Remember choice sets it for a workspace.",
-				"importToChatAsk": "Ask each time",
-				"importToChatAlways": "Always copy and attach"
+				"attachmentsFolderDescription": "Where files and pasted screenshots from outside go.",
+				"attachmentsFolderInfo": "Files from outside the workspace land here when chat or a note takes them. Created when first needed.",
+				"attachmentsFolderTop": "Top level"
 			},
-			"workflows": {
-				"title": "Workflows",
-				"limits": "Limits",
-				"maxLoopIterations": "Steps per run",
-				"maxLoopIterationsDescription": "Every node a run activates counts; a run that goes over stops.",
-				"maxStackDepth": "Call depth",
-				"maxStackDepthDescription": "How deep functions may call each other.",
-				"wallClockTimeoutMs": "Time limit (ms)",
-				"wallClockTimeoutMsDescription": "A run that takes longer stops. 0 means no limit.",
-				"safety": "Safety",
-				"confirmTrash": "Ask before trashing",
-				"confirmTrashDescription": "Ask once per run before a workflow moves files to the vault trash.",
+			"trust": {
+				"title": "Trust",
+				"remembers": "What trust remembers",
 				"trusted": "Trusted folders & files",
-				"trustedDescription": "Workflows here run without asking. Everything else asks on its first real run.",
-				"noTrusted": "Nothing yet. A workflow’s first run asks you, or add a folder or file here.",
+				"trustedDescription": "What runs and applies without asking.",
+				"trustedInfo": "Programs here (workflows) run without asking, and a trusted workspace's own settings apply: its custom CSS, the plugins it turns on, its AI and git settings. Everything else asks first.",
+				"noTrusted": "Nothing yet. A workflow’s first run or a workspace’s settings ask you, or add a folder or file here.",
 				"revoke": "Revoke",
 				"trustedAt": "Trusted {date}",
-				"noMatches": "Nothing matches.",
 				"search": "Search paths",
 				"folders": "Folders",
 				"files": "Files",
 				"nested": "Subfolders",
 				"addFolder": "Add folder",
 				"addFile": "Add file",
+				"programs": "Programs",
+				"unreadable": "“{name}” can’t be read as a program",
 				"revokeAll": "Revoke all",
+				"revokeSelected": "Revoke ({count})",
+				"revokeConfirm": "Revoke trust for {count} item(s)? Their programs ask again before they run.",
 				"alsoTrustedBy": "also trusted by folder {folder}",
 				"trustFailed": "Couldn’t change trust",
 				"fileTrust": "Trust remembers",
-				"fileTrustDescription": "Paths and content: a trusted file, or a trusted folder's workflows as they were when you trusted it, run only while unchanged outside Vertex; edits in Vertex keep them trusted, and a workflow added or changed elsewhere (sync, git, another app, a workflow) asks first. Paths: anything at a trusted path runs.",
+				"fileTrustDescription": "Whether a program changed outside Vertex asks again.",
+				"fileTrustInfo": "Paths and content: a trusted file, or a trusted folder's programs as they were when you trusted it, run only while unchanged outside Vertex; edits in Vertex keep them trusted, and a program added or changed elsewhere (sync, git, another app, a workflow) asks first.\n\nPaths: anything at a trusted path runs.",
 				"fileTrustPath": "Paths only",
 				"fileTrustContent": "Paths and content",
-				"pinned": "{count} workflows as trusted"
+				"pinned": "{count} programs as trusted"
 			},
-			"ai": {
-				"cancel": "Cancel",
-				"badges": {
-					"vendor": "Made by {vendor}",
-					"unknownVendor": "Unknown maker",
-					"image": "Image input",
-					"audio": "Audio input",
-					"file": "File input",
-					"tools": "Tool calling",
-					"reasoning": "Reasoning",
-					"openWeights": "Open weights",
-					"context": "Context window: {tokens} tokens",
-					"price": "Price per 1M tokens: {input} input, {output} output"
+			"trustWorkspace": "Trust workspace",
+			"plugins": {
+				"title": "Plugins",
+				"core": "Core plugins",
+				"all": "All plugins",
+				"allDescription": "Turning one off removes what it adds once Vertex restarts.",
+				"allInfo": "A community plugin runs as Vertex does: it can read and change your notes and files.\n\nA workspace's own plugins live in its .vertex/plugins folder and travel with it. They run only in that workspace, once it's trusted and each one is accepted as it is.",
+				"search": "Search plugins",
+				"filter": {
+					"all": "All",
+					"on": "On",
+					"off": "Off",
+					"updates": "Updates"
 				},
-				"providers": {
-					"title": "AI Providers",
-					"description": "OpenAI-compatible APIs your model profiles can use. API keys are kept in the system keychain and never shown again.",
-					"add": "Add provider",
-					"empty": "No providers yet.",
-					"newProvider": "New provider",
-					"unnamed": "Unnamed provider",
-					"test": "Test",
-					"testOk": "Connected to {name}",
-					"testCount": "Models available: {count}",
-					"listFailed": "Couldn't list the models of {name}",
-					"remove": "Remove",
-					"name": "Name",
-					"baseURL": "Base URL",
-					"baseURLDescription": "The API root, usually ending in /v1.",
-					"baseURLKeyWarning": "Changing the base URL removes the saved API key.",
-					"baseURLInvalid": "Enter an http:// or https:// URL.",
-					"apiKey": "API key",
-					"apiKeyDescription": "Optional for local servers. Saved in the system keychain.",
-					"apiKeySaved": "Saved in the system keychain; it can't be shown.",
-					"keySaved": "Saved",
-					"saveKey": "Save key",
-					"removeKey": "Remove key",
-					"models": "Models",
-					"modelsDescription": "Enabled: {count}",
-					"addModels": "Add models",
-					"removeModel": "Remove model",
-					"addModelsTitle": "Models of {name}",
-					"addModelsDescription": "Choose the models model profiles can use.",
-					"searchModels": "Search models",
-					"noModels": "No models",
-					"model": "Model",
-					"capabilities": "Capabilities",
-					"selectedCount": "Selected: {count}",
-					"saveModels": "Save",
-					"search": "Search providers or URLs",
-					"removeConfirm": "Remove {count} provider(s)? Their saved API keys are deleted, and profiles using them need another provider.",
-					"modelCount": "{count} model(s)",
-					"edit": "Edit provider",
-					"back": "Back to providers",
-					"connection": "Connection",
-					"notFound": "This provider doesn't exist any more.",
-					"noEnabledModels": "No models enabled yet: add some from the provider's list.",
-					"removeModelsConfirm": "Remove {count} model(s) from this provider? Profiles using them keep their choice until edited."
+				"turnOn": "Turn on ({count})",
+				"turnOff": "Turn off ({count})",
+				"updateSelected": "Update ({count})",
+				"removeSelected": "Remove ({count})",
+				"updates": "Updates",
+				"none": "No plugins.",
+				"version": "Version {version}",
+				"needs": "Needs {names}",
+				"optional": "{name} (optional)",
+				"uses": "Uses {list}",
+				"permission": {
+					"network": "the network",
+					"secrets": "the keychain",
+					"files-outside-workspace": "files outside the workspace",
+					"notifications": "notifications"
 				},
-				"models": {
-					"title": "Model Profiles",
-					"description": "A model profile is a provider's model with a system prompt. Features use one of them.",
-					"add": "Add profile",
-					"empty": "No model profiles yet.",
-					"newProfile": "New profile",
-					"unnamed": "Unnamed profile",
-					"isDefault": "Default profile",
-					"test": "Test connection",
-					"testOk": "{name} answered",
-					"testFailed": "{name} didn't answer",
-					"remove": "Remove",
-					"cannotRemoveDefault": "The default profile can't be removed. Choose another default in Features first.",
-					"name": "Name",
-					"provider": "Provider",
-					"chooseProvider": "Choose a provider",
-					"providerMissing": "Its provider was removed.",
-					"model": "Model",
-					"chooseModel": "Choose a model",
-					"searchModels": "Search models",
-					"noModels": "This provider has no models yet: add some in Providers.",
-					"modelMissing": "{model} is no longer enabled on this provider.",
-					"systemPrompt": "System prompt",
-					"systemPromptDescription": "Sent with every request that uses this profile.",
-					"systemPromptPlaceholder": "You are a helpful writing assistant.",
-					"tools": "Tools",
-					"toolsDescription": "Lets chats search and read your notes, and propose edits to the open one. Turn off for models without tool calling.",
-					"params": {
-						"title": "Parameters",
-						"description": "Sent with this profile's chat replies and editor assistant requests (not chat titles). Off leaves a parameter to the provider. Providers ignore what they don't support: Ollama's OpenAI-compatible API has no top K, min P or repetition penalty.",
-						"providerDefault": "Provider default",
-						"temperature": "Temperature",
-						"temperatureDescription": "Randomness: lower is more focused and repeatable, higher more varied.",
-						"topP": "Top P",
-						"topPDescription": "Picks from the most likely words whose probabilities add up to this.",
-						"topK": "Top K",
-						"topKDescription": "Picks from only this many of the most likely words.",
-						"minP": "Min P",
-						"minPDescription": "Leaves out words less likely than this share of the likeliest one's probability.",
-						"frequencyPenalty": "Frequency penalty",
-						"frequencyPenaltyDescription": "Positive values make words already used often less likely.",
-						"presencePenalty": "Presence penalty",
-						"presencePenaltyDescription": "Positive values make any word already used less likely, nudging new topics.",
-						"repetitionPenalty": "Repetition penalty",
-						"repetitionPenaltyDescription": "Above 1 discourages repeating text; 1 is off.",
-						"maxOutputTokens": "Max output tokens",
-						"maxOutputTokensDescription": "The longest a reply can be, in tokens.",
-						"seed": "Seed",
-						"seedDescription": "The same seed with the same request gives the same reply, where the provider supports it.",
-						"stop": "Stop sequences",
-						"stopDescription": "The reply ends where one of these would appear.",
-						"stopPlaceholder": "Add a sequence…",
-						"extra": "Extra request fields",
-						"extraDescription": "A JSON object sent with each request as it is, for provider-specific options. Fields the request already sets are kept.",
-						"extraInvalid": "Not a JSON object; not saved."
-					},
-					"noModel": "No model",
-					"copyName": "{name} (copy)",
-					"duplicate": "Duplicate",
-					"setDefault": "Set as default",
-					"toolsOff": "Tools off",
-					"customParams": "Custom parameters",
-					"actions": "Profile actions",
-					"edit": "Edit profile",
-					"search": "Search profiles, models or providers",
-					"removeConfirm": "Remove {count} model profile(s)? Features and chats that use them switch to the default profile.",
-					"back": "Back to model profiles",
-					"general": "General",
-					"behaviour": "Behaviour",
-					"notFound": "This model profile doesn't exist any more."
+				"reason": {
+					"missing": "Off: it needs {name}, which isn't installed",
+					"requirementOff": "Off: it needs {name}, which is off",
+					"cycle": "Off: it requires itself through {names}"
 				},
-				"features": {
-					"title": "AI Features",
-					"defaultSection": "Default",
-					"defaultProfile": "Default model profile",
-					"defaultProfileDescription": "Used by every feature that doesn't choose its own.",
-					"section": "Features",
-					"sectionDescription": "Which features are on, and the model profile each uses. A workspace's choices apply only when its folder is trusted.",
-					"useDefault": "Use default ({name})",
-					"untrusted": "This workspace's AI feature choices don't apply until you trust it.",
-					"trustWorkspace": "Trust workspace",
-					"editorAssistant": "Editor assistant",
-					"editorAssistantDescription": "Ask AI in the editor: rewrite, fix, continue and more.",
-					"chat": "Chat",
-					"chatDescription": "Chats about your notes. A chat can pin its own profile. Off hides the Chats and Chat views, Ask in chat and New Chat.",
-					"commitMessage": "Commit messages",
-					"commitMessageDescription": "Writes commit messages from the changes, in the style of the repository's recent ones: the Git view's sparkle button, and when you set it below, an empty message box and auto-sync. The diff is sent to the model.",
-					"commitMessages": {
-						"whenEmpty": "Write a message for an empty box",
-						"whenEmptyDescription": "Commit or Sync with nothing typed asks the model for a message. Off, they commit as \"Update N file(s)\".",
-						"autoSync": "Write auto-sync's messages",
-						"autoSyncDescription": "Auto-sync's commits get a message from the model (sending the diff on every sync). Off, they're \"Update N file(s)\"."
-					},
-					"chatStorage": "Chat storage",
-					"chatStorageDescription": "Where this workspace's chats are kept. Switching leaves existing chats where they are.",
-					"chatStorageApp": "App data",
-					"chatStorageWorkspace": "Workspace (encrypted)",
-					"chatMode": "Chat mode",
-					"chatModeDescription": "The mode new chats start in. Read only reads your notes; Suggest proposes edits you accept or reject one by one; Write stages changes and new notes you review and apply after each reply.",
-					"masterSection": "Assistive AI",
-					"enabled": "All AI features",
-					"enabledDescription": "Off turns off every AI feature: the editor assistant, chat and chat titles. Your chats stay where they are.",
-					"chatTitles": "Chat titles",
-					"chatTitlesDescription": "After the first reply, the chat's model names it. Off keeps the first message as the title.",
-					"entry": {
-						"toolbar": "Ask AI in the selection toolbar",
-						"toolbarDescription": "A button beside the formatting buttons when text is selected.",
-						"slash": "AI items in the / menu",
-						"slashDescription": "Ask AI, Continue writing and the other presets among the blocks.",
-						"shortcut": "Shortcut",
-						"shortcutDescription": "⌘J opens the assistant at the cursor or on the selection."
-					},
-					"editProfile": "Edit profile"
+				"untrusted": "This workspace turns on plugins that are off in your settings. They run once you trust it.",
+				"waitsForTrust": "Waits for trust",
+				"waitsForRestart": "Waits for a restart",
+				"restart": {
+					"title": "Restart Vertex to turn off {name}?",
+					"description": "It keeps running until Vertex restarts. Your workspace windows open again after the restart.",
+					"later": "Later",
+					"now": "Restart now"
 				},
-				"off": "Assistive AI is off, so nothing here is used.",
-				"turnOn": "Go to its switch",
-				"list": {
-					"selectAll": "Select all shown",
-					"select": "Select",
-					"removeSelected": "Remove selected ({count})",
-					"noMatch": "Nothing matches the search.",
-					"remove": "Remove"
+				"settingsWaitForTrust": "Some of this workspace's changes here apply only once you trust it.",
+				"settings": "Settings",
+				"noSettings": "This plugin has no settings.",
+				"notFound": "There's no plugin \"{id}\".",
+				"pick": "Choose…",
+				"pickOutside": "Choose something inside the workspace.",
+				"community": "Community plugins",
+				"install": "Install…",
+				"installOther": "Other ways to install",
+				"installFolder": "From a folder (development)…",
+				"installZip": "From a .zip file…",
+				"installUrl": "From a .zip URL…",
+				"pickFolder": "Choose the plugin's folder",
+				"pickZip": "Choose the plugin's .zip",
+				"installed": "{name} installed",
+				"updated": "{name} updated",
+				"update": "Update",
+				"updateTo": "Update to {to}",
+				"useRepository": "Use its repository",
+				"openOrigin": "Open where it came from",
+				"checkUpdates": "Check for updates",
+				"upToDate": "Every plugin is up to date.",
+				"checkFailed": "Couldn't check for updates",
+				"checkAutomatically": "Check for updates automatically",
+				"checkAutomaticallyDescription": "At launch and daily. Updates install only when you accept them.",
+				"checkAutomaticallyInfo": "Vertex asks each plugin's repository for its newest version: one request per plugin, carrying nothing about you; the host sees only the address it comes from.",
+				"origin": {
+					"release": "{origin} · release {name}",
+					"branch": "{origin} · branch {name} at {commit}",
+					"tag": "{origin} · tag {name}",
+					"commit": "{origin} · commit {commit}",
+					"zip": "A .zip from {origin}",
+					"file": "A file: {origin}",
+					"folder": "A folder, while developing: {origin}",
+					"unknown": "Installed before Vertex kept where plugins come from",
+					"copied": "Put in the workspace by hand or by sync",
+					"claims": "says it's from {origin}"
+				},
+				"installFailed": "Couldn't install the plugin",
+				"remove": "Remove",
+				"removeFailed": "Couldn't remove {name}",
+				"saveFailed": "The settings couldn't be saved.",
+				"coreId": "\"{id}\" is a core plugin's id.",
+				"broken": "Can't load: {reasons}",
+				"failedHere": "Failed: {error}",
+				"ownCopyHere": "This workspace has its own copy",
+				"workspace": "This workspace ({name})",
+				"notAccepted": "New or changed since it was accepted: it runs once you review it",
+				"review": "Review ({count})",
+				"missing": "This workspace turns it on, but this device doesn't have it",
+				"missingFrom": "The workspace says it comes from {source}",
+				"missingNoSource": "The workspace doesn't say where it comes from",
+				"installMissing": "Install…",
+				"trustModal": {
+					"trustTitle": "Trust {folder}?",
+					"trustDescription": "Its workspace has plugins. Trusting it runs them, as they are now.",
+					"acceptTitle": "Run this workspace's plugins?",
+					"acceptDescription": "These are new, or changed since they were accepted (by sync, Git or another app). They run as they are now.",
+					"asks": "Asks for: {list}",
+					"trust": "Trust",
+					"accept": "Run them"
+				},
+				"installModal": {
+					"title": "Install {name}?",
+					"updateTitle": "Update {name}?",
+					"invalid": "This plugin can't be installed",
+					"by": "By {author}",
+					"errors": "Its plugin.json has problems:",
+					"from": "From {origin}",
+					"claims": "It says it's from {origin}, but it wasn't fetched from there.",
+					"upgrade": "Version {from} → {to}",
+					"downgrade": "Goes back from version {from} to {to}",
+					"permissionAdded": "Newly asks for {permission}",
+					"permissionRemoved": "No longer asks for {permission}",
+					"requiresChanged": "Now needs: {list}",
+					"apiChanged": "Plugin API {from} → {to}",
+					"otherOrigin": "An installed plugin already has the id \"{id}\" ({installed}). This one comes from elsewhere: it would replace that plugin and get its settings, data and secrets.",
+					"otherOriginConfirm": "Replace it with this one",
+					"permissions": "It asks for",
+					"noPermissions": "Nothing beyond what every plugin gets.",
+					"ownWindows": "It opens windows of its own, which reach nothing of your workspace.",
+					"warning": "A plugin runs as Vertex does: it can read, change and delete your notes and files. Install it only if you trust where it came from.",
+					"install": "Install",
+					"cancel": "Cancel",
+					"forEvery": "For every workspace",
+					"forWorkspace": "For {name} only"
+				},
+				"urlModal": {
+					"title": "Install from a URL",
+					"description": "A link to a .zip of the plugin's folder.",
+					"placeholder": "https://…/plugin.zip",
+					"next": "Continue"
+				},
+				"gitModal": {
+					"title": "Install from a Git repository",
+					"description": "GitHub, GitLab, Gitea or Forgejo, public: a link to the repository, a branch or a release.",
+					"placeholder": "https://github.com/owner/plugin",
+					"lookUp": "Look up",
+					"release": "Its latest release ({tag})",
+					"noRelease": "Its latest release (none has a plugin.zip)",
+					"releaseHint": "Updates with each new release.",
+					"branch": "A branch",
+					"branchHint": "Follows the branch: each new commit is an update.",
+					"tag": "A tag",
+					"tagHint": "Stays at this version."
+				},
+				"removeModal": {
+					"title": "Remove {name}?",
+					"description": "Its files are deleted. Its settings and data stay, for if you install it again."
 				}
 			},
 			"scope": {
@@ -498,28 +426,6 @@
 				"useGlobalAll": "Use global theme",
 				"globalOnlyPage": "A workspace can't change these settings; they apply everywhere.",
 				"editUser": "Edit User settings"
-			},
-			"git": {
-				"title": "Git",
-				"tokens": "Sign-in tokens",
-				"tokensDescription": "Personal access tokens for HTTPS remotes, saved when a remote refused to sign in. They stay in your system keychain; git gets one only while it talks to its host, and your own credential helpers aren't asked then.",
-				"noTokens": "No saved tokens. Vertex asks for one when a remote refuses to sign in.",
-				"username": "Username: {username}",
-				"remove": "Remove",
-				"failed": "Couldn't read or change the saved tokens",
-				"autoSync": {
-					"title": "Auto-sync",
-					"description": "Keeps this computer's workspaces in step without pressing Sync: commits every change, pulls and pushes. It waits during a merge or rebase and pauses after a sign-in failure until a sync from the Git view works. A trusted workspace can have its own.",
-					"interval": "Sync automatically",
-					"intervalDescription": "How often a workspace window syncs while it's open.",
-					"never": "Never",
-					"every": "Every {minutes} min",
-					"onOpen": "Sync when a workspace opens",
-					"onOpenDescription": "Once, when its window opens.",
-					"pullOnFocus": "Pull when the window gets focus",
-					"pullOnFocusDescription": "Brings in the remote's new commits when you come back to the window (at most once a minute).",
-					"untrusted": "This workspace's auto-sync applies once its folder is trusted."
-				}
 			}
 		},
 		"editor": {
@@ -536,380 +442,15 @@
 				"duplicate": "Duplicate",
 				"rename": "Rename",
 				"delete": "Delete",
-				"forelinks": "Forelinks",
-				"backlinks": "Backlinks",
-				"noForelinks": "No forelinks.",
-				"noBacklinks": "No backlinks.",
-				"analyzeText": "Analyze Text",
-				"previewMermaid": "Preview Mermaid Graph",
-				"copiedMermaid": "Copied Mermaid diagram code.",
-				"palette": {
-					"quickActions": "Quick Actions",
-					"newFileDescription": "Creates a new Markdown file in the workspace root.",
-					"newFolderDescription": "Creates a new folder in the workspace root.",
-					"newCanvasDescription": "Creates a new canvas in the workspace root.",
-					"newBaseDescription": "Creates a new base in the workspace root.",
-					"newWorkflowDescription": "Creates a new workflow in the workspace root.",
-					"files": "Files ({count})",
-					"workflows": "Run workflow",
-					"runWorkflow": "Run {name}",
-					"runWorkflowOn": "On {note}"
-				},
-				"bases": {
-					"invalid": "Unable to parse your base file",
-					"unknownViewType": "Unknown view type: {type}",
-					"views": "Views",
-					"searchPlaceholder": "Search...",
-					"addView": "Add view",
-					"configureView": "Configure view",
-					"viewName": "View name",
-					"layout": "Layout",
-					"viewNameEmpty": "View name cannot be empty.",
-					"viewNameTaken": "View name already exists.",
-					"layouts": {
-						"table": "Table",
-						"cards": "Cards",
-						"list": "List",
-						"kanban": "Kanban",
-						"map": "Map"
-					},
-					"defaultView": "Default view",
-					"duplicateView": "Duplicate view",
-					"deleteView": "Delete view",
-					"options": {
-						"rowHeight": "Row height",
-						"rowHeights": {
-							"short": "Short",
-							"medium": "Medium",
-							"tall": "Tall",
-							"extra": "Extra tall"
-						},
-						"cardSize": "Card size",
-						"imageProperty": "Image property",
-						"imageFit": "Image fit",
-						"imageFits": {
-							"cover": "Cover",
-							"contain": "Contain"
-						},
-						"imageAspectRatio": "Image aspect ratio",
-						"markers": "Markers",
-						"markerTypes": {
-							"bullet": "Bullet",
-							"number": "Number",
-							"none": "None"
-						},
-						"indentProperties": "Indent properties",
-						"separator": "Property separator",
-						"columnWidth": "Column width",
-						"mapHeight": "Embedded height",
-						"center": "Center coordinates",
-						"defaultZoom": "Default zoom",
-						"minZoom": "Minimum zoom",
-						"maxZoom": "Maximum zoom",
-						"coordinates": "Marker coordinates",
-						"markerIcon": "Marker icon",
-						"markerColor": "Marker color",
-						"mapTiles": "Map tiles",
-						"mapTilesDark": "Map tiles in dark mode"
-					},
-					"results": "{count} result | {count} results",
-					"limit": "Limit number of results",
-					"limitPlaceholder": "e.g. 10",
-					"showAll": "Show all",
-					"showAllCount": "Show all ({count})",
-					"copyToClipboard": "Copy to clipboard",
-					"exportCsv": "Export CSV...",
-					"copied": "Copied to clipboard",
-					"exported": "Exported {name}",
-					"sort": "Sort",
-					"sortBy": "Sort by",
-					"addSort": "Add sort",
-					"property": "Property",
-					"directions": {
-						"text": {
-							"asc": "A → Z",
-							"desc": "Z → A"
-						},
-						"number": {
-							"asc": "0 → 1",
-							"desc": "1 → 0"
-						},
-						"date": {
-							"asc": "Old to new",
-							"desc": "New to old"
-						}
-					},
-					"group": "Group",
-					"groupBy": "Group by",
-					"manual": "Manual",
-					"addGroup": "Add group",
-					"groupName": "Group name",
-					"hideAll": "Hide all",
-					"none": "None",
-					"filter": "Filter",
-					"allViews": "All views",
-					"thisView": "This view",
-					"conjunctions": {
-						"and": "All the following are true",
-						"or": "Any of the following are true",
-						"not": "None of the following are true"
-					},
-					"where": "where",
-					"and": "and",
-					"or": "or",
-					"addFilter": "Add filter",
-					"addFilterGroup": "Add filter group",
-					"advancedFilter": "Advanced filter",
-					"simpleFilter": "Simple filter",
-					"removeFilter": "Remove filter",
-					"removeFilterGroup": "Remove filter group",
-					"empty": "Empty",
-					"operators": {
-						"equals": "is",
-						"notEquals": "is not",
-						"startsWith": "starts with",
-						"endsWith": "ends with",
-						"isEmpty": "is empty",
-						"contains": "contains",
-						"containsAny": "contains any of",
-						"containsAll": "contains all of",
-						"notStartsWith": "does not start with",
-						"notEndsWith": "does not end with",
-						"isNotEmpty": "is not empty",
-						"notContains": "does not contain",
-						"notContainsAny": "does not contain any of",
-						"notContainsAll": "does not contain all of",
-						"lessThan": "<",
-						"lessOrEqual": "≤",
-						"greaterThan": ">",
-						"greaterOrEqual": "≥",
-						"linksTo": "links to",
-						"inFolder": "in folder",
-						"hasTag": "has tag",
-						"hasProperty": "has property",
-						"notLinksTo": "does not link to",
-						"notInFolder": "is not in folder",
-						"notHasTag": "does not have tag",
-						"notHasProperty": "does not have property"
-					},
-					"operatorsNumber": {
-						"equals": "=",
-						"notEquals": "≠"
-					},
-					"operatorsDate": {
-						"equals": "on",
-						"notEquals": "not on",
-						"lessThan": "before",
-						"lessOrEqual": "on or before",
-						"greaterThan": "after",
-						"greaterOrEqual": "on or after"
-					},
-					"operatorsList": {
-						"equals": "is exactly",
-						"notEquals": "is not exactly"
-					},
-					"properties": "Properties",
-					"findOrCreate": "Find or create...",
-					"addProperty": "Add \"{name}\" property",
-					"addFormula": "Add formula",
-					"editProperty": "Edit property",
-					"editNamed": "Edit {name}",
-					"displayName": "Display name",
-					"formula": "Formula",
-					"formulaName": "Untitled",
-					"formulaPlaceholder": "x + y",
-					"validFormula": "Valid formula",
-					"showProperty": "Show property",
-					"deleteFormula": "Delete formula",
-					"fileProperties": {
-						"file": "file",
-						"name": "file name",
-						"basename": "file base name",
-						"fullname": "file full name",
-						"path": "file path",
-						"folder": "folder",
-						"ext": "file extension",
-						"ctime": "created time",
-						"mtime": "modified time",
-						"size": "file size",
-						"links": "file links",
-						"embeds": "file embeds",
-						"tags": "file tags",
-						"backlinks": "file backlinks",
-						"properties": "file properties"
-					},
-					"search": "Search",
-					"new": "New",
-					"untitled": "Untitled",
-					"commands": {
-						"group": "Bases",
-						"addView": "Bases: Add view",
-						"switchView": "Bases: Switch view…",
-						"copyTable": "Bases: Copy table",
-						"addItem": "Bases: Add item",
-						"insert": "Bases: Insert new base"
-					},
-					"editStep": "Edit {name}",
-					"hideColumn": "Hide column",
-					"summarize": "Summarize...",
-					"groupByThis": "Group by this property",
-					"sortAsc": "Sort A → Z",
-					"sortDesc": "Sort Z → A",
-					"clearSort": "Clear sort",
-					"editPropertyMenu": "Edit property...",
-					"editFormulaMenu": "Edit formula...",
-					"summaryPlaceholder": "Summary",
-					"addSummary": "Add summary",
-					"summaryFormulaPlaceholder": "values.length",
-					"summaryNames": {
-						"Average": "Average",
-						"Min": "Min",
-						"Max": "Max",
-						"Sum": "Sum",
-						"Range": "Range",
-						"Median": "Median",
-						"Stddev": "Stddev",
-						"Earliest": "Earliest",
-						"Latest": "Latest",
-						"Checked": "Checked",
-						"Unchecked": "Unchecked",
-						"Empty": "Empty",
-						"Filled": "Filled",
-						"Unique": "Unique"
-					},
-					"createNote": "Create new note",
-					"addItem": "Add item",
-					"addColumns": "Add columns",
-					"addColumnsHint": "Choose a property to group by.",
-					"chooseProperty": "Choose property",
-					"noColumns": "No columns",
-					"noColumnsHint": "Select groups to show as columns.",
-					"editGroups": "Edit groups...",
-					"newNote": "New note",
-					"copyCoordinates": "Copy coordinates",
-					"setDefaultCenter": "Set default center point",
-					"setDefaultZoom": "Set default zoom ({zoom})"
-				},
-				"canvas": {
-					"invalid": "This canvas can’t be opened",
-					"invalidDescription": "The file isn’t valid JSON Canvas. It’s left as it is: fix it in a text editor, or open it as JSON.",
-					"pickFile": "Choose a file",
-					"exportTitle": "Export canvas as image",
-					"hostFailed": "Canvas: {action} failed"
-				},
-				"jsonCanvas": {
-					"addCard": "Add card",
-					"addFile": "Add file",
-					"addMedia": "Add media",
-					"addWebPage": "Add web page",
-					"createGroup": "Create group",
-					"dragToAddCard": "Drag to add card",
-					"dragToAddFile": "Drag to add file",
-					"dragToAddMedia": "Drag to add media",
-					"untitledGroup": "Untitled group",
-					"remove": "Remove",
-					"setColor": "Set color",
-					"noColor": "No color",
-					"customColor": "Custom color",
-					"zoomToSelection": "Zoom to selection",
-					"edit": "Edit",
-					"editLabel": "Edit label",
-					"removeLabel": "Remove label",
-					"setBackground": "Set background",
-					"editBackground": "Edit background",
-					"replaceBackground": "Replace background",
-					"removeBackground": "Remove background",
-					"backgroundCover": "Cover",
-					"backgroundRatio": "Keep aspect ratio",
-					"backgroundRepeat": "Repeat",
-					"align": "Align",
-					"alignLeft": "Align left",
-					"alignCenter": "Align center",
-					"alignRight": "Align right",
-					"alignTop": "Align top",
-					"alignMiddle": "Align middle",
-					"alignBottom": "Align bottom",
-					"arrangeRow": "Arrange horizontally",
-					"arrangeColumn": "Arrange vertically",
-					"arrangeGrid": "Arrange in grid",
-					"distributeHorizontal": "Distribute horizontal spacing",
-					"distributeVertical": "Distribute vertical spacing",
-					"justifyHorizontal": "Justify horizontally",
-					"justifyVertical": "Justify vertically",
-					"lineDirection": "Line direction",
-					"nondirectional": "Nondirectional",
-					"unidirectional": "Unidirectional",
-					"bidirectional": "Bidirectional",
-					"followConnection": "Follow connection",
-					"addLabel": "Add text",
-					"swapFile": "Swap file…",
-					"openInNewTab": "Open in new tab",
-					"changeUrl": "Change URL",
-					"openInBrowser": "Open in browser",
-					"copyUrl": "Copy URL",
-					"reloadPage": "Reload page",
-					"enterUrl": "Enter URL",
-					"invalidUrl": "Invalid URL",
-					"cancel": "Cancel",
-					"save": "Save",
-					"fileNotFound": "“{file}” could not be found.",
-					"sectionNotFound": "Couldn’t find “{subpath}” in this note.",
-					"unsupportedNode": "Unsupported node",
-					"cardFailed": "This card couldn’t be shown.",
-					"undo": "Undo",
-					"redo": "Redo",
-					"selectAll": "Select all",
-					"zoomToFit": "Zoom to fit",
-					"zoomIn": "Zoom in",
-					"zoomOut": "Zoom out",
-					"resetZoom": "Reset zoom",
-					"settings": "Canvas settings",
-					"snapToGrid": "Snap to grid",
-					"snapToObjects": "Snap to objects",
-					"readonly": "Read-only",
-					"disableReadonly": "Disable read-only",
-					"help": "Canvas help",
-					"emptyDragFromBelow": "Drag a card from below, or double-click to add one.",
-					"emptyPan": "Space + drag, or scroll, to pan.",
-					"emptyZoom": "{mod} + scroll to zoom.",
-					"exportAsImage": "Export as image",
-					"exportDescription": "Export the canvas as a PNG file with the settings below.",
-					"exportFrame": "Viewport",
-					"exportFrameDescription": "Choose to render the entire canvas or just the current visible viewport.",
-					"fullCanvas": "Full canvas",
-					"viewportOnly": "Viewport only",
-					"exportZoom": "Zoom",
-					"exportDimensions": "Estimated image dimensions: {width}px x {height}px",
-					"showWatermark": "Show watermark",
-					"showWatermarkDescription": "This will add the watermark to the bottom left.",
-					"privacyMode": "Privacy mode",
-					"privacyModeDescription": "This will obscure any text on your canvas.",
-					"exportFailed": "The image couldn’t be made or saved. Try a lower zoom.",
-					"helpPan": "Pan",
-					"helpPanHorizontally": "Pan horizontally",
-					"helpZoom": "Zoom",
-					"helpAddRemoveSelection": "Add to or remove from selection",
-					"helpCreateWithSize": "Create with size",
-					"helpClone": "Clone card",
-					"helpConstrain": "Constrain card movement to axis",
-					"helpNoSnap": "Disable snapping while dragging",
-					"helpRemove": "Remove card",
-					"keyDrag": "Drag",
-					"keyScroll": "Scroll",
-					"keyClick": "Click",
-					"keyDragToSelect": "Drag to select"
-				},
 				"filetree": {
 					"newMarkdownFile": "New Markdown File",
 					"aboveLevel": "Above Level",
 					"thisLevel": "This Level",
 					"underLevel": "Under Level",
 					"newFolder": "New Folder",
-					"newCanvas": "New Canvas",
-					"newBase": "New Base",
 					"newOpenFolderProperties": "New/Open Folder Properties",
-					"newWorkflow": "New Workflow",
-					"moveFailed": "Could not move {name}",
+					"newFileDescription": "Creates a new Markdown file in the workspace root.",
+					"newFolderDescription": "Creates a new folder in the workspace root.",
 					"openInNewTabs": "Open in New Tabs",
 					"copyFullPaths": "Copy full paths",
 					"copyRelativePaths": "Copy relative paths",
@@ -947,11 +488,6 @@
 				"copyRelativePath": "Copy relative path",
 				"revealInFileExplorer": "Reveal in File Explorer",
 				"moveFileTo": "Move file to…",
-				"jumpToHeading": "Jump to Level {level} Content in Editor",
-				"functions": {
-					"writersTools": "Writer's Tools",
-					"tableOfContents": "Table of Contents"
-				},
 				"updateLinks": {
 					"title": "Update links to “{name}”?",
 					"description": "{links} link(s) in {files} note(s) point to the old name or place.",
@@ -963,813 +499,11 @@
 					"titleMany": "Update links to {count} moved item(s)?"
 				},
 				"viewImage": "Click to view image",
-				"workflow": {
-					"run": "Run",
-					"dryRun": "Dry run",
-					"undo": "Undo run",
-					"runDisabled": "Fix the problems first.",
-					"lastRun": "Last run",
-					"noRun": "Not run yet. A dry run shows what would change without touching any file.",
-					"ok": "Done · {steps} steps",
-					"fault": "Stopped · {code}",
-					"aborted": "Aborted",
-					"wouldChange": "Would change",
-					"changed": "Changed",
-					"noChanges": "No changes",
-					"declined": "Not trusted, so nothing ran.",
-					"failed": "The workflow couldn’t run",
-					"undone": "Undid {count} changes",
-					"undoSkipped": "{count} skipped: {reasons}",
-					"invalid": "This file isn’t a workflow Vertex can open",
-					"invalidDescription": "It stays read-only here. Fix the JSON in another editor or restore it from a backup.",
-					"ops": {
-						"rename": "Rename",
-						"move": "Move",
-						"trash": "Trash",
-						"property": "Set properties",
-						"links": "Update links",
-						"text": "Edit text",
-						"tag": "Change tags",
-						"note": "Create note",
-						"folder": "Create folder",
-						"copy": "Copy"
-					},
-					"cancelled": "Cancelled",
-					"whichNote": "Which note should it run on?",
-					"wouldChangeCount": "Would make {count} changes",
-					"changedCount": "Made {count} changes",
-					"runOnNote": "Run workflow on this note"
-				},
-				"workflowCanvas": {
-					"zoomIn": "Zoom in",
-					"zoomOut": "Zoom out",
-					"fitView": "Fit view",
-					"snapToGrid": "Snap to grid",
-					"minimap": "Minimap",
-					"cantConnect": "Can't connect: {reason}",
-					"searchNodes": "Search nodes",
-					"noMatches": "No matching nodes",
-					"categoryVariables": "Variables",
-					"categoryFunctions": "My Blocks",
-					"getVariable": "Get {name}",
-					"setVariable": "Set {name}",
-					"entry": "Entry",
-					"return": "Return",
-					"auto": "auto",
-					"defaultValue": "{value} (default)",
-					"json": "JSON",
-					"noCapabilities": "No capabilities needed",
-					"noProblems": "No problems",
-					"emptyTitle": "Nothing here yet",
-					"emptyHint": "Press Tab, double-click or right-click to add a node, or drag one in from the library.",
-					"selected": "Selected {count} nodes",
-					"undo": "Undo",
-					"redo": "Redo",
-					"copy": "Copy",
+				"noteMenu": {
 					"cut": "Cut",
+					"copy": "Copy",
 					"paste": "Paste",
-					"duplicate": "Duplicate",
-					"delete": "Delete",
-					"selectAll": "Select all",
-					"addNode": "Add node…",
-					"insertNode": "Insert node…",
-					"disconnect": "Disconnect",
-					"disconnectAll": "Disconnect all",
-					"resetValue": "Reset value",
-					"goToDefinition": "Go to definition",
-					"findReferences": "Find references",
-					"noReferences": "No references",
-					"referenceIn": "{graph} › {node}",
-					"main": "Main",
-					"makeBlock": "Make block",
-					"group": "Group",
-					"addComment": "Add comment",
-					"commentPlaceholder": "Write a note…",
-					"color": "Color",
-					"rename": "Rename",
-					"newVariable": "New variable",
-					"variableName": "variable {n}",
-					"localVariable": "For this block only",
-					"globalVariable": "For the whole workflow",
-					"variableHint": "Drag to get, ⌥-drag to set",
-					"newBlock": "New block",
-					"blockName": "block {n}",
-					"open": "Open",
-					"name": "Name",
-					"type": "Type",
-					"defaultLabel": "Default",
-					"execBlock": "Runs as a step",
-					"exits": "Exits",
-					"addPort": "Add",
-					"remove": "Remove",
-					"usedBy": "Nodes using it: {count}. Deleting removes them.",
-					"deleteAnyway": "Delete anyway",
-					"returnVia": "Return · {exit}",
-					"block": "Block",
-					"running": "Running…",
-					"pausedBefore": "Paused before {node}",
-					"pause": "Pause",
-					"step": "Step",
-					"resume": "Continue",
-					"cancel": "Cancel",
-					"arrange": "Arrange",
-					"alignLeft": "Align left edges",
-					"alignCenter": "Align centers",
-					"alignRight": "Align right edges",
-					"alignTop": "Align top edges",
-					"alignMiddle": "Align middles",
-					"alignBottom": "Align bottom edges",
-					"distributeHorizontally": "Space evenly across",
-					"distributeVertically": "Space evenly down",
-					"library": "Nodes",
-					"inspector": "Inspector",
-					"workflow": "Workflow",
-					"inputs": "Inputs",
-					"outputs": "Outputs"
-				},
-				"workflowTrust": {
-					"title": "Run “{name}” for the first time?",
-					"description": "Workflows can change your notes. Check what this one can do; it runs only after you trust it.",
-					"capabilities": "It can",
-					"nothing": "Nothing outside the program",
-					"plan": "A dry run would change",
-					"dryRunFault": "The dry run stopped early: {message}",
-					"cancel": "Cancel",
-					"trust": "Trust this file and run",
-					"noPlan": "It asks you questions as it runs, so it isn’t previewed here. Use Dry run to see what it would change.",
-					"trustWorkspace": "Trust this whole workspace",
-					"more": "More ways to trust",
-					"trustFolder": "Trust folder “{name}”",
-					"trustFolderNested": "Trust “{name}” and its subfolders"
-				},
-				"workflowTrash": {
-					"title": "Move files to the trash?",
-					"description": "“{name}” is about to move files into this vault’s .vertex/trash folder. Nothing is deleted, and you can undo the run.",
-					"cancel": "Stop the run",
-					"confirm": "Move to trash"
-				},
-				"workflowLanguage": {
-					"categories": {
-						"std": {
-							"control": "Control",
-							"operators": "Operators",
-							"text": "Text",
-							"lists": "Lists",
-							"dictionaries": "Dictionaries"
-						},
-						"vertex": {
-							"events": "Events",
-							"notes": "Notes",
-							"files": "Files & Folders",
-							"properties": "Properties",
-							"tags": "Tags & Links",
-							"ask": "Ask"
-						}
-					},
-					"types": {
-						"vertex": {
-							"Entry": "Entry",
-							"File": "File",
-							"Note": "Note",
-							"Folder": "Folder"
-						}
-					},
-					"capabilities": {
-						"index": {
-							"label": "Read the vault",
-							"description": "Find notes and files, and read their text, properties and links."
-						},
-						"fs": {
-							"label": "Change files",
-							"description": "Create, rename, move, copy, trash and edit notes. Every change can be undone."
-						},
-						"ui": {
-							"label": "Ask you",
-							"description": "Show prompts, pickers and messages, and open notes."
-						}
-					},
-					"nodes": {
-						"std": {
-							"if": {
-								"label": "If",
-								"description": "Runs then or else, then continues on done. Values set in the branch stay visible after it.",
-								"ports": {
-									"condition": "condition",
-									"then": "then",
-									"else": "else",
-									"done": "done"
-								}
-							},
-							"forEach": {
-								"label": "For Each",
-								"description": "Runs body once per item, each in its own scope, then continues on done.",
-								"ports": {
-									"list": "list",
-									"item": "item",
-									"index": "index",
-									"body": "body",
-									"done": "done"
-								}
-							},
-							"sequence": {
-								"label": "Sequence",
-								"description": "Runs then0, then1, … in order."
-							},
-							"try": {
-								"label": "Try",
-								"description": "Runs body; if it faults, runs catch with the error message. Then continues on done. Limits and aborts can't be caught.",
-								"ports": {
-									"error": "error",
-									"body": "body",
-									"catch": "catch",
-									"done": "done"
-								}
-							},
-							"equals": {
-								"label": "{a} = {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"not": {
-								"label": "not {value}",
-								"ports": {
-									"value": "value",
-									"result": "result"
-								}
-							},
-							"and": {
-								"label": "{a} and {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"or": {
-								"label": "{a} or {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"add": {
-								"label": "{a} + {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"subtract": {
-								"label": "{a} − {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"multiply": {
-								"label": "{a} × {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"divide": {
-								"label": "{a} ÷ {b}",
-								"description": "Faults when b is 0.",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"remainder": {
-								"label": "{a} mod {b}",
-								"description": "What's left after dividing a by b, with the sign of b (-1 mod 3 is 2). Faults when b is 0.",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"round": {
-								"label": "Round {value}",
-								"ports": {
-									"value": "value",
-									"result": "result"
-								}
-							},
-							"lessThan": {
-								"label": "{a} < {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"greaterThan": {
-								"label": "{a} > {b}",
-								"ports": {
-									"a": "a",
-									"b": "b",
-									"result": "result"
-								}
-							},
-							"now": {
-								"label": "Now",
-								"description": "The date and time (ISO 8601), read once per run: every use in a run sees the same.",
-								"ports": {
-									"date": "date"
-								}
-							},
-							"formatDate": {
-								"label": "Format {date} as {pattern}",
-								"description": "Writes date in local time, replacing YYYY, MM, DD, HH, mm and ss in pattern. Faults on a date it can't read.",
-								"ports": {
-									"date": "date",
-									"pattern": "pattern",
-									"text": "text"
-								}
-							},
-							"concat": {
-								"label": "Join",
-								"ports": {
-									"out": "out"
-								}
-							},
-							"textContains": {
-								"label": "{text} contains {search}",
-								"description": "Ignores case.",
-								"ports": {
-									"text": "text",
-									"search": "search",
-									"result": "result"
-								}
-							},
-							"replace": {
-								"label": "Replace {search} with {replacement} in {text}",
-								"description": "Replaces every occurrence, matching the text exactly.",
-								"ports": {
-									"search": "search",
-									"replacement": "replacement",
-									"text": "text"
-								}
-							},
-							"split": {
-								"label": "Split {text} by {separator}",
-								"ports": {
-									"text": "text",
-									"separator": "separator",
-									"parts": "parts"
-								}
-							},
-							"trim": {
-								"label": "Trim {text}",
-								"description": "Removes whitespace from both ends.",
-								"ports": {
-									"text": "text"
-								}
-							},
-							"upperCase": {
-								"label": "Uppercase {text}",
-								"ports": {
-									"text": "text"
-								}
-							},
-							"lowerCase": {
-								"label": "Lowercase {text}",
-								"ports": {
-									"text": "text"
-								}
-							},
-							"letterOf": {
-								"label": "Letter {index} of {text}",
-								"description": "Counts from 0. Faults when there's no letter at index.",
-								"ports": {
-									"index": "index",
-									"text": "text",
-									"letter": "letter"
-								}
-							},
-							"length": {
-								"label": "Count of {list}",
-								"ports": {
-									"list": "list",
-									"length": "length"
-								}
-							},
-							"append": {
-								"label": "Append",
-								"description": "A new List with item added at the end; the input is unchanged.",
-								"ports": {
-									"list": "list",
-									"item": "item"
-								}
-							},
-							"flatten": {
-								"label": "Flatten",
-								"ports": {
-									"list": "list"
-								}
-							},
-							"first": {
-								"label": "First of {list}",
-								"description": "Faults when the list is empty.",
-								"ports": {
-									"list": "list",
-									"item": "item"
-								}
-							},
-							"last": {
-								"label": "Last of {list}",
-								"description": "Faults when the list is empty.",
-								"ports": {
-									"list": "list",
-									"item": "item"
-								}
-							},
-							"itemAt": {
-								"label": "Item {index} of {list}",
-								"description": "Counts from 0. Faults when there's no item at index.",
-								"ports": {
-									"index": "index",
-									"list": "list",
-									"item": "item"
-								}
-							},
-							"sort": {
-								"label": "Sort {list}",
-								"description": "A new List: numbers first, smallest first, then text alphabetically.",
-								"ports": {
-									"list": "list",
-									"descending": "descending"
-								}
-							},
-							"unique": {
-								"label": "Unique items of {list}",
-								"description": "A new List without repeats, keeping each item's first occurrence.",
-								"ports": {
-									"list": "list"
-								}
-							},
-							"listContains": {
-								"label": "{list} contains {item}",
-								"ports": {
-									"list": "list",
-									"item": "item",
-									"result": "result"
-								}
-							},
-							"filter": {
-								"label": "Keep items of {list} where {keep}",
-								"description": "Works out keep once per item, where it can read item and index, then continues on then with the kept items as list.",
-								"ports": {
-									"list": "list",
-									"keep": "keep",
-									"item": "item",
-									"index": "index"
-								}
-							},
-							"map": {
-								"label": "Map {list} to {value}",
-								"description": "Works out value once per item, where it can read item and index, then continues on then with the results as list.",
-								"ports": {
-									"list": "list",
-									"value": "value",
-									"item": "item",
-									"index": "index"
-								}
-							},
-							"dictGet": {
-								"label": "Get",
-								"ports": {
-									"dict": "dict",
-									"key": "key",
-									"value": "value",
-									"found": "found",
-									"missing": "missing"
-								}
-							},
-							"dictSet": {
-								"label": "Set",
-								"description": "A new Dictionary with key set to value; the input is unchanged.",
-								"ports": {
-									"dict": "dict",
-									"key": "key",
-									"value": "value"
-								}
-							},
-							"dictKeys": {
-								"label": "Keys",
-								"ports": {
-									"dict": "dict",
-									"keys": "keys"
-								}
-							}
-						},
-						"vertex": {
-							"onManual": {
-								"label": "On Run",
-								"description": "Starts when you press Run."
-							},
-							"currentNote": {
-								"label": "Current note",
-								"description": "The note the workflow was run on. Run from elsewhere, it asks which note.",
-								"ports": {
-									"note": "note"
-								}
-							},
-							"createNote": {
-								"label": "Create note {name} in {folder}",
-								"description": "A new markdown note, starting with the template's text when there is one. Faults if the name is taken.",
-								"ports": {
-									"name": "name",
-									"folder": "folder",
-									"template": "template",
-									"note": "note"
-								}
-							},
-							"readText": {
-								"label": "Text of {file}",
-								"description": "The whole file, frontmatter included.",
-								"ports": {
-									"file": "file",
-									"text": "text"
-								}
-							},
-							"writeText": {
-								"label": "Write {text} to {file}",
-								"description": "Replaces the whole file.",
-								"ports": {
-									"text": "text",
-									"file": "file"
-								}
-							},
-							"appendText": {
-								"label": "Append {text} to {file}",
-								"description": "Adds the text at the end, on a new line.",
-								"ports": {
-									"text": "text",
-									"file": "file"
-								}
-							},
-							"asNote": {
-								"label": "{file} as a note",
-								"description": "Continues on ok with the entry as a note when it is a markdown file, else on fail.",
-								"ports": {
-									"file": "file",
-									"note": "note",
-									"ok": "ok",
-									"fail": "fail"
-								}
-							},
-							"open": {
-								"label": "Open {file}",
-								"description": "Opens the file in a tab. Dry runs don't.",
-								"ports": {
-									"file": "file"
-								}
-							},
-							"listFolder": {
-								"label": "Entries in {folder}",
-								"description": "What a folder holds (empty: the vault root), by path. Extensions are comma-separated; pattern is a name or glob like *.md or Daily/**.",
-								"ports": {
-									"folder": "folder",
-									"recursive": "in subfolders",
-									"files": "files",
-									"folders": "folders",
-									"extensions": "extensions",
-									"tag": "tag",
-									"pattern": "pattern",
-									"entries": "entries"
-								}
-							},
-							"find": {
-								"label": "Find {pattern}",
-								"description": "Entries anywhere in the vault by name (with or without extension) or glob: *.pdf matches names, Projects/**/*.md paths.",
-								"ports": {
-									"pattern": "pattern",
-									"entries": "entries"
-								}
-							},
-							"fileName": {
-								"label": "Name of {file}",
-								"description": "The name without its folder or extension.",
-								"ports": {
-									"file": "file",
-									"name": "name"
-								}
-							},
-							"fileInfo": {
-								"label": "Info of {file}",
-								"description": "Name with extension, extension, folder, size in bytes, and when it was created and last modified (ISO dates).",
-								"ports": {
-									"file": "file",
-									"name": "name",
-									"extension": "extension",
-									"folder": "folder",
-									"size": "size",
-									"created": "created",
-									"modified": "modified"
-								}
-							},
-							"rename": {
-								"label": "Rename {file} to {newName}",
-								"description": "Renames in place and updates links to it. Without an extension in the new name, the old one stays.",
-								"ports": {
-									"file": "file",
-									"newName": "new name"
-								}
-							},
-							"move": {
-								"label": "Move {file} to {folder}",
-								"description": "Moves into a folder and updates links to it. An empty folder path is the vault root.",
-								"ports": {
-									"file": "file",
-									"folder": "folder"
-								}
-							},
-							"copy": {
-								"label": "Copy {file} to {folder}",
-								"description": "Copies a file, or a folder with everything in it, keeping its name. Faults if the name is taken there.",
-								"ports": {
-									"file": "file",
-									"folder": "folder",
-									"copy": "copy"
-								}
-							},
-							"createFolder": {
-								"label": "Create folder {name} in {folder}",
-								"description": "Faults if the name is taken.",
-								"ports": {
-									"name": "name",
-									"folder": "folder"
-								}
-							},
-							"trash": {
-								"label": "Trash {file}",
-								"description": "Moves to the vault's .vertex/trash folder, after asking once per run. Nothing is deleted.",
-								"ports": {
-									"file": "file"
-								}
-							},
-							"getProperty": {
-								"label": "Property {key} of {file}",
-								"description": "A frontmatter property, or null when the note has none.",
-								"ports": {
-									"file": "file",
-									"key": "key",
-									"value": "value"
-								}
-							},
-							"setProperty": {
-								"label": "Set {key} of {file} to {value}",
-								"description": "Sets a frontmatter property, creating the frontmatter if needed.",
-								"ports": {
-									"file": "file",
-									"key": "key",
-									"value": "value"
-								}
-							},
-							"queryByTag": {
-								"label": "Notes tagged {tag}",
-								"description": "Every markdown note with this tag, nested tags included. Read once per run.",
-								"ports": {
-									"tag": "tag",
-									"files": "files"
-								}
-							},
-							"addTag": {
-								"label": "Add tag {tag} to {note}",
-								"description": "Adds it to the frontmatter tags, unless the note has it already.",
-								"ports": {
-									"tag": "tag",
-									"note": "note"
-								}
-							},
-							"removeTag": {
-								"label": "Remove tag {tag} from {note}",
-								"description": "Removes exactly this tag from the frontmatter tags; nested tags under it stay.",
-								"ports": {
-									"tag": "tag",
-									"note": "note"
-								}
-							},
-							"linksFrom": {
-								"label": "Links from {file}",
-								"description": "The files its links point to; links to missing files are left out.",
-								"ports": {
-									"file": "file",
-									"files": "files"
-								}
-							},
-							"linksTo": {
-								"label": "Links to {file}",
-								"description": "The files that link to it (its backlinks).",
-								"ports": {
-									"file": "file",
-									"files": "files"
-								}
-							},
-							"askText": {
-								"label": "Ask {question}",
-								"description": "Waits for a text answer. Cancelling faults the node. Dry runs ask too.",
-								"ports": {
-									"question": "question",
-									"initial": "initial",
-									"answer": "answer"
-								}
-							},
-							"askNumber": {
-								"label": "Ask for a number: {question}",
-								"description": "Waits for a number. Cancelling faults the node. Dry runs ask too.",
-								"ports": {
-									"question": "question",
-									"initial": "initial",
-									"answer": "answer"
-								}
-							},
-							"askChoice": {
-								"label": "Ask {question} with choices {choices}",
-								"description": "Waits for one of the choices. Cancelling faults the node. Dry runs ask too.",
-								"ports": {
-									"question": "question",
-									"choices": "choices",
-									"answer": "answer"
-								}
-							},
-							"askYesNo": {
-								"label": "Ask yes or no: {question}",
-								"description": "Continues on yes or no. Cancelling faults the node. Dry runs ask too.",
-								"ports": {
-									"question": "question",
-									"yes": "yes",
-									"no": "no"
-								}
-							},
-							"form": {
-								"label": "Form {title}",
-								"description": "Asks for a text answer per field at once; answers is a Dictionary from field to answer. Dry runs ask too.",
-								"ports": {
-									"title": "title",
-									"answers": "answers"
-								}
-							},
-							"pickFile": {
-								"label": "Pick a file: {prompt}",
-								"description": "Waits for a file from the vault, optionally only these comma-separated extensions. Dry runs ask too.",
-								"ports": {
-									"prompt": "prompt",
-									"extensions": "extensions",
-									"file": "file"
-								}
-							},
-							"pickFiles": {
-								"label": "Pick files: {prompt}",
-								"description": "Waits for one or more files from the vault, optionally only these comma-separated extensions. Dry runs ask too.",
-								"ports": {
-									"prompt": "prompt",
-									"extensions": "extensions",
-									"files": "files"
-								}
-							},
-							"pickFolder": {
-								"label": "Pick a folder: {prompt}",
-								"description": "Waits for a folder from the vault. Dry runs ask too.",
-								"ports": {
-									"prompt": "prompt",
-									"folder": "folder"
-								}
-							},
-							"pickFolders": {
-								"label": "Pick folders: {prompt}",
-								"description": "Waits for one or more folders from the vault. Cancelling faults the node. Dry runs ask too.",
-								"ports": {
-									"prompt": "prompt",
-									"folders": "folders"
-								}
-							},
-							"showMessage": {
-								"label": "Show {message}",
-								"description": "Shows a message and continues at once. Other values than text are shown as JSON.",
-								"ports": {
-									"message": "message"
-								}
-							}
-						}
-					}
-				},
-				"workflowAsk": {
-					"cancel": "Cancel",
-					"ok": "OK",
-					"yes": "Yes",
-					"no": "No"
+					"selectAll": "Select all"
 				},
 				"vaultPicker": {
 					"search": "Search the vault",
@@ -1778,15 +512,9 @@
 					"choose": "Choose…",
 					"picked": "{count} picked"
 				},
-				"workflowData": {
-					"addItem": "Type, then Enter",
-					"list": "List ({count})",
-					"dictionary": "Dictionary ({count})"
-				},
 				"undo": "Undo",
 				"redo": "Redo",
 				"hiddenFolders": "Hidden folders",
-				"askInChat": "Ask in chat",
 				"editFailed": "Couldn't complete that",
 				"conflict": {
 					"title": "“{name}” already exists in {folder}",
@@ -1881,8 +609,8 @@
 				}
 			}
 		},
-		"frontmatter": {
-			"color": "Color"
+		"markdown": {
+			"loadImages": "Load images"
 		},
 		"generic": {
 			"name": "Name",
@@ -1900,228 +628,7 @@
 			},
 			"fileName": "File Name",
 			"black": "Black",
-			"properties": "Properties",
-			"words": "Words",
-			"lines": "Lines",
-			"paragraphs": "Paragraphs"
-		},
-		"chat": {
-			"files": "Files",
-			"chats": "Chats",
-			"chat": "Chat",
-			"untitled": "Untitled",
-			"searchChats": "Search chat titles and messages…",
-			"copy": "Copy",
-			"copied": "Copied to the clipboard.",
-			"thinking": "Thinking…",
-			"placeholder": "Ask anything about your notes… Type {'@'} to attach one",
-			"sendFailed": "Couldn't send the message",
-			"attachNote": "Attach notes or folders",
-			"searchNotes": "Search notes and folders",
-			"removeNote": "Remove note",
-			"defaultProfile": "Default model",
-			"openInTab": "Open in tab",
-			"moveToSidePanel": "Move to side panel",
-			"showInSidePanel": "Show in side panel",
-			"newChat": "New chat",
-			"newFolder": "New folder",
-			"folderName": "Folder name",
-			"invalidFolderName": "A folder name can't contain \"/\".",
-			"title": "Title",
-			"rename": "Rename",
-			"moveTo": "Move to…",
-			"topLevel": "Top level",
-			"deleteChat": "Delete chat?",
-			"deleteChatConfirm": "\"{title}\" will be deleted for good.",
-			"deleteFolder": "Delete folder?",
-			"deleteFolderConfirm": "\"{folder}\", its subfolders and every chat in them will be deleted for good.",
-			"lock": "Lock chats",
-			"actionFailed": "Couldn't update the chats",
-			"loadFailed": "Couldn't load the chats",
-			"noChats": "No chats yet",
-			"noSidePanelChat": "No chat here",
-			"noModel": "Chat is off or has no model. Choose one in Settings → AI Features.",
-			"vault": {
-				"createTitle": "Set a chat password",
-				"createDescription": "This workspace's chats are encrypted inside its folder.",
-				"unlockTitle": "Chats are locked",
-				"unlockDescription": "Enter this workspace's chat password.",
-				"password": "Password",
-				"confirm": "Repeat password",
-				"mismatch": "The passwords don't match.",
-				"noRecovery": "There's no way to recover a forgotten password: without it, these chats can't be read.",
-				"remember": "Remember on this device",
-				"create": "Set password",
-				"unlock": "Unlock",
-				"wrongPassword": "Wrong password.",
-				"changeTitle": "Change chat password",
-				"current": "Current password",
-				"new": "New password",
-				"change": "Change password",
-				"changed": "Chat password changed"
-			},
-			"search": "Search",
-			"today": "Today",
-			"yesterday": "Yesterday",
-			"lastWeek": "Last 7 days",
-			"lastMonth": "Last 30 days",
-			"newChatHere": "New chat here",
-			"newFolderInside": "New folder inside",
-			"actions": "Chat actions",
-			"saveFailed": "This chat couldn't be saved",
-			"retrySave": "Retry",
-			"searchTitles": "Chats",
-			"searchMessages": "In messages",
-			"changePassword": "Change password…",
-			"toolsUnsupported": {
-				"title": "This model can't use tools",
-				"description": "{model} doesn't support tool calling, so the request was stopped. Turn tools off for this model profile and try again? You can turn them back on in the profile's settings.",
-				"turnOff": "Turn off tools and retry"
-			},
-			"tools": {
-				"failed": "failed",
-				"accepted": "accepted",
-				"rejected": "rejected",
-				"waiting": "waiting for you in the note",
-				"declined": "declined",
-				"asksToRun": "asks to run",
-				"run": "Run",
-				"dontRun": "Don't run",
-				"names": {
-					"findTools": "Find tools",
-					"searchNotes": "Search notes",
-					"readNote": "Read note",
-					"listNotes": "List notes",
-					"readDocument": "Read the open note",
-					"readSelection": "Read the selection",
-					"proposeEdit": "Propose an edit",
-					"proposeInsert": "Propose an insertion",
-					"createNote": "Create a note",
-					"writeNote": "Rewrite a note",
-					"editNote": "Edit a note",
-					"findFiles": "Find files",
-					"runWorkflow": "Run a workflow",
-					"askUser": "Ask you",
-					"openInEditorTab": "Open in an editor tab",
-					"fetchUrl": "Fetch a web page",
-					"bash": "Run a command"
-				},
-				"asksToFetch": "asks to fetch",
-				"fetch": "Fetch",
-				"dontFetch": "Don't fetch",
-				"allowSite": "Always for {host}",
-				"exitCode": "exit code {code}"
-			},
-			"edit": "Edit",
-			"send": "Send",
-			"retry": "Retry",
-			"retryWith": "Retry with",
-			"rewind": {
-				"action": "Rewind to here",
-				"title": "Rewind to this reply?",
-				"description": "The {count} message(s) after it will be removed, with their branches.",
-				"confirm": "Rewind",
-				"undo": "It also undoes the changes applied from those replies: {paths}",
-				"undone": "Undid {count} change(s)",
-				"skipped": "Left {count} note(s) as they are: they changed since"
-			},
-			"branch": {
-				"previous": "Previous branch",
-				"next": "Next branch"
-			},
-			"context": {
-				"open": "Context…",
-				"info": "Info",
-				"title": "Context: {title}",
-				"totals": "{messages} messages · {calls} model calls · {input} tokens in · {output} out · {seconds} s",
-				"user": "You",
-				"assistant": "Assistant",
-				"sent": "Sent",
-				"attached": "Attached notes",
-				"parts": "Parts",
-				"notRecorded": "Not recorded: this reply is from before Vertex kept its context.",
-				"call": "Model call {n}",
-				"model": "Model",
-				"started": "Started",
-				"duration": "Duration",
-				"seconds": "{n} s",
-				"unfinished": "Stopped or failed",
-				"finishReason": "Finish reason",
-				"tokens": "Tokens",
-				"tokensLine": "{input} in · {output} out",
-				"reasoning": "{n} reasoning",
-				"cached": "{n} cached",
-				"notesSent": "Notes sent",
-				"chars": "{n} characters",
-				"toolsSent": "Tools sent",
-				"toolsDeferred": "Tools available through search",
-				"instructions": "Instructions (without the notes)",
-				"toolCalls": "Tool calls",
-				"step": "step {n}",
-				"raw": "Raw JSON"
-			},
-			"mode": {
-				"label": "Mode",
-				"read": "Read",
-				"suggest": "Suggest",
-				"write": "Write"
-			},
-			"scope": {
-				"label": "Notes it may change",
-				"named": "Named notes",
-				"workspace": "Whole workspace",
-				"search": "Search folders"
-			},
-			"changes": {
-				"title": "Changes ({count})",
-				"apply": "Apply ({count})",
-				"discard": "Discard",
-				"new": "New",
-				"conflicts": "{count} change(s) not applied: the note changed after it was staged",
-				"states": {
-					"pending": "Pending",
-					"applied": "Applied",
-					"discarded": "Discarded",
-					"conflict": "Not applied: the note changed after it was staged",
-					"undone": "Undone by a rewind"
-				},
-				"tabTitle": "{name} (AI change)",
-				"openNote": "Open note",
-				"openChat": "Open chat",
-				"open": "Show the change",
-				"gone": "This change isn't in the chat any more.",
-				"chatFailed": "Couldn't open the chat this change belongs to.",
-				"conflictNote": "The note changed after this was staged; this is what the AI proposed against the text it read.",
-				"from": "From {chat}"
-			},
-			"questions": {
-				"title": "Question(s) ({count})",
-				"other": "Or your own answer…",
-				"answer": "Your answer…",
-				"skip": "Skip",
-				"submit": "Answer",
-				"skipped": "Skipped",
-				"noAnswer": "No answer",
-				"replied": "Answered in the prompt: {reply}"
-			},
-			"waitingPlaceholder": {
-				"question": "Answer the question above, or type your answer here…",
-				"approval": "Type here to decline, and say why…"
-			},
-			"profileSearch": "Search profiles",
-			"showEarlier": "Show {count} earlier message(s)",
-			"attach": {
-				"failed": "Could not attach the files.",
-				"unsupported": "Chat can’t take these yet: {names}",
-				"tooBig": "Over 5 MB, too big to send: {names}",
-				"noImages": "{model} doesn’t take images."
-			},
-			"importDialog": {
-				"title": "Add {count} file(s) to the workspace?",
-				"description": "Chat attaches workspace files, so they’re copied into {folder} first.",
-				"add": "Add and attach"
-			},
-			"imagesUnsupported": "The model {model} doesn’t take images. Remove the attached images or choose a model that does."
+			"properties": "Properties"
 		},
 		"workspaces": {
 			"switch": "Switch workspace",
@@ -2129,6 +636,15 @@
 			"open": "Open…",
 			"openList": "Open Workspaces",
 			"recent": "Recent Workspaces"
+		},
+		"plugins": {
+			"failed": "{name} couldn't start",
+			"drawFailed": "{name} couldn't draw this",
+			"updatesWaiting": "Plugin updates are waiting ({count})",
+			"review": "Review",
+			"workspaceChanged": "This workspace's plugins are new or changed ({count})",
+			"workspaceMissing": "This workspace uses plugins this device doesn't have ({count})",
+			"windowMissing": "This window's plugin isn't running here."
 		},
 		"panels": {
 			"moveUp": "Move up",
@@ -2160,268 +676,6 @@
 			"openInTab": "Open in tab",
 			"moveToPanel": "Move to panel",
 			"viewMissing": "This view isn't available."
-		},
-		"git": {
-			"label": "Git",
-			"sync": "Sync",
-			"syncHint": "Commit every change, pull the remote's new commits, then push yours.",
-			"syncMessage": "Update {count} file(s)",
-			"committing": "Committing…",
-			"pulling": "Pulling…",
-			"pushing": "Pushing…",
-			"fetching": "Fetching…",
-			"switching": "Switching branch…",
-			"working": "Working…",
-			"fetch": "Fetch: check the remote for new commits",
-			"pull": "Pull: bring in the remote's new commits",
-			"push": "Push: send your commits to the remote",
-			"pullAction": "Pull",
-			"refresh": "Refresh",
-			"aheadBehind": "{ahead} commit(s) to push, {behind} to pull ({upstream})",
-			"detached": "Detached at {id}",
-			"branches": "Branches",
-			"remoteBranches": "Remote branches",
-			"current": "current",
-			"createBranch": "Create branch “{name}”",
-			"branchPlaceholder": "Switch to or create a branch…",
-			"staged": "Staged",
-			"stagedHint": "Staged changes go into the next commit.",
-			"changes": "Changes",
-			"changesHint": "Changes not staged yet. Stage them to put them in the next commit.",
-			"stage": "Stage",
-			"unstage": "Unstage",
-			"stageAll": "Stage all",
-			"unstageAll": "Unstage all",
-			"discard": "Discard changes",
-			"discardAll": "Discard all changes",
-			"openFile": "Open file",
-			"discardConfirm": {
-				"title": "Discard changes?",
-				"description": "{count} file(s) go back to how they were in the last commit, and new files are deleted. This can't be undone.",
-				"confirm": "Discard"
-			},
-			"clean": "No changes",
-			"cleanHint": "Everything is committed.",
-			"message": "Commit message (optional; ⌘↩ to commit)",
-			"commit": "Commit",
-			"commitHint": "Save the staged changes as a commit: a snapshot in the history.",
-			"commitAllHint": "Nothing is staged, so this commits every change.",
-			"commitPush": "Commit and Push",
-			"commitPushHint": "Commit, then send it to the remote.",
-			"merging": {
-				"title": "Merging",
-				"description": "Resolve each conflict: keep yours (this device's) or theirs (the remote's), or fix the file and mark it resolved. Then finish the merge, or abort to go back.",
-				"abort": "Abort merge",
-				"finish": "Finish merge"
-			},
-			"states": {
-				"unchanged": "Unchanged",
-				"modified": "Modified",
-				"added": "Added",
-				"deleted": "Deleted",
-				"renamed": "Renamed",
-				"copied": "Copied",
-				"typeChanged": "Type changed",
-				"conflicted": "Conflicted",
-				"untracked": "Untracked (new)"
-			},
-			"missing": {
-				"title": "Git isn't installed",
-				"description": "Vertex uses git to track and sync this workspace. Install it, then check again.",
-				"macos": "Vertex uses git to track and sync this workspace. Apple's developer tools include it: install them, then check again.",
-				"configured": "Vertex is set to use {path}, which isn't a working git. Locate another, or let Vertex find one.",
-				"installTools": "Install developer tools",
-				"locate": "Locate git…",
-				"locateTitle": "Choose the git program",
-				"automatic": "Find git automatically",
-				"toolsFailed": "Couldn't open the developer tools installer"
-			},
-			"notRepo": {
-				"title": "Not a git repository",
-				"description": "This workspace isn't tracked by git yet. Creating a repository starts tracking its changes, with a .gitignore that leaves out system files and Vertex's trash."
-			},
-			"install": "Install git",
-			"checkAgain": "Check again",
-			"errors": {
-				"failed": "Git failed",
-				"missing": {
-					"title": "Git isn't installed",
-					"description": "Install git, then try again."
-				},
-				"notRepo": {
-					"title": "Not a git repository",
-					"description": "This workspace isn't tracked by git."
-				},
-				"auth": {
-					"title": "Couldn't sign in to the remote",
-					"description": "The remote refused to sign in. For an HTTPS remote, try again and enter a personal access token; for SSH, add your key to the SSH agent."
-				},
-				"conflict": {
-					"title": "Merge conflicts",
-					"description": "Some files changed both here and on the remote. Resolve them in the Git view's Conflicts list, then finish the merge, or abort it."
-				},
-				"rejected": {
-					"title": "The remote has newer commits",
-					"description": "Pull them in first, then push again."
-				},
-				"noRemote": {
-					"title": "No remote to sync with",
-					"description": "This repository isn't connected to a remote yet: connect one to push."
-				},
-				"noUpstream": {
-					"title": "This branch has no remote branch",
-					"description": "It doesn't track a branch on a remote, and there's no `origin` to push it to. Push it once with `git push -u` and the remote's name."
-				},
-				"identity": {
-					"title": "Git needs your name and email",
-					"description": "Commits record who made them. Set your name and email to commit."
-				}
-			},
-			"createRepo": "Create repository",
-			"creating": "Creating repository…",
-			"syncChats": "Sync chats",
-			"syncChatsHint": "Chats kept in this workspace are encrypted files git can't merge: when two devices change the same chat, you pick one version.",
-			"diff": {
-				"openChanges": "Open changes",
-				"worktree": "Working tree",
-				"staged": "Staged",
-				"tabTitle": "{name} ({side})",
-				"againstHead": "Compared with the last commit",
-				"againstParent": "Compared with the commit before it",
-				"added": "New file",
-				"deleted": "Deleted",
-				"renamed": "Renamed from {path}"
-			},
-			"history": {
-				"label": "History",
-				"show": "History: every commit, as a graph",
-				"empty": "No commits yet",
-				"emptyHint": "Commit your changes to start the history.",
-				"files": "Changed files",
-				"noFiles": "No file changes",
-				"parents": "Parents",
-				"copyId": "Copy commit id",
-				"close": "Close"
-			},
-			"signIn": {
-				"title": "Sign in to {host}",
-				"description": "Git couldn't sign in to {host}. A personal access token lets it.",
-				"refused": "{host} refused the saved token. It may have expired or lost access: enter a new one.",
-				"explain": "A personal access token is a password for apps, made in your account settings on the host. Give it read and write access to your repositories.",
-				"create": "Create a token on {host}",
-				"createElsewhere": "Create one in your account settings on {host}.",
-				"host": "Host",
-				"token": "Token",
-				"username": "Username",
-				"optional": "Optional",
-				"usernameHelp": "Only if your host wants your username with tokens.",
-				"kept": "Vertex keeps it in your system keychain and hands it to git only while it talks to {host}. Remove it in Settings → Git.",
-				"save": "Save and try again"
-			},
-			"setup": {
-				"steps": {
-					"create": "Create",
-					"identity": "You",
-					"remote": "Remote",
-					"push": "Push"
-				},
-				"continue": "Continue",
-				"later": "Later",
-				"firstCommit": "First commit",
-				"identityAction": "Set your name",
-				"remoteAction": "Connect a remote",
-				"identity": {
-					"title": "Your name and email",
-					"description": "Every commit records who made it. These are kept in this repository only.",
-					"name": "Name",
-					"email": "Email",
-					"emailHint": "Shown in the history"
-				},
-				"remote": {
-					"title": "Connect a remote",
-					"description": "A remote is a copy of this repository on a server, like GitHub. Your devices sync through it: each pushes its commits there and pulls the others'.",
-					"github": "Create a repository on GitHub",
-					"empty": "Make it private, and leave it empty: no README, .gitignore or license, so the first push goes straight in. Then copy its HTTPS URL here.",
-					"url": "Remote URL",
-					"connect": "Connect"
-				},
-				"push": {
-					"title": "Push your notes",
-					"description": "Vertex commits every file and pushes the commit to the remote. If the remote asks you to sign in, Vertex helps you make a token.",
-					"action": "Commit and push"
-				}
-			},
-			"tour": {
-				"start": "Tour",
-				"sync": {
-					"title": "Sync",
-					"description": "One click keeps your devices in step: it commits every change, pulls the remote's new commits, then pushes yours."
-				},
-				"branch": {
-					"title": "Branch",
-					"description": "A branch is a line of work. Switch branches here, or type a name to start a new one."
-				},
-				"aheadBehind": {
-					"title": "Ahead and behind",
-					"description": "Commits of yours the remote doesn't have yet (up arrow), and commits on the remote you haven't pulled (down arrow)."
-				},
-				"remoteActions": {
-					"title": "Fetch, pull and push",
-					"description": "Fetch checks the remote for new commits, pull brings them into your files, push sends your commits to the remote."
-				},
-				"list": {
-					"title": "Changes and staged",
-					"description": "Changes lists the files you edited since the last commit. Stage (plus) the ones that go into the next commit: they move to Staged. Click a file to see what changed."
-				},
-				"commit": {
-					"title": "Commit",
-					"description": "A commit saves the staged changes (or every change, when nothing is staged) as one step in the history, with a message saying what changed."
-				},
-				"history": {
-					"title": "History",
-					"description": "Every commit, branch by branch: select one to see what it changed."
-				}
-			},
-			"clone": {
-				"title": "Clone a workspace",
-				"description": "Copy a repository from a remote into a new folder and open it as a workspace.",
-				"url": "Repository URL",
-				"parent": "Put it in",
-				"parentTitle": "Choose where the folder goes",
-				"choose": "Choose…",
-				"name": "Folder name",
-				"badName": "A folder name without slashes",
-				"exists": "{path} exists already: choose another name.",
-				"action": "Clone and open",
-				"cloning": "Cloning…"
-			},
-			"ai": {
-				"write": "Write a message with AI",
-				"writing": "Writing message…",
-				"failed": "Couldn't write a commit message"
-			},
-			"conflicts": {
-				"label": "Conflicts",
-				"hint": "Files changed both here and on the remote. Keep one side, or open the file, fix the parts git marked and mark it resolved.",
-				"keepMine": "Keep mine",
-				"keepTheirs": "Keep theirs",
-				"keepAllMine": "Keep all mine",
-				"keepAllTheirs": "Keep all theirs",
-				"markResolved": "Mark resolved",
-				"markAllResolved": "Mark all resolved",
-				"markersConfirm": "{count} file(s) still have conflict markers: {files}. Mark them resolved anyway?"
-			},
-			"autoSync": {
-				"failed": "Auto-sync couldn't sync",
-				"paused": "Auto-sync paused",
-				"open": "Open Git"
-			},
-			"rebasing": {
-				"title": "Rebasing",
-				"description": "Your commits are being replayed onto the remote's. Resolve each conflict: keep yours (this device's) or theirs (the remote's), or fix the file and mark it resolved. Then continue; a later commit may stop again. Or abort to go back.",
-				"finish": "Continue rebase",
-				"abort": "Abort rebase"
-			}
 		},
 		"tour": {
 			"progress": "{step} of {count}",

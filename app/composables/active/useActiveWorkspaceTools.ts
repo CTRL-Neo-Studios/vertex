@@ -1,14 +1,14 @@
 import {copyFile, exists, mkdir, readDir, readTextFile, rename, stat, writeFile, writeTextFile} from "@tauri-apps/plugin-fs"
-import {invoke} from "@tauri-apps/api/core"
+import {vertexInvoke} from "~/utils/vertexInvoke"
 import {dirname, join} from "@tauri-apps/api/path"
-import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
+import {linkExtractorFor, useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {ActiveWorkspaceFileIndex} from "#shared/types/active/workspace";
+import type {FileOpSkip} from "#shared/plugin/api";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {renameTargets, rewriteLinks} from "#shared/utils/index/rewriteLinks";
 import {parentPathOf} from "#shared/utils/index/parse";
-import {fileNameFromPath, freeName, getFileExtensionFromPath, isCanvasFile} from "#shared/utils/fs/filenames";
-import {rewriteCanvasLinks} from "#shared/utils/index/canvasLinks";
+import {fileNameFromPath, freeName, getFileExtensionFromPath, isPlainTextFile} from "#shared/utils/fs/filenames";
 import UpdateLinksModal from "~/components/Modals/UpdateLinksModal.vue";
 import FileConflictModal, {type ConflictAction} from "~/components/Modals/FileConflictModal.vue";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
@@ -20,11 +20,12 @@ import {useFilesHistory, type FilesStep} from "~/composables/active/useFilesHist
 export function useActiveWorkspaceTools(session?: ActiveSession) {
     const $tabs = useActiveTabs(session)
     const $qt = useQuickToasts()
-    const {t} = useI18n()
+    // Not `useI18n`: the Bases palette group uses it outside a component's setup.
+    const {t} = useNuxtApp().$i18n
     const scope = useSettingsScope()
     const updateLinksModal = useOverlay().create(UpdateLinksModal)
     const conflictModal = useOverlay().create(FileConflictModal)
-    const {getFileByUuid, getFileByPath, getFilteredFiles, addFileToIndex, moveFileInIndex, removeFileFromIndex, getRenameImpact, markSelfWrite, updateIndex, notifyModified} = useActiveWorkspaceIndex(session)
+    const {getFileByUuid, getFileByPath, getFilteredFiles, addFileToIndex, addPaths, moveFileInIndex, removeFileFromIndex, getRenameImpact, markSelfWrite, updateIndex, notifyModified} = useActiveWorkspaceIndex(session)
     const history = useFilesHistory(session?.uuid)
     const deletedFiles = () => scope.effective.value?.fileConfig.deletedFiles ?? 'trash'
 
@@ -59,7 +60,7 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
             const path = await join(dir, freeName(file.fileName, (await readDir(dir)).map(e => e.name), file.isFolder))
             await rename(file.fullPath, path)
             item = {original: file.fullPath, trashed: path, deletedAt: Math.floor(Date.now() / 1000), workspace: true, nodes: []}
-        } else item = {...await invoke<Omit<Trashed, 'nodes'>>('trash_item', {path: file.fullPath}), nodes: []}
+        } else item = {...await vertexInvoke<Omit<Trashed, 'nodes'>>('trash_item', {path: file.fullPath}), nodes: []}
         const removed = removeFileFromIndex(file.fullPath)
         // The route leaves a shown tab first; left on it, the page kept showing the gone note in a plain editor.
         for (const node of removed) await $tabs.closeTabElsewhere(node.uuid)
@@ -73,8 +74,31 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
         if (item.workspace) {
             if (await exists(item.original) || !item.trashed || !await exists(item.trashed)) return false
             await rename(item.trashed, item.original)
-        } else await invoke('trash_restore', {item: {original: item.original, trashed: item.trashed, deletedAt: item.deletedAt}})
-        for (const node of item.nodes) await addFileToIndex(node.path, session!.rootPath!, node.uuid)
+        } else await vertexInvoke('trash_restore', {item: {original: item.original, trashed: item.trashed, deletedAt: item.deletedAt}})
+        // One pass for the item and everything in it, each with the uuid it had.
+        await addPaths([item.nodes[0]?.path ?? item.original], session!.rootPath!, new Map(item.nodes.map(n => [n.path, n.uuid])))
+    }
+
+    /**
+     * Indexes what a bulk operation writes, in passes (`addPaths`) instead of an entry at a time: when it's done
+     * (`flush`), and about twice a second on the way, so each file is in the index while the watcher still skips its
+     * events as the app's own (`markSelfWrite`'s window).
+     */
+    function indexingAsWritten(root: string) {
+        let pending: string[] = [], last = Date.now()
+        const flush = async () => {
+            const paths = pending
+            pending = []
+            last = Date.now()
+            if (paths.length) await addPaths(paths, root)
+        }
+        return {
+            flush,
+            async wrote(path: string) {
+                pending.push(path)
+                if (Date.now() - last > 500) await flush()
+            },
+        }
     }
 
     /** Moves the item `uuid` from `from` to `to`, on disk and in the index; false unless it's still at `from`. */
@@ -83,7 +107,7 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
         markSelfWrite(from)
         await relocatePath(from, to)
         markSelfWrite(to)
-        await moveFileInIndex(from, to, session!.rootPath!)
+        moveFileInIndex(from, to, session!.rootPath!)
     }
 
     /** Writes `text` into the note `uuid` if it still reads `expected`; false otherwise. */
@@ -131,7 +155,7 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
             if (getFileByPath(folder.path)) return
             markSelfWrite(folder.path)
             await mkdir(folder.path)
-            await addFileToIndex(folder.path, session!.rootPath!, folder.uuid)
+            await addPaths([folder.path], session!.rootPath!, new Map([[folder.path, folder.uuid]]))
         }),
         ...await each([...c.moves].reverse(), m => m.to, m => shift(m.uuid, m.to, m.from)),
         ...await each([...c.trashed].reverse(), i => i.original, fromTrash),
@@ -377,22 +401,27 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
 
         await removeItems(replacedBy(plan.steps), change)
         const added: string[] = [], failed: string[] = []
+        const indexing = indexingAsWritten(root)
         const write = async (item: OutsideItem, path: string) => {
             try {
                 markSelfWrite(path)
                 if (item.isFolder) await mkdir(path)
                 else if (item.source) await copyFile(item.source, path)
                 else await writeFile(path, await item.read!())
-                await addFileToIndex(path, root)
+                await indexing.wrote(path)
                 if (item.isFolder) for (const child of item.children()) await write(child, await join(path, child.name))
             } catch (error) {
                 console.error(`[importItems] could not add ${path}`, error)
                 failed.push(item.name)
             }
         }
+        const paths: string[] = []
         for (const {item, dir, name} of plan.steps) {
-            const path = await join(dir, name)
-            await write(item, path)
+            paths.push(await join(dir, name))
+            await write(item, paths.at(-1)!)
+        }
+        await indexing.flush()
+        for (const path of paths) {
             const uuid = getFileByPath(path)?.uuid
             if (!uuid) continue
             added.push(uuid)
@@ -437,7 +466,7 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
                 markSelfWrite(from)
                 const to = await relocate(from)
                 markSelfWrite(to)
-                await moveFileInIndex(from, to, session.rootPath)
+                moveFileInIndex(from, to, session.rootPath)
                 change.moves.push({uuid: file.uuid, from, to})
             } catch (error) {
                 failure ??= error
@@ -484,9 +513,13 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
         for (const [id, targets] of changes) {
             const ref = getFileByUuid(id)
             if (!ref) continue
+            const ext = getFileExtensionFromPath(ref.fileName)
+            // Notes' links, or what the format's link extractor rewrites; a format whose extractor can't is left as is.
+            const rewrite = isPlainTextFile(ext) ? rewriteLinks : linkExtractorFor(ext)?.rewrite
+            if (!rewrite) continue
             try {
                 const before = await readTextFile(ref.fullPath)
-                const result = (isCanvasFile(getFileExtensionFromPath(ref.fileName)) ? rewriteCanvasLinks : rewriteLinks)(before, targets)
+                const result = rewrite(before, targets)
                 if (result.count === 0) continue
                 markSelfWrite(ref.fullPath)
                 await writeTextFile(ref.fullPath, result.text)
@@ -576,5 +609,107 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
         return path
     }
 
-    return {createFile, renameFile, moveFiles, importItems, indexedMatch, ensureFolder, deleteFiles, deletedFiles, saveContent, editNotes, undo: history.undo, redo: history.redo, undoLabel: history.undoLabel, redoLabel: history.redoLabel}
+    /**
+     * Outside items as workspace uuids, as a note's file drops and a canvas's take them: ones the workspace already has
+     * (`indexedMatch`) as they are, the rest copied into the attachments folder (`fileConfig.attachmentsFolder`, created
+     * when first needed).
+     */
+    async function importAttachments(items: OutsideItem[]) {
+        const own: string[] = [], outside: OutsideItem[] = []
+        for (const item of items) {
+            const uuid = indexedMatch(item)
+            if (uuid) own.push(uuid)
+            else outside.push(item)
+        }
+        if (!outside.length) return own
+        const folder = await ensureFolder(scope.effective.value?.fileConfig.attachmentsFolder ?? 'Attachments')
+        return [...own, ...await importItems(outside, folder, {copy: true}) || []]
+    }
+
+    /**
+     * Checks items going to workspace-relative paths: each must exist, its target be free (by another item or one
+     * earlier in the list, ignoring case; a case-only rename is free), and not inside the item itself or inside another
+     * item of the list (it goes along with that one). Returns what may go, with absolute targets, and what can't.
+     */
+    async function targetsOf(items: { uuid: string, to: string }[]) {
+        const root = session!.rootPath!
+        const ok: { file: ActiveWorkspaceFileIndex, rel: string, target: string }[] = []
+        const skipped: FileOpSkip[] = []
+        const claimed = new Set<string>()
+        const files = items.map(i => getFileByUuid(i.uuid))
+        for (const [i, {to}] of items.entries()) {
+            const file = files[i]
+            const rel = to.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+            const target = await join(root, rel)
+            const lower = target.toLowerCase()
+            if (!file || !rel || rel.split('/').some(part => part === '..' || part === '.')) skipped.push({to, reason: 'missing'})
+            else if (files.some(other => other && other !== file && other.isFolder && within(file.fullPath, other.fullPath))) skipped.push({to, reason: 'inside'})
+            else if (within(lower, file.fullPath.toLowerCase())) skipped.push({to, reason: 'inside'})
+            else if (claimed.has(lower) || (lower !== file.fullPath.toLowerCase() && await exists(target))) skipped.push({to, reason: 'exists'})
+            else {
+                claimed.add(lower)
+                ok.push({file, rel, target})
+            }
+        }
+        return {ok, skipped}
+    }
+
+    /**
+     * Moves and renames items to workspace-relative paths (missing folders created), as one undo step with a toast; links
+     * to them follow (`relocateFiles`, as `fileConfig.updateLinks` says). Nothing is replaced: what can't go is skipped
+     * and returned (`targetsOf`). Throws the first failure, after moving the rest.
+     */
+    async function relocateTo(items: { uuid: string, to: string }[]) {
+        const {ok, skipped} = await targetsOf(items)
+        const change = newChange()
+        try {
+            await relocateFiles(ok.map(({file, rel, target}) => ({
+                uuid: file.uuid,
+                relocate: async (from: string) => {
+                    await ensureFolder(rel.split('/').slice(0, -1).join('/'))
+                    return relocatePath(from, target)
+                },
+            })), change)
+        } finally {
+            const count = change.moves.length
+            remember(change, t('app.editor.ui.filetree.stepMove', {count}), t('app.editor.ui.filetree.moved', {count}))
+        }
+        return {done: change.moves.map(m => ({uuid: m.uuid, to: getFileByUuid(m.uuid)?.relativePath ?? m.to})), skipped}
+    }
+
+    /** Copies items to workspace-relative paths (a folder with what's in it), as one undo step with a toast; skips as `relocateTo` does. */
+    async function duplicateTo(items: { uuid: string, to: string }[]) {
+        const root = session!.rootPath!
+        const {ok, skipped} = await targetsOf(items)
+        const change = newChange()
+        const done: { uuid: string, to: string }[] = []
+        const indexing = indexingAsWritten(root)
+        const copy = async (from: ActiveWorkspaceFileIndex, path: string) => {
+            markSelfWrite(path)
+            if (from.isFolder) await mkdir(path)
+            else await copyFile(from.fullPath, path)
+            await indexing.wrote(path)
+            for (const child of from.isFolder ? from.children.flatMap(p => getFileByPath(p) ?? []) : []) await copy(child, await join(path, child.fileName))
+        }
+        try {
+            for (const {file, rel, target} of ok) {
+                await ensureFolder(rel.split('/').slice(0, -1).join('/'))
+                await copy(file, target)
+            }
+        } finally {
+            // Also after a failure: what was copied is indexed, and the step can be undone.
+            await indexing.flush()
+            for (const {rel, target} of ok) {
+                const uuid = getFileByPath(target)?.uuid
+                if (!uuid) continue
+                done.push({uuid, to: rel})
+                change.created.push({path: target, ...await sizeAndTime(target)})
+            }
+            const count = change.created.length
+            remember(change, t('app.editor.ui.filetree.stepAdd', {count}), t('app.editor.ui.filetree.added', {count}))
+        }
+        return {done, skipped}
+    }
+
+    return {createFile, renameFile, moveFiles, relocateTo, duplicateTo, importItems, importAttachments, indexedMatch, ensureFolder, deleteFiles, deletedFiles, saveContent, editNotes, undo: history.undo, redo: history.redo, undoLabel: history.undoLabel, redoLabel: history.redoLabel}
 }

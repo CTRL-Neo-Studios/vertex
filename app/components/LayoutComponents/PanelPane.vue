@@ -6,7 +6,10 @@ import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {usePanels, type PanelPaneState} from "~/composables/active/usePanels";
 import {PANEL_DRAG, usePanelDrag} from "~/composables/utility/usePanelDrag";
 import {useScrollFade} from "~/composables/utility/useScrollFade";
-import {PANEL_ACTIONS, panelViewComponent, panelViews, type PanelViewAction} from "~/utils/panelViews";
+import type {PanelViewAction, PanelViewProps} from "#shared/plugin/api";
+import {PANEL_ACTIONS, panelViews} from "~/utils/panelViews";
+import {pluginSession} from "~/utils/plugins/runtime";
+import {paneRules} from "~/utils/contributions";
 
 /**
  * One pane of a panel: its view buttons, a row with the view's name and header actions, and the view. On a side: a
@@ -28,12 +31,29 @@ const $route = useRoute()
 const session = useActiveSessions().getSession(computed(() => $route.params.sessionId as string))
 const panels = usePanels(session)
 const drag = inject(PANEL_DRAG, () => usePanelDrag(panels.move), true)
-provide(PANEL_ACTIONS, props.actions)
+/** This pane's actions slot: written by its view (and cleared below), read by this pane's and the panel's header. */
+const slot = props.actions
+provide(PANEL_ACTIONS, slot)
 
 const strip = computed(() => panels.style.value === 'strip')
 const kbds = computed(() => panels.kbdsOf(props.area))
 const view = computed(() => panelViews.get(props.pane.active))
-const viewComponent = computed(() => panelViewComponent(props.pane.active))
+// Views draw once the session is ready (`pluginSession`), so they always get it; `actions` fills this pane's slot, as
+// `usePanelActions` does.
+const viewProps = computed<PanelViewProps | undefined>(() => {
+    const session = pluginSession()
+    return session && {
+        session,
+        placement: 'panel',
+        actions: list => {
+            slot.value = list
+        },
+    }
+})
+// A view's actions leave with it (a component's `usePanelActions` clears its own; a `mount` view's are cleared here).
+watch(() => props.pane.active, () => {
+    slot.value = undefined
+})
 const actions = computed(() => toValue(props.actions.value) ?? [])
 // Every pane has this row, whatever its view declares, so switching views doesn't move the view up or down: the
 // name (strips hold no names; in buttons style only on the right, the left list already names the view), the
@@ -41,8 +61,14 @@ const actions = computed(() => toValue(props.actions.value) ?? [])
 // only: In the panels, that header holds its pills and collapse button, so the row stays under it.
 const showBar = computed(() => !props.inHeader || !strip.value)
 const barLabel = computed(() => (strip.value || props.area === 'right') && view.value ? t(view.value.label) : '')
-/** The rest of the row: a hairline across its middle, the full height a drag region. */
-const SEPARATOR = 'relative flex-1 self-stretch ms-1 after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-default'
+/** The rest of the row, the full height a drag region: a plugin's rule (Now Playing's line), else a hairline. */
+const SEPARATOR = 'relative flex-1 self-stretch ms-1'
+const HAIRLINE = 'after:absolute after:inset-x-0 after:top-1/2 after:border-t after:border-default'
+const rule = computed(() => {
+    const def = [...paneRules.items.values()][0]
+    const session = pluginSession()
+    return def && session && {def, props: {area: props.area, session}}
+})
 
 const scrollAreaRef = useTemplateRef<{ $el: HTMLElement }>('scrollAreaRef')
 const fade = useScrollFade(() => scrollAreaRef.value?.$el)
@@ -68,7 +94,9 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
             <UTooltip v-for="action in actions" :key="action.id" :text="action.label" :content="{ side: 'top' }">
                 <UButton color="neutral" variant="ghost" size="xs" class="text-muted" :icon="action.icon" :aria-label="action.label" :disabled="action.disabled" :data-panel-action="action.id" @click="action.onSelect()"/>
             </UTooltip>
-            <div :class="SEPARATOR" data-tauri-drag-region/>
+            <div :class="[SEPARATOR, !rule && HAIRLINE]" data-tauri-drag-region>
+                <PluginMount v-if="rule" class="absolute inset-0" :ui="rule.def" :props="rule.props"/>
+            </div>
             <UTooltip v-if="view?.tab" :text="t('app.panels.openInTab')" :content="{ side: 'top' }">
                 <UButton color="neutral" variant="ghost" size="xs" class="text-muted" icon="i-lucide-square-arrow-out-up-left" :aria-label="t('app.panels.openInTab')" @click="panels.openInTab(pane.active)"/>
             </UTooltip>
@@ -110,7 +138,9 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
             <UTooltip v-for="action in actions" :key="action.id" :text="action.label" :content="{ side: 'bottom' }">
                 <UButton color="neutral" variant="ghost" size="xs" class="text-muted" :icon="action.icon" :aria-label="action.label" :disabled="action.disabled" :data-panel-action="action.id" @click="action.onSelect()"/>
             </UTooltip>
-            <div :class="SEPARATOR" data-tauri-drag-region/>
+            <div :class="[SEPARATOR, !rule && HAIRLINE]" data-tauri-drag-region>
+                <PluginMount v-if="rule" class="absolute inset-0" :ui="rule.def" :props="rule.props"/>
+            </div>
             <UTooltip v-if="view?.tab" :text="t('app.panels.openInTab')" :content="{ side: 'bottom' }">
                 <UButton color="neutral" variant="ghost" size="xs" class="text-muted" icon="i-lucide-square-arrow-out-up-left" :aria-label="t('app.panels.openInTab')" @click="panels.openInTab(pane.active)"/>
             </UTooltip>
@@ -125,10 +155,10 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
                 data-tauri-drag-region
             >
                 <div class="w-full">
-                    <component :is="viewComponent" class="w-full h-full mt-2"/>
+                    <PluginMount v-if="viewProps" :key="view.id" :ui="view" :props="viewProps" class="w-full h-full mt-2"/>
                 </div>
             </UScrollArea>
-            <component :is="viewComponent" v-else-if="viewComponent"/>
+            <PluginMount v-else-if="viewProps && view && (view.component || view.mount)" :key="view.id" :ui="view" :props="viewProps"/>
         </div>
     </div>
 </template>

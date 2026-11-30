@@ -1,0 +1,20 @@
+{
+	"plugins": {
+		"now-playing": {
+			"showControls": "Show play controls",
+			"nothing": "Nothing playing",
+			"noInfo": "The system isn't saying what's playing",
+			"previous": "Previous",
+			"next": "Next",
+			"play": "Play",
+			"pause": "Pause",
+			"controlsOnly": "Play controls work with Music and Spotify",
+			"volume": "Volume",
+			"position": "Position in the track",
+			"moveWithMusic": "Move with the music",
+			"moveWithMusicHelp": "The line follows the sound your computer plays.",
+			"macosAsks": "macOS asks the first time.",
+			"levelsUnsupported": "This system can't share its sound."
+		}
+	}
+}

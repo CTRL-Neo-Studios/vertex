@@ -1,34 +1,61 @@
+import {baseCompile} from '@intlify/message-compiler'
 import {describe, expect, it} from 'vitest'
+import type {PluginManifest} from '#shared/plugin/manifest'
+import {checkPluginMessages, messageLeaves} from '#shared/plugin/messages'
 import {resolveLocale} from './locale'
 
 // Bundled by Vite at test time, so no Node fs/path types are needed under the app tsconfig.
-const files = import.meta.glob<Record<string, unknown>>('../../i18n/locales/*.json', {eager: true, import: 'default'})
-const locales = Object.fromEntries(Object.entries(files).map(([path, data]) => [path.split('/').pop()!, data]))
-const load = (f: string) => locales[f]!
+const appFiles = import.meta.glob<Record<string, unknown>>('../../i18n/locales/*.json', {eager: true, import: 'default'})
+const layerFiles = import.meta.glob<Record<string, unknown>>('../../layers/*/i18n/locales/*.json', {eager: true, import: 'default'})
+const manifests = import.meta.glob<PluginManifest>('../../layers/*/plugin.json', {eager: true, import: 'default'})
 
-function leaves(obj: Record<string, unknown>, prefix = ''): Map<string, string> {
-    const out = new Map<string, string>()
-    for (const [k, v] of Object.entries(obj)) {
-        const key = prefix ? `${prefix}.${k}` : k
-        if (v && typeof v === 'object') for (const [lk, lv] of leaves(v as Record<string, unknown>, key)) out.set(lk, lv)
-        else out.set(key, String(v))
-    }
-    return out
+/** `app`, and each plugin layer by id → locale → messages. */
+const catalogs = new Map<string, Record<string, Record<string, unknown>>>()
+for (const [path, data] of [...Object.entries(appFiles), ...Object.entries(layerFiles)]) {
+    const catalog = /layers\/([^/]+)\//.exec(path)?.[1] ?? 'app'
+    catalogs.set(catalog, {...catalogs.get(catalog), [path.split('/').pop()!.replace(/\.json$/, '')]: data})
 }
+const appLocales = Object.keys(catalogs.get('app')!).sort()
 
 const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
-const en = leaves(load('en.json'))
-const others = Object.keys(locales).filter(f => f !== 'en.json')
 
-describe.each(others)('%s', (file) => {
-    const other = leaves(load(file))
+describe('app strings', () => {
+    const files = catalogs.get('app')!
+    const en = messageLeaves(files.en)
+    const others = Object.keys(files).filter(f => f !== 'en')
 
-    it('has exactly the same keys as en.json', () => {
-        expect([...other.keys()].sort()).toEqual([...en.keys()].sort())
+    it.each(others)('%s has exactly the same keys as en', (locale) => {
+        expect([...messageLeaves(files[locale]).keys()].sort()).toEqual([...en.keys()].sort())
     })
 
-    it('uses the same interpolation params as en.json', () => {
+    it.each(others)('%s uses the same interpolation params as en', (locale) => {
+        const other = messageLeaves(files[locale])
         for (const [key, text] of en) expect(params(other.get(key) ?? ''), key).toEqual(params(text))
+    })
+})
+
+// The rule community plugins' strings are held to when they're built (the SDK's preset), plus every app locale.
+describe.each([...catalogs.keys()].filter(c => c !== 'app'))('%s plugin strings', (id) => {
+    it('has a file per app locale, the same keys and params in each, under plugins.<id>, and what its manifest names', () => {
+        const manifest = Object.entries(manifests).find(([path]) => path.includes(`/layers/${id}/`))?.[1]
+        expect(checkPluginMessages(id, catalogs.get(id)!, manifest, appLocales)).toEqual([])
+    })
+})
+
+// vue-i18n reads `{`, `}`, `@` and `|` as syntax; one string it can't compile (`{ … }` in an example) left every key of
+// its locale showing as a key in the Settings window. Each string, of the app and every layer, must compile.
+describe('every string', () => {
+    const strings = [...catalogs].flatMap(([catalog, files]) => Object.entries(files)
+        .flatMap(([locale, messages]) => [...messageLeaves(messages)].map(([key, text]) => ({at: `${catalog} ${locale} ${key}`, text}))))
+
+    it('compiles as vue-i18n reads it', () => {
+        const broken = strings.flatMap(({at, text}) => {
+            const errors: string[] = []
+            baseCompile(text, {onError: error => void errors.push(error.message)})
+            return errors.length ? [`${at}: ${errors.join('; ')}`] : []
+        })
+        expect(strings.length).toBeGreaterThan(1000)
+        expect(broken).toEqual([])
     })
 })
 
