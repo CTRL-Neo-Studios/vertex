@@ -529,8 +529,8 @@ output's `IAudioEndpointVolume`.
   `x86_64-pc-windows-msvc`: clean. The kernel's Windows check is the push.
 
 ### B4e: Checked on Windows
-Run by the user on their x86_64 Windows 11 PC (20 Nov), after the Windows check on PR #62 passes for B4d's push.
-Without this run B4 isn't done: everything before it is only compiled.
+- [x] **Windows 11 x86_64 (22 Dec):** the user confirmed Now Playing works on their PC. B4 accepted.
+  No per-player results, frame counts or CPU measurements were reported.
 
 **The Windows check passed** for B4c (run 46500719655, `88d213e`) and B4d (run 46500998168, `4672050`): the kernel
 builds, no warnings, and the media crate's 8 tests pass on Windows, the 4 Windows-only ones among them (the ISO
@@ -554,7 +554,6 @@ workspace; the line is the end of the left panel's action row.
 7. **Two workspace windows**: both lines move. **Typing** in a note with the line moving: no stutter.
 8. **Task Manager** with the line moving: Vertex's CPU about as without it (the capture is under 1% of a core).
 
-Report what differs, with a screenshot where it helps.
 
 ## Not in this plan
 
