@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {parseYaml, parseFrontmatter} from '../../../node_modules/@type32/codemirror-rich-obsidian-editor/dist/runtime/utils/frontmatter.js'
+import {parseYaml, parseFrontmatter} from '@type32/codemirror-rich-obsidian-editor'
 import {getInternalLinks} from './rewriteLinks'
 import {isPropertiesFile, parentPathOf, parseLinkTargets, parseProperties} from './parse'
 import {RecentWrites} from './selfWrites'
@@ -33,6 +33,14 @@ describe('parseLinkTargets', () => {
 
     it('yaml files carry no links', () => {
         expect(parseLinkTargets('/v/x.yml', 'a: "[[B]]"', parsers)).toEqual([])
+    })
+
+    it('other formats\' links come from their link extractor', () => {
+        const extractor = {id: 'x', match: (ext: string) => ext === 'x', targets: (text: string) => text.split(',')}
+        const withExtractor = {...parsers, linkExtractorFor: (ext: string) => (extractor.match(ext) ? extractor : undefined)}
+        expect(parseLinkTargets('/v/a.x', 'B,C', withExtractor)).toEqual(['B', 'C'])
+        expect(parseLinkTargets('/v/a.x', 'B,C', parsers)).toEqual([])
+        expect(parseLinkTargets('/v/a.md', '[[B]]', withExtractor)).toEqual(['B'])
     })
 })
 

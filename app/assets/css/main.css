@@ -2,12 +2,16 @@
 /*@import url('https://fonts.cdnfonts.com/css/sf-pro-display');*/
 @import 'tailwindcss';
 @import '@nuxt/ui';
-/* The workflow canvas (@type32/workflows/vue) is built from Nuxt UI classes. */
+/* The workflows plugin's canvas (@type32/workflows/vue) is built from Nuxt UI classes. Nuxt UI scans the layers' own
+   `app/` folders but no package, so it's named here; bun hoists the layer's dependency to the root `node_modules`. */
 @source '../../../node_modules/@type32/workflows/dist';
 
 
+/* The kernel's `@utility` blocks are plain CSS, without `@apply`: community plugins' Tailwind reads them under its
+   prefix (`tw:no-scrollbar`), where an unprefixed `@apply` doesn't compile (the SDK's build checks). */
 @utility no-scrollbar {
-    @apply [scrollbar-width:none] [&::-webkit-scrollbar]:hidden;
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
 }
 
 /* Only a thin horizontal scrollbar (the file tree's wide rows); the vertical one stays hidden. */
@@ -46,19 +50,10 @@
     --fade-bottom: 2rem;
 }
 
-/* The element a tour step points at (`TourPopover`). */
-.tour-target {
-    outline: 2px solid var(--ui-primary);
-    outline-offset: 2px;
-    border-radius: var(--ui-radius);
-}
-
-/* Highlighted code (Comark's rangi in chat replies) carries its dark color in `--shiki-dark`. */
-.dark .shiki span[style*="--shiki-dark"] {
-    color: var(--shiki-dark) !important;
-}
-
-@theme {
+/* Vertex's own theme. `static`: every variable is defined, since community plugins' Tailwind classes read them as
+   variables (`@type32/vertex-plugin/tailwind.css`: `tw:font-sans` is `var(--font-sans)`; Tailwind's and Nuxt UI's
+   values are written into their classes). */
+@theme static {
     --font-sans: 'Geist', 'Inter', sans-serif;
 
     --font-mono: 'Geist Mono', 'JetBrains Mono', 'Google Sans Code', monospace, ui-monospace;
@@ -122,19 +117,6 @@
     --ncm-text-xmuted: var(--ui-text-muted);
     --ncm-overlay-bg: rgba(var(--ui-bg), 0.98);
 
-    --pele-bg: var(--ui-bg);
-    --pele-fg: var(--ui-text);
-    --pele-muted: var(--ui-text-muted);
-    --pele-line: var(--ui-text-toned);
-    --pele-surface: var(--ui-bg-elevated);
-    --pele-surface-alt: var(--ui-bg-accented);
-    --pele-border: var(--ui-border-accented);
-    --pele-accent: var(--ui-primary);
-    --pele-critical: var(--ui-error);
-    --pele-error: var(--ui-error);
-    --pele-font: var(--font-sans);
-    --pele-font-mono: var(--font-mono);
-
     div[data-tauri-decorum-tb] {
         pointer-events: none;
         div[data-tauri-drag-region] {
@@ -174,7 +156,9 @@
 }
 
 .dark {
-    --color-submuted: oklch(var(--ui-bg-muted));
+    /* The window's background with 2% of the inverted one: opaque, so what's drawn over content (a sticky header, a
+       fade into it) hides what's under it, and `from-submuted` makes a gradient. */
+    --color-submuted: color-mix(in oklab, var(--ui-bg) 98%, var(--ui-bg-inverted));
 
     --ncm-code-bg: var(--ui-bg-muted);
     --ncm-code-bg-hover: var(--ui-bg-elevated);
@@ -183,10 +167,6 @@
     --ncm-text-muted: var(--ui-text-muted);
     --ncm-text-xmuted: var(--ui-text-muted);
     --ncm-overlay-bg: rgba(var(--ui-bg), 0.98);
-
-    .bg-submuted {
-        @apply bg-inverted/2;
-    }
 }
 
 /* The file tree: a row whose name runs under its tag or arrow, pinned at the panel's edge (`data-clip`, set by the tree

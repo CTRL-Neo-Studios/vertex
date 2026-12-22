@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {ActiveTab} from "#shared/types/active/tabs";
+import type {PossiblyRef} from "#shared/types/types";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";

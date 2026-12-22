@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-media-capabilities"
+description = "Enables the media_capabilities command without any pre-configured scope."
+commands.allow = ["media_capabilities"]
+
+[[permission]]
+identifier = "deny-media-capabilities"
+description = "Denies the media_capabilities command without any pre-configured scope."
+commands.deny = ["media_capabilities"]

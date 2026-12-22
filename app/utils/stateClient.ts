@@ -1,12 +1,12 @@
-import {invoke} from "@tauri-apps/api/core";
+import {vertexInvoke as invoke} from "~/utils/vertexInvoke";
 import {emit, listen, type UnlistenFn} from "@tauri-apps/api/event";
 import type {AppSession} from "#shared/types/app/sessions";
 import type {AppSettings} from "#shared/types/app/settings";
-import type {TrustRecords} from "#shared/workflows/trust";
+import type {TrustRecords} from "#shared/utils/trust";
 import type {DeepPartial} from "#shared/types/types";
 
 /**
- * Thin, lifecycle-free client for the Rust single-writer state (src-tauri/src/state.rs).
+ * Thin, lifecycle-free client for the Rust single-writer state (the kernel plugin `vertex`, `state.rs`).
  * Safe to call from plugins, callbacks and composables alike. Names mirror the Rust commands/events.
  */
 export const StateCommand = {
@@ -17,6 +17,7 @@ export const StateCommand = {
     settingsSet: 'settings_set',
     trustGet: 'trust_get',
     trustSet: 'trust_set',
+    trustRevoke: 'trust_revoke',
     trustClear: 'trust_clear',
     trustMove: 'trust_move',
     trustFollowEdit: 'trust_follow_edit',
@@ -53,9 +54,11 @@ export const stateClient = {
 
     /** Raw `trust.json`; normalise with `defaultTrustRecords`. */
     getTrust: () => invoke<unknown>(StateCommand.trustGet),
-    /** One entry; `null` revokes it. Never a whole-store write, so windows can't undo each other's changes. */
-    setTrust: <K extends keyof TrustRecords>(kind: K, path: string, record: TrustRecords[K][string] | null) =>
+    /** Trusts one entry. Never a whole-store write, so windows can't undo each other's changes. */
+    setTrust: <K extends keyof TrustRecords>(kind: K, path: string, record: TrustRecords[K][string]) =>
         invoke(StateCommand.trustSet, {kind, path, record}),
+    /** Revokes one entry, wherever it is (Settings → Trust lists folders this window can't reach). */
+    revokeTrust: (kind: keyof TrustRecords, path: string) => invoke(StateCommand.trustRevoke, {kind, path}),
     clearTrust: () => invoke(StateCommand.trustClear),
     onTrustChanged: (cb: (trust: unknown) => void): Promise<UnlistenFn> =>
         listen<unknown>(StateEvent.trustChanged, e => cb(e.payload)),
@@ -82,4 +85,8 @@ export const stateClient = {
     onFlushRequested: (cb: () => Promise<void>): Promise<UnlistenFn> => listen(StateEvent.flushRequested, () => cb()),
     flushDone: (windowLabel: string) => emit(StateEvent.flushDone, windowLabel),
     quit: () => invoke('quit_app'),
+    /** Quits as `quit` does and starts again, reopening the session windows that were open. */
+    restart: () => invoke('restart_app'),
+    /** Plugins turned off that some window still runs (and may call) until the app restarts. */
+    pluginsWaitingRestart: () => invoke<string[]>('plugins_waiting_restart'),
 }

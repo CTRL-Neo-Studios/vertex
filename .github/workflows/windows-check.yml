@@ -1,0 +1,24 @@
+# The kernel compiles and the media crate's tests pass on Windows, which the release workflow builds from `main`
+# but nothing here checks before it (App Plugins Plan, B4a).
+name: Windows check
+on:
+    pull_request:
+        paths: ['src-tauri/**', 'layers/now-playing/**', '.github/workflows/windows-check.yml']
+    workflow_dispatch:
+jobs:
+    check:
+        runs-on: windows-latest
+        defaults:
+            run:
+                shell: bash
+                working-directory: src-tauri
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: src-tauri
+            # `generate_context!` needs the frontend's folder to exist; its contents don't matter to a check.
+            - run: mkdir -p ../.output/public
+            - run: cargo check --workspace --all-targets
+            - run: cargo test -p tauri-plugin-vertex-media

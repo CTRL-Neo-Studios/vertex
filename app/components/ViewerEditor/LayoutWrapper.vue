@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport} from "reka-ui";
+import type {ViewerLayoutEmits, ViewerLayoutProps} from "#shared/plugin/components";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
+import {statusItems} from "~/utils/contributions";
+import {SHOWN_VIEWER} from "~/utils/viewers";
 
 /**
  * Flexible layout wrapper for different viewer/editor types.
@@ -13,48 +16,31 @@ import {useSettingsScope} from "~/composables/app/useSettingsScope";
  * - Different alignment strategies
  */
 
-// Viewers wrap themselves in this, and `SessionTab` hands every viewer the same props and listeners (`content-saved`,
-// the internal-link listener); what a viewer doesn't declare falls through to here. This renders a fragment, so such
-// attrs could never land anywhere: dropped, instead of a Vue warning per viewer.
+// Viewers wrap themselves in this, and `SessionTab` hands every viewer the same `ViewerProps`; what a viewer doesn't
+// declare falls through to here. This renders a fragment, so such attrs could never land anywhere: dropped, instead
+// of a Vue warning per viewer.
 defineOptions({inheritAttrs: false})
 
 const fileName = defineModel<string>('fileName')
 // The workspace's own view settings, when it overrides them.
 const {effective} = useSettingsScope()
 const statusBarDisplayMode = computed(() => effective.value?.viewConfig.editorPanel.showStatusBar)
+// The viewer's registered status items (default: viewers that load text): `bar` ones in the status bar after the
+// viewer's own, `side` ones (the line outline) over the content's right edge. None until their props are ready.
+const shown = inject(SHOWN_VIEWER, null)
+const status = computed(() => shown?.status.value)
+const items = computed(() => {
+    const viewer = shown?.viewer.value
+    if (!viewer || !status.value) return []
+    return [...statusItems.items.values()].filter(item => item.viewers?.includes(viewer.id) ?? viewer.loadsText)
+})
+const barItems = computed(() => items.value.filter(item => (item.placement ?? 'bar') === 'bar'))
+const sideItems = computed(() => items.value.filter(item => item.placement === 'side'))
 
 // One header row for both root variants: left slot, breadcrumbs always centered, right slot.
 const [DefineHeaderRow, HeaderRow] = createReusableTemplate()
-    type ScrollMode = 'vertical' | 'both' | 'none'
-type ContentAlignment = 'center' | 'start' | 'stretch'
-
-const props = withDefaults(defineProps<{
-    // Header configuration
-    showHeader?: boolean,
-    showBreadcrumbs?: boolean,
-    renaming?: boolean,
-    filePath?: string,
-
-    // Scroll configuration
-    scrollMode?: ScrollMode,
-    showScrollbar?: boolean,
-
-    // Status bar configuration
-    showStatusBar?: boolean,
-
-    // Content area configuration
-    contentAlignment?: ContentAlignment,
-    contentMaxWidth?: string,
-    contentPadding?: boolean,
-    cursorText?: boolean,
-
-    // Layout spacing
-    topSpacing?: boolean,
-    bottomSpacing?: boolean,
-    ui?: {
-        root?: string,
-    }
-}>(), {
+// Published to plugins as `ViewerLayout` (`ViewerLayoutProps`); `fileName` is its model.
+const props = withDefaults(defineProps<Omit<ViewerLayoutProps, 'fileName'>>(), {
     // Defaults
     showHeader: true,
     showBreadcrumbs: true,
@@ -71,9 +57,7 @@ const props = withDefaults(defineProps<{
     bottomSpacing: true,
 })
 
-const emit = defineEmits<{
-    (e: 'on-rename', oldValue: string, newValue: string): void
-}>()
+const emit = defineEmits<Pick<ViewerLayoutEmits, 'on-rename'>>()
 
 // Compute classes based on props
 const contentClasses = computed(() => {
@@ -178,7 +162,13 @@ const viewportClasses = computed(() => {
         <div v-if="showStatusBar" class="bg-default absolute z-10 left-0 right-0 bottom-0 h-fit">
             <div class="bg-submuted inline-flex justify-center items-center w-full border-t border-default p-1 px-3 pb-1.5">
                 <slot name="status-bar"/>
+                <PluginMount v-for="item in barItems" :key="item.id" :ui="item" :props="status!"/>
             </div>
+        </div>
+
+        <!-- Side items -->
+        <div v-if="sideItems.length" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
+            <PluginMount v-for="item in sideItems" :key="item.id" :ui="item" :props="status!"/>
         </div>
     </div>
 
@@ -223,8 +213,14 @@ const viewportClasses = computed(() => {
 				]"
 			>
 				<slot name="status-bar" />
+				<PluginMount v-for="item in barItems" :key="item.id" :ui="item" :props="status!"/>
 			</div>
 		</div>
+
+        <!-- Side items -->
+        <div v-if="sideItems.length" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
+            <PluginMount v-for="item in sideItems" :key="item.id" :ui="item" :props="status!"/>
+        </div>
 
         <!-- Scrollbar (vertical) -->
         <ScrollAreaScrollbar

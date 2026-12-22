@@ -1,5 +1,4 @@
-import {isPermissionGranted, requestPermission} from "@tauri-apps/plugin-notification";
-import {StateKey} from "#shared/constants/app";
+import {pluginWindowFromLabel, StateKey} from "#shared/constants/app";
 import type {AppSession} from "#shared/types/app/sessions";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSettings} from "~/composables/app/useAppSettings";
@@ -7,6 +6,7 @@ import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import {useAppTheme} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {resolveLocale} from "#shared/utils/locale";
+import {startPlugins} from "~/utils/plugins/runtime";
 
 /**
  * Runs once per window. Only wires services: every window mirrors the Rust-owned sessions/settings via
@@ -26,11 +26,14 @@ export default defineNuxtPlugin({
         $theme.apply()
         // Window lifetime == listener lifetime; Tauri drops webview listeners when the window is destroyed.
         await $settings.listen()
-        await $asesh.listen()
-        const session = await $asesh.initializeCurrentAppSession()
-        // A workspace window uses its workspace's overrides; a broken `.vertex/settings.json` leaves the global ones.
-        if (session?.sessionType === 'workspace' && session.rootFileOrFolderAbsolutePath) {
-            await $scope.open(session.rootFileOrFolderAbsolutePath).catch(e => console.error('[initialize] workspace settings:', e))
+        // A plugin's own window knows no sessions (the kernel grants it none): the global settings draw it.
+        if (!pluginWindowFromLabel($win.getCurrentAppWindow().label)) {
+            await $asesh.listen()
+            const session = await $asesh.initializeCurrentAppSession()
+            // A workspace window uses its workspace's overrides; a broken `.vertex/settings.json` leaves the global ones.
+            if (session?.sessionType === 'workspace' && session.rootFileOrFolderAbsolutePath) {
+                await $scope.open(session.rootFileOrFolderAbsolutePath).catch(e => console.error('[initialize] workspace settings:', e))
+            }
         }
 
         // Re-apply the theme whenever it changes: any window saving it, the workspace's overrides, trusting it.
@@ -48,9 +51,11 @@ export default defineNuxtPlugin({
         await applyLocale()
         watch(() => $settings.config.value?.language, applyLocale)
 
+        // After the settings, their scope and the language: the first activation sees the right on/off and strings.
+        await startPlugins((key, params) => i18n.t(key, params ?? {}))
+
         if (!$win.isCurrentAppWindowMain()) return
 
-        if (!(await isPermissionGranted())) await requestPermission()
         if (cfg) useState<AppSession[]>(StateKey.recoveryMissing).value = await $asesh.recoverSavedAppSessions(cfg.recoverSessions)
     }
 })

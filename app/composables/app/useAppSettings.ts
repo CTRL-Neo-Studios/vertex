@@ -1,8 +1,9 @@
-import {emitTo, TauriEvent} from "@tauri-apps/api/event";
+import {emitTo} from "@tauri-apps/api/event";
 import {defaultAppSettings} from "#shared/utils/defaults/apps";
+import {movedPathsIn} from "#shared/utils/settings/legacy";
 import type {AppSettings} from "#shared/types/app/settings";
 import type {DeepPartial} from "#shared/types/types";
-import {Routes, StateKey, WindowLabel} from "#shared/constants/app";
+import {StateKey, WindowLabel} from "#shared/constants/app";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import {stateClient} from "~/utils/stateClient";
 
@@ -25,9 +26,9 @@ export function useAppSettings() {
         try {
             const stored = await stateClient.getSettings()
             config.value = defaultAppSettings(stored ?? undefined)
-            // First launch, or a file that still needs migrating to the current shape. Rust reads `aiConfig`
-            // (AI requests are checked against its providers), so the seeded one must reach the file too.
-            if (!stored || !('recoverSessions' in stored) || !('aiConfig' in stored)) await stateClient.setSettings(config.value)
+            // First launch, or a file that still needs migrating to the current shape. Rust reads plugins' config
+            // (AI requests are checked against `plugins.config.ai.providers`), so moved settings must reach the file too.
+            if (!stored || !('recoverSessions' in stored) || movedPathsIn(stored).length) await stateClient.setSettings(config.value)
         } catch (error) {
             console.error("[useAppSettings] failed to load settings:", error)
             config.value = defaultAppSettings()
@@ -53,17 +54,21 @@ export function useAppSettings() {
         if (config.value) config.value = defaultAppSettings({...unref(config), ...data})
     }
 
+    /** Persists and broadcasts; `false` when Rust refused it, the window's copy then back as it was. */
     async function save(data?: DeepPartial<AppSettings>): Promise<boolean> {
         if (!config.value) {
             console.warn("[useAppSettings] save() before load(); skipped")
             return false
         }
+        const before = config.value
         if (data) set(data)
         try {
             await stateClient.setSettings(config.value)
             return true
         } catch (error) {
             console.error("[useAppSettings] failed to save settings:", error)
+            // Kept, a refused value (a program path not picked in a dialog) would go out again with every later save.
+            config.value = before
             return false
         }
     }
@@ -79,13 +84,7 @@ export function useAppSettings() {
             if (path) await emitTo(WindowLabel.settings, SETTINGS_ROUTE_EVENT, path)
             return
         }
-        const route = `${path ?? Routes.settings}${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`
-        const settingsWindow = $win.createAppWebviewWindow(route, WindowLabel.settings, 'Settings')
-        // Settings has nothing to flush; let close proceed immediately.
-        const unlisten = await settingsWindow.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async () => {
-            unlisten()
-            await settingsWindow.destroy()
-        })
+        await $win.openAppWindow({kind: 'settings', path, scope})
     }
 
     async function createOrFocusAboutWindow() {
@@ -93,16 +92,7 @@ export function useAppSettings() {
             await $win.showWindowWithLabel(WindowLabel.about)
             return
         }
-        const aboutWindow = $win.createAppWebviewWindow(Routes.about, WindowLabel.about, undefined, {
-            width: 420,
-            height: 480,
-            resizable: false,
-            title: 'Vertex',
-        })
-        const unlisten = await aboutWindow.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async () => {
-            unlisten()
-            await aboutWindow.destroy()
-        })
+        await $win.openAppWindow({kind: 'about'})
     }
 
     return {
