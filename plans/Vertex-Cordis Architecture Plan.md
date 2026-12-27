@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: proposed. The isolated feasibility experiment passed; no part of the migration has shipped. **R0 is next.**
+Status: **R0 complete (27 Dec 2026), R1 next.** Proceed with upstream Core for lifecycle work. The shipping host is unchanged.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -86,10 +86,86 @@ app, production vault, cross-platform, multi-window or long-running index measur
   and close, and repeated provider replacement. Distinguish framework cost from plugin work.
 
 ### Acceptance
-- [ ] Reproduce the experiment above, including a failed provider, a rejected late task and a workspace close while loading.
-- [ ] Demonstrate that an installed plugin and a bundled plugin use the same service registry and the same Vue and
+- [x] Reproduce the experiment above, including a failed provider, a rejected late task and a workspace close while loading.
+- [x] Demonstrate that an installed plugin and a bundled plugin use the same service registry and the same Vue and
   CodeMirror instances. Report unsupported platforms explicitly. Keep the existing host if safe cleanup, normal boot or
   native enforcement requires a fork or a second activation system; review the evidence before R1.
+
+### Results and limits (27 Dec 2026)
+
+**Proceed to R1, not cutover.** No fork or second plugin scheduler was needed. Both trials used `createPluginHost`
+for eligibility, activation and window state. In the candidate, [the adapter](../scripts/cordis/candidate.ts) used
+Cordis for service publication, optional bindings and scoped effects. This is not a replacement for the manifest
+resolver. `whenPlugin` callbacks can now run asynchronously; R1 must account for that before changing SDK guarantees.
+
+**One constraint changes R1:** closing a loading execution did not abort its signal before its initializer finished,
+even after yielding an event-loop turn. Its consumer never ran, and the watcher and provider were released after
+completion. Waiting for that signal *inside* initialization could therefore block shutdown. Keep setup synchronous.
+Start cancellable work as a registered task after activation; cancel pending loads at the owner and ignore stale results.
+Don't rely on `fiber.signal` alone for an unfinished setup.
+
+**Reproduce:** run `node scripts/cordis/run.mjs` from Vertex on macOS (APFS). It opens real desktop windows. Use only
+trusted local bundles. Have the pinned commit, Vertex and Tasks dependencies installed, the locked Rust crates cached,
+and these sibling repositories available:
+
+| Fixture | Local input used |
+| --- | --- |
+| Tasks 0.4.1 | `../vertex-plugin-tasks` source at checkout `8b5abea`; type-checked and built twice in scratch |
+| Furball 0.1.0 | `../vertex-plugin-furball/dist` (checkout `fdaa76a`, `main.js` SHA-256 prefix `d0bb4058c46b`) |
+| Stat Block 0.1.0 | `../vertex-plugin-stat-block/dist` (checkout `abbab20`, `main.js` SHA-256 prefix `38143fa86aff`) |
+| Witness | [Installed entry](../scripts/cordis/witness.js) comparing the Bases API and shared module identities |
+
+The [runner](../scripts/cordis/run.mjs) archives `514ba3b` for both variants. It installs `cordis@4.0.0-rc.16` only in
+scratch (npm can fetch a cache miss), type-checks the adapter and lifecycle probe, generates each Nuxt SPA and serves
+it over loopback to a debug Tauri build. Each variant gets a fresh app identifier. It removes its temporary project,
+vault and application data on exit. `src-tauri/target/r0` is a separate reusable Cargo cache: Tauri permission lists
+embed absolute paths. No real workspace, keychain operation, model call or publication is part of the procedure.
+
+Measured on macOS 27.0.1 arm64, Node 24.21.0, Bun 1.5.0, Rust/Cargo 1.94.0, Tauri 2.12.5, Nuxt 4.7.0, Vite 8.3.8,
+Vue 3.5.46 and editor 0.5.0. Five launches passed. The stock comparisons had the same 21 active session plugins after
+enabling Furball. Git and Now Playing were off. The fifth launch used the simplified Tasks copy, not included in timings.
+
+| Desktop checkpoint (ms) | Base cold | Candidate cold | Base warm | Candidate warm |
+| --- | ---: | ---: | ---: | ---: |
+| Process launch to Home ready report | 1,185 | 1,187 | 504 | 527 |
+| Home from navigation | 237 | 239 | 222 | 231 |
+| Settings → Plugins from navigation | 241 | 249 | 239 | 248 |
+| Session to restored note with localized block from navigation | 559 | 599 | 544 | 584 |
+
+Cold means the first launch of that executable and identity, warm its immediate relaunch, not a flushed OS cache.
+Home waits for an enabled button and two animation frames. Settings waits for installed rows. The session includes
+indexing two Markdown files and mounting the editor. One pair per variant; the 40 ms higher session time in both
+samples warrants remeasurement at cutover, not a conclusion about Cordis alone.
+
+| Measurement | Base | Candidate |
+| --- | ---: | ---: |
+| Entry and transitive static JS, bytes | 706,194 | 744,276 |
+| Same JS, gzip bytes | 238,818 | 251,009 |
+| Synthetic activation including session, median ms | 0.048 | 0.823 |
+| Open heap delta, median bytes | 73,472 | 416,176 |
+| Closed heap delta, median bytes | 0 | −1,376 |
+
+Both builds include instrumentation. JS counts each static module once, not lazy plugin downloads. The separate
+[Node probe](../scripts/cordis/heap.mjs) uses 19 synthetic plugins with one service, command and session watcher
+each. It times 80 starts after 20 warmups, then measures 11 fresh hosts separately before opening, while open and
+after disposal with forced GC. The small negative delta is GC noise, not a saving. This isn't webview heap, total
+desktop memory or proof of no leaks.
+
+- The installed witness and bundled Bases Map received the same Bases object. Vue `ref`, CodeMirror `EditorState`
+  and `EditorView` matched by identity. Real task changes reached the late Furball feed on both variants.
+- In a scratch Tasks copy without scope capture or a detached store, withdrawing and re-providing Furball's API
+  20 times took 9 ms. One feed remained (21 adds, 20 removals). Leaving the session removed it. Reopening the same
+  scratch workspace in that webview showed the new title with one feed (22 adds, 21 removals).
+- The [typed lifecycle probe](../scripts/cordis/lifecycle.ts) separately switched distinct providers. A failed provider
+  left no service. An isolated consumer stayed pending. Active work cancelled and drained before watcher cleanup and
+  provider release. A rejection from the old task left the new workspace active.
+- Stat Block's parser, dice and slash insertion ran on both. The candidate's test-only detach and reapply removed CSS,
+  registrations and rendered output, then restored the block without changing the view or document text. This does not
+  enable hot unloading in Vertex. Settings could query restart state; the session could read settings but could not
+  query restart state before or after the exercise.
+
+Windows, Linux, packaged release timing, native grant revocation and prolonged use remain untested. The runner is
+macOS-only. R0 doesn't establish safe unloading for arbitrary plugins or change any production dependency.
 
 ## R1: Runtime and lifetimes
 
