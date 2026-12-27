@@ -92,7 +92,7 @@ Used AI Harnesses:
 - Nuxt UI Chat Template
 - JetBrains WebStorm
 - DeepSeek Harness
-- [Cordis](https://github.com/cordiverse/cordis) — service composition and plugin lifecycles in the proposed [Vertex-Cordis architecture](plans/Vertex-Cordis%20Architecture%20Plan.md)
+- [Cordis](https://github.com/cordiverse/cordis) — service composition and plugin lifecycles in the [Vertex-Cordis architecture](plans/Vertex-Cordis%20Architecture%20Plan.md)
 - Tiptap AI Extensions
 - tldraw
 - OpenCode

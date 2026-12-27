@@ -114,6 +114,7 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
 
     host = createPluginHost(entries(), {
         window: {kind, label},
+        inApp: fn => nuxtApp.runWithContext(fn),
         contribute(point, owner, def) {
             owners.set(def, owner)
             return REGISTRIES[point](def)
@@ -149,10 +150,7 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
             toasts.error(t('app.plugins.failed', {name: manifest.name}), error instanceof Error ? error.message : String(error))
         },
     })
-    // Every way into the host runs in the Nuxt app's context, so a plugin's `setup` and `onSession` callbacks may use
-    // Nuxt's composables, also when a settings change turns one on later.
-    inApp = fn => nuxtApp.runWithContext(fn)
-    const apply = () => nuxtApp.runWithContext(() => host!.apply(manifest => pluginEnabled(manifest, enabled())))
+    const apply = () => host!.apply(manifest => pluginEnabled(manifest, enabled()))
     await apply()
     // A plugin's window doesn't follow on and off, installs or updates: it closes with its session window.
     if (kind === 'plugin') return
@@ -224,20 +222,23 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
     }
 }
 
-/** Runs host calls from outside the Nuxt context (the session layout's `onMounted` after an `await`) inside it. */
-let inApp: (fn: () => unknown) => unknown = fn => fn()
+let opening: SessionContext | undefined
 
 /** The session layout's side of the host: its session is ready, or ending. */
 export const pluginSessions = {
     /** The session is ready; `flush` writes its pending state (before a plugin's update reloads the window). */
-    start(context: SessionContext, flush: () => Promise<unknown>) {
-        session.value = context
+    async start(context: SessionContext, flush: () => Promise<unknown>) {
+        opening = context
         flushSession = flush
-        inApp(() => host?.startSession(context))
+        await host?.startSession(context)
+        // Views can read the session stores created by onSession as soon as they mount.
+        if (opening === context) session.value = context
     },
     end() {
+        opening = undefined
         session.value = undefined
-        inApp(() => host?.endSession())
+        flushSession = async () => {}
+        return host?.endSession()
     },
 }
 

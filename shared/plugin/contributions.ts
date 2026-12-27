@@ -450,7 +450,7 @@ export interface PluginWindowDef extends UiSlot<WindowProps> {
 export interface PluginWindowHandle extends WindowChannel {
     focus(): Promise<void>
     close(): Promise<void>
-    /** Resolves once the window is gone (closed by the user, by `close`, or with its session window). */
+    /** Resolves on window close or when the opening scope releases this channel. */
     closed: Promise<void>
 }
 

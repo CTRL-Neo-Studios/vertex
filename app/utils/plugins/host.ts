@@ -1,5 +1,7 @@
-import {effectScope, getCurrentScope, onScopeDispose, shallowReactive, type EffectScope} from 'vue'
-import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, PluginContext, PluginDefinition, PluginEntry, SessionContext} from '#shared/plugin/api'
+import {Context, type Fiber} from 'cordis'
+import {shallowReactive} from 'vue'
+import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, PluginContext, PluginEntry, PluginModule, SessionContext} from '#shared/plugin/api'
+import {Execution, reportSlowStop} from './execution'
 import {parseRequirement, pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
 import {resolvePlugins, type OffReason} from '#shared/plugin/resolve'
 import {pluginWindows as ownWindows} from '~/utils/plugins/windows'
@@ -7,6 +9,7 @@ import {pluginWindows as ownWindows} from '~/utils/plugins/windows'
 export type PluginState =
     | { status: 'off', reason: OffReason }
     | { status: 'starting' }
+    | { status: 'stopping' }
     | { status: 'active' }
     | { status: 'failed', error: string }
 
@@ -23,41 +26,47 @@ export interface PluginHostOptions {
     openSettings(path: string): Promise<void>
     /** `ctx.plugin.assetUrl`: a URL for a file of an installed plugin's folder. */
     assetUrl(id: string, path: string): string
+    /** Restore Nuxt context when Cordis starts a callback on a later turn. */
+    inApp?(fn: () => void): void
     /** A plugin failed to load or start, or one of its callbacks threw. */
     onFailed(manifest: PluginManifest, error: unknown): void
 }
 
 interface Running {
     entry: PluginEntry
-    scope: EffectScope
-    api?: object
-    hooks: ((session: SessionContext) => unknown)[]
-    /** Child of `scope`, for what `onSession` callbacks start; stopped when the session ends. */
-    sessionScope?: EffectScope
+    required: string[]
+    fiber: Fiber
 }
 
-interface Waiter {
-    owner: Running
-    fn: (api: object) => void
-}
+const SESSION = 'vertex:session'
+const service = (id: PropertyKey) => `vertex:plugin:${String(id)}`
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
     !!value && typeof (value as PromiseLike<unknown>).then === 'function'
 
-export type PluginHost = ReturnType<typeof createPluginHost>
+export interface PluginHost {
+    states: ReadonlyMap<string, PluginState>
+    setEntries(entries: readonly PluginEntry[]): void
+    apply(isOn: (manifest: PluginManifest) => boolean): Promise<void>
+    startSession(context: SessionContext): Promise<void>
+    endSession(): Promise<void>
+    stopPlugin(id: string): Promise<void>
+    stop(): Promise<void>
+}
 
 /**
  * One window's plugins: which run, starting them in order, their scopes, their session callbacks and their APIs.
  * `setEntries` replaces the plugins it knows (one installed or removed); a running one stays until the app restarts.
  */
-export function createPluginHost(initial: readonly PluginEntry[], options: PluginHostOptions) {
+export function createPluginHost(initial: readonly PluginEntry[], options: PluginHostOptions): PluginHost {
     /** Every plugin made for this window, by id; reactive, for Settings → Plugins. */
     const states = shallowReactive(new Map<string, PluginState>())
     let byId = new Map<string, PluginEntry>()
     let installed = new Set<string>()
     let forWindow: PluginEntry[] = []
     function setEntries(entries: readonly PluginEntry[]) {
+        for (const id of loading.keys()) if (!entries.includes(byId.get(id)!)) void stopPlugin(id)
         byId = new Map([...[...running.values()].map(r => [r.entry.manifest.id, r.entry] as const), ...entries.map(e => [e.manifest.id, e] as const)])
         installed = new Set(entries.map(e => e.manifest.id))
         forWindow = options.window.kind === 'plugin' ? [...entries] : entries.filter(e => pluginWindows(e.manifest).includes(options.window.kind as WindowKind))
@@ -66,48 +75,64 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
     const running = new Map<string, Running>()
     /** Failed while on: not retried until it's turned off and on again. */
     const failed = new Set<string>()
-    const waiting = new Map<string, Waiter[]>()
-    let session: SessionContext | undefined
+    const root = new Context()
+    const loading = new Map<string, AbortController>()
+    const stopping = new Map<string, Promise<void>>()
+    let closed = false
     setEntries(initial)
 
-    function fail(id: string, error: unknown) {
-        running.get(id)?.scope.stop()
+    // Wait for newly available bindings, never for missing optional services or the work they start.
+    const starting = new Set<Promise<void>>()
+    root[Context.components].on('status', fiber => {
+        if (fiber.state === 'UNLOADING' || !fiber.inertia) return
+        const started = fiber.inertia
+        starting.add(started)
+        void started.then(() => starting.delete(started))
+    })
+    async function ready() {
+        while (starting.size) await Promise.all(starting)
+    }
+
+    /** Internal teardown, not a Settings switch: grants still belong to the window until restart. */
+    function stopPlugin(id: string): Promise<void> {
+        const load = loading.get(id)
+        if (load) {
+            if (!load.signal.aborted) {
+                states.set(id, {status: 'stopping'})
+                load.abort()
+                reportSlowStop(id, queue)
+            }
+            return queue
+        }
+        const r = running.get(id)
+        if (!r) return stopping.get(id) ?? Promise.resolve()
         running.delete(id)
+        states.set(id, {status: 'stopping'})
+        for (const [other, dependent] of running) {
+            if (!dependent.required.includes(id)) continue
+            void stopPlugin(other)
+            states.set(other, {status: 'off', reason: {kind: 'requirementFailed', requirement: id}})
+        }
+        const done = r.fiber.dispose().finally(() => {
+            stopping.delete(id)
+            if (states.get(id)?.status === 'stopping') states.delete(id)
+        })
+        stopping.set(id, done)
+        return done
+    }
+
+    function fail(entry: PluginEntry, error: unknown) {
+        const {id} = entry.manifest
+        void stopPlugin(id)
         failed.add(id)
         states.set(id, {status: 'failed', error: messageOf(error)})
-        options.onFailed(byId.get(id)!.manifest, error)
+        options.onFailed(entry.manifest, error)
     }
 
-    /** Runs `fn` in one of the plugin's scopes; a throw or a rejected promise fails the plugin. */
-    function guarded(r: Running, scope: EffectScope, fn: () => unknown) {
-        const id = r.entry.manifest.id
-        try {
-            const result = scope.run(fn)
-            if (isThenable(result)) result.then(undefined, error => fail(id, error))
-        } catch (error) {
-            fail(id, error)
-        }
-    }
-
-    function runHooks(r: Running) {
-        r.sessionScope = r.scope.run(() => effectScope())!
-        for (const hook of [...r.hooks]) {
-            if (!running.has(r.entry.manifest.id)) return
-            guarded(r, r.sessionScope, () => hook(session!))
-        }
-    }
-
-    function context(r: Running): PluginContext {
+    function context(r: Running, owner: Execution, provide: PluginContext['provide']): PluginContext {
         const {manifest, source} = r.entry
         const id = manifest.id
-        /**
-         * Ties a removal to the scope that's current when something is registered: the plugin's in `setup`, the
-         * session's in an `onSession` callback, a component's in its setup. Outside any, to the plugin's.
-         */
-        const own = (dispose: () => void) => {
-            if (getCurrentScope()) onScopeDispose(dispose)
-            else if (r.scope.active) r.scope.run(() => onScopeDispose(dispose))
-        }
+        const own = owner.own.bind(owner)
         /** Registers `def` at `point` for this plugin; the removal belongs to the current scope (see `own`) and runs once. */
         const add = <P extends keyof ContributionPoints>(point: P, def: ContributionPoints[P]) => {
             const remove = options.contribute(point, id, def)
@@ -117,13 +142,14 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
                 removed = true
                 remove()
             }
-            own(once)
-            return once
+            const forget = own(once)
+            return () => {
+                forget?.()
+                once()
+            }
         }
-        const use = <K extends keyof PluginApis>(target: K) =>
-            (states.get(target as string)?.status === 'active' ? running.get(target as string)?.api : undefined) as PluginApis[K] | undefined
-
         return {
+            lifetime: owner,
             plugin: {id, name: manifest.name, version: manifest.version, source, assetUrl: path => options.assetUrl(id, path)},
             config: options.config(manifest),
             ...options.services(manifest, own),
@@ -164,54 +190,65 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
                 ...ownWindows(id, own),
             },
             onSession(fn) {
-                r.hooks.push(fn)
-                // During `setup` the host runs it once `setup` is done; later, now.
-                if (session && r.sessionScope) guarded(r, r.sessionScope, () => fn(session!))
+                owner.bind(SESSION, (session, lifetime) => fn(session as SessionContext, lifetime))
             },
-            provide(api) {
-                r.api = api
+            provide,
+            use<K extends keyof PluginApis>(target: K) {
+                // Track the reactive state too: computed callers must see a late optional provider.
+                return states.get(String(target))?.status === 'active' ? root.get(service(target))?.api as PluginApis[K] | undefined : undefined
             },
-            use,
-            whenPlugin(target, fn) {
-                const api = use(target)
-                if (api) return fn(api)
-                const waiter: Waiter = {owner: r, fn: fn as (api: object) => void}
-                waiting.set(target, [...waiting.get(target) ?? [], waiter])
-                own(() => waiting.set(target, (waiting.get(target) ?? []).filter(w => w !== waiter)))
+            whenPlugin<K extends keyof PluginApis>(target: K, fn: (api: PluginApis[K], lifetime: PluginContext['lifetime']) => unknown) {
+                owner.bind(service(target), (value, lifetime) => {
+                    const {api} = value as {api?: PluginApis[K]}
+                    if (api) return fn(api, lifetime)
+                })
             },
         }
     }
 
-    function start(entry: PluginEntry, definition: PluginDefinition) {
-        const id = entry.manifest.id
-        for (const {id: requirement, optional} of (entry.manifest.requires ?? []).map(parseRequirement)) {
-            // In its own window a plugin runs alone: what it requires isn't there, and its `use` finds nothing.
-            if (optional || options.window.kind === 'plugin' || states.get(requirement)?.status === 'active') continue
+    async function start(entry: PluginEntry, module: PluginModule) {
+        const {id, requires} = entry.manifest
+        const required = options.window.kind === 'plugin' ? [] : (requires ?? []).map(parseRequirement).filter(d => !d.optional).map(d => d.id)
+        const requirement = required.find(key => states.get(key)?.status !== 'active')
+        if (requirement) {
             states.set(id, {status: 'off', reason: {kind: 'requirementFailed', requirement}})
             return
         }
-        const r: Running = {entry, scope: effectScope(true), hooks: []}
+        const r: Running = {entry, required, fiber: root.use({
+            name: id,
+            inject: required.map(service),
+            apply(ctx: Context) {
+                const owner = new Execution(ctx, id, error => {
+                    if (running.get(id) === r) fail(entry, error)
+                }, options.inApp ?? (fn => fn()))
+                if (module.styles) {
+                    const style = document.createElement('style')
+                    style.dataset.plugin = id
+                    style.textContent = module.styles
+                    owner.onDispose(() => style.remove())
+                    document.head.append(style)
+                }
+                const provision: {api?: object} = {}
+                const result = owner.run(() => module.default.setup(context(r, owner, api => { provision.api = api })))
+                if (isThenable(result)) {
+                    result.then(undefined, () => {})
+                    throw new Error('setup must be synchronous, but it returned a promise')
+                }
+                // A required plugin need not offer an API. Still retain it until its dependents have drained.
+                ctx.provide(service(id), provision)
+            },
+        })}
         running.set(id, r)
-        try {
-            const result = r.scope.run(() => definition.setup(context(r)))
-            if (isThenable(result)) {
-                result.then(undefined, () => {})
-                throw new Error('setup must be synchronous, but it returned a promise')
-            }
-        } catch (error) {
-            fail(id, error)
-            return
-        }
-        states.set(id, {status: 'active'})
-        if (r.api) {
-            const waiters = waiting.get(id) ?? []
-            waiting.delete(id)
-            for (const w of waiters) if (running.get(w.owner.entry.manifest.id) === w.owner) guarded(w.owner, w.owner.scope, () => w.fn(r.api!))
-        }
-        if (session) runHooks(r)
+        const status = await r.fiber.settle()
+        if (running.get(id) !== r) return
+        if (status.state === 'FAILED') fail(entry, status.reason)
+        else if (status.state === 'ACTIVE') states.set(id, {status: 'active'})
     }
 
     async function applyNow(isOn: (manifest: PluginManifest) => boolean) {
+        if (closed) return
+        await Promise.all(stopping.values())
+        if (closed) return
         // In its own window a plugin runs alone, whatever it requires.
         const manifests = forWindow.map(e => (options.window.kind === 'plugin' ? {...e.manifest, requires: []} : e.manifest))
         const {order, off} = resolvePlugins(manifests, isOn, installed)
@@ -225,20 +262,47 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         const toStart = order.filter(id => !running.has(id) && !failed.has(id))
         for (const id of toStart) states.set(id, {status: 'starting'})
         // Fetched together, started in order.
-        const loaded = await Promise.all(toStart.map(id => byId.get(id)!.load().then(
-            module => ({id, definition: module?.default as PluginDefinition | undefined, error: undefined as unknown}),
-            (error: unknown) => ({id, definition: undefined, error}),
-        )))
-        for (const {id, definition, error} of loaded) {
-            if (!definition || typeof definition.setup !== 'function') {
-                fail(id, error ?? new Error('its entry has no default export from definePlugin'))
+        const loaded = await Promise.all(toStart.map(async id => {
+            const entry = byId.get(id)!
+            const controller = new AbortController()
+            loading.set(id, controller)
+            const {signal} = controller
+            try {
+                const module = await entry.load(signal)
+                return {entry, signal, module}
+            } catch (error) {
+                return {entry, signal, error}
+            }
+        }))
+        for (const result of loaded) {
+            const {entry, signal} = result
+            const {id} = entry.manifest
+            loading.delete(id)
+            if (signal.aborted) {
+                states.delete(id)
                 continue
             }
-            start(byId.get(id)!, definition)
+            if (!result.module || typeof result.module.default?.setup !== 'function') {
+                fail(entry, result.error ?? new Error('its entry has no default export from definePlugin'))
+                continue
+            }
+            await start(entry, result.module)
         }
+        await ready()
     }
 
-    let queue: Promise<void> = Promise.resolve()
+    let queue = Promise.resolve()
+    let session: Fiber | undefined
+    let ending = Promise.resolve()
+    let generation = 0
+    function endSession() {
+        generation++
+        if (session) {
+            ending = session.dispose()
+            session = undefined
+        }
+        return ending
+    }
 
     return {
         states,
@@ -250,22 +314,24 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             return queue
         },
         /** The window's session is ready: run every `onSession` callback, in start order. */
-        startSession(context: SessionContext) {
-            session = context
-            for (const r of [...running.values()]) runHooks(r)
+        async startSession(context) {
+            const previous = endSession()
+            const mine = generation
+            await previous
+            if (closed || generation !== mine) return
+            session = root.use(ctx => { ctx.provide(SESSION, context) })
+            await session.settle()
+            await ready()
         },
-        /** Stops what the callbacks started; their registrations go with it. */
-        endSession() {
-            for (const r of running.values()) {
-                r.sessionScope?.stop()
-                r.sessionScope = undefined
-            }
-            session = undefined
-        },
-        /** Stops every plugin (tests; a window never needs it, the app restarts instead). */
-        stop() {
-            for (const r of running.values()) r.scope.stop()
-            running.clear()
+        endSession,
+        stopPlugin,
+        async stop() {
+            closed = true
+            for (const id of loading.keys()) void stopPlugin(id)
+            const pending = [endSession(), queue, ...stopping.values()]
+            for (const id of running.keys()) pending.push(stopPlugin(id))
+            await Promise.all(pending)
+            await root.fiber.dispose()
         },
     }
 }

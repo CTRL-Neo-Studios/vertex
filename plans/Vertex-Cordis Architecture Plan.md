@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R0 complete (27 Dec 2026), R1 next.** Proceed with upstream Core for lifecycle work. The shipping host is unchanged.
+Status: **R1 built (27 Dec 2026), R2 next.** The existing host now uses Cordis for lifetimes. No release or SDK publication.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -177,9 +177,40 @@ macOS-only. R0 doesn't establish safe unloading for arbitrary plugins or change 
   silently or claiming it stopped. Dispose listeners, timers, CSS, commands and window channels on failure as on removal.
 
 ### Acceptance
-- [ ] Start Tasks before Furball, replace Furball, close and reopen the workspace, then stop Tasks. One feed at a time,
+- [x] Start Tasks before Furball, replace Furball, close and reopen the workspace, then stop Tasks. One feed at a time,
   no old reminders or watchers. Remove manual scope capture only when this passes with the real plugins.
-- [ ] An activation that throws after registering a command leaves no command. A later rejection cannot fail its replacement.
+- [x] An activation that throws after registering a command leaves no command. A later rejection cannot fail its replacement.
+
+### Results and limits (27 Dec 2026)
+
+The [host](../app/utils/plugins/host.ts) still chooses eligible entries and their start order. One Cordis root per
+window now owns their executions. Each session or provider callback depends on both the caller and the service it
+uses. The [SDK lifetime](../packages/vertex-plugin/docs/context.md#lifetimes) lets work re-enter its Vue scope after
+an `await`. Cancellation is cooperative: a task still draining after five seconds logs a warning; Vertex doesn't
+force it to finish or release dependencies underneath it. Entry imports have a separate cancellation signal.
+An import already evaluating cannot be interrupted, but a superseded result won't start the plugin or install CSS.
+
+`node scripts/cordis/run.mjs r1` takes the working Vertex and Tasks sources, including new non-ignored files, with
+the other R0 fixtures and isolation. `node scripts/cordis/run.mjs` still runs the pinned R0 comparison. Both passed
+on macOS arm64. R1 uses the actual host, not the R0 adapter. Its internal stop operation isn't a Settings switch:
+turning off a plugin still requires a restart. No native grants changed.
+
+- Tasks started first. The agenda showed the edited title in two successive native window opens. Twenty real Furball
+  bundle replacements each removed the old feed before registering the new one. Reopening the workspace created one
+  new feed; stopping Tasks left 22 registrations and 22 removals, no Tasks commands, file type or CSS. Accelerated
+  reminder polls stopped and invalidating the old store's reactive input no longer caused reads. No OS notification
+  was sent. Tasks no longer captures a Vue scope for Furball or creates a detached workspace store.
+- Teardown now removes the original session by its saved id before awaiting cleanup. Looking up its id on the changed
+  route had left the path occupied and the reopened workspace stuck on Loading.
+- Stat Block detached and returned with the same editor and text. The shared module, Bases and native permission
+  checks from R0 passed. Disposing a window channel disconnects that handle, not other handles to the same window.
+- 41 focused Vertex tests passed, including failure rollback, stale completion, pending imports, slow shutdown and
+  channel races. Changed-file lint, SDK typecheck/build, Tasks typecheck/build and 14 Tasks lifecycle, query and
+  document tests passed. Two unrelated checks aren't green on the normal clock and dependency set: Nuxt typecheck
+  reports seven errors in `@type32/latex2vue`; one `due.test.ts` recurrence case uses a November fixture while
+  `dueNow` selects occurrences around today. Both due tests passed with the clock set to 18 Nov 2026.
+- Windows, Linux, forced termination and third-party plugins outside the fixture set weren't exercised. R2 still owns
+  service contracts and mixed optional/required ordering; R3 owns release compatibility and loader cutover.
 
 ## R2: Service contracts and dependencies
 

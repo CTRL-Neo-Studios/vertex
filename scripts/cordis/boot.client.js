@@ -1,3 +1,4 @@
+import {defineNuxtPlugin} from '#app'
 import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {stateClient} from '~/utils/stateClient'
 import {vertexInvoke} from '~/utils/vertexInvoke'
@@ -22,7 +23,11 @@ async function run(app) {
     const installed = pluginEntries().filter(e => e.source === 'global').map(e => e.manifest.id).sort()
     if (installed.join() !== 'furball,stat-block,tasks,witness') throw new Error(`unexpected catalog: ${installed}`)
     for (const [id, state] of pluginStates()) if (state.status === 'failed') throw new Error(`${id}: ${state.error}`)
-    if (label === 'main') {
+    if (label === 'plugin:tasks:list:r0') {
+        await until(() => document.querySelector('[data-tasks-window]')?.innerText.includes('Revised'), 'Tasks window agenda')
+        await report({agenda: 'Revised'})
+        await getCurrentWebviewWindow().close()
+    } else if (label === 'main') {
         await until(() => document.querySelector('img[alt="vertex icon"]') && document.querySelector('button:enabled'), 'home')
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         const {vault} = await report({main: Math.round(performance.now()), installed})

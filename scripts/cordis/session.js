@@ -18,6 +18,7 @@ async function permissions() {
 
 export async function exercise(app, report, until) {
     const candidate = null
+    const r1 = null
     const host = trialHost()
     const editor = () => pluginSession()?.editor.viewOf(pluginSession().tabs.active())
     const block = () => document.querySelector('[data-stat-block]')?.innerText.includes('Armor Class')
@@ -30,23 +31,41 @@ export async function exercise(app, report, until) {
     await permissions()
     const session = pluginSession()
     const task = session.index.files().find(f => f.relativePath === 'Task.md')
-    check(task && !feeds.size && pluginStates().get('furball').status === 'off', 'Furball should be optional')
+    check(task && pluginStates().get('tasks').status === 'active' && !feeds.size && pluginStates().get('furball').status === 'off', 'Tasks before Furball')
+    if (r1) {
+        r1.contributions('tasks', true)
+        await r1.live(1, until)
+    }
     const settings = await stateClient.getSettings()
     settings.plugins.enabled.furball = true
     await stateClient.setSettings(settings)
-    const title = () => [...feeds][0]?.items()[0]?.title
-    await until(() => title() === 'Read the letter', 'late Furball registration')
+    const feed = () => feeds.values().next().value
+    const title = () => feed()?.items()[0]?.title
+    await until(() => pluginStates().get('furball')?.status === 'active' && title() === 'Read the letter', 'late Furball registration')
+    check(feeds.size === 1 && bindings.added === 1 && bindings.removed === 0, 'duplicate initial subscription')
     const original = await session.files.vault().read('Task.md')
     const rename = name => session.files.write(task.uuid, original.replace('Read the letter', name))
     await rename('Revised')
     await until(() => title() === 'Revised', 'reactive task update')
     const active = [...pluginStates()].filter(([, s]) => s.status === 'active').map(([id]) => id).sort()
     await report({active, modules: 'shared', title: title()})
-    if (simplified) {
+    if (r1) await r1.checkAgenda()
+    const reapply = () => app.runWithContext(() => host.apply(m => active.includes(m.id)))
+    if (simplified || r1) {
         const start = performance.now()
+        if (r1) r1.contributions('furball', true)
         for (let i = 1; i <= 20; i++) {
-            await candidate.replace('furball')
-            check(feeds.size === 1 && bindings.added === i + 1 && bindings.removed === i && title() === 'Revised', `rebind ${i}`)
+            const previous = feed()
+            if (r1) {
+                await host.stopPlugin('furball')
+                await until(() => !feeds.size && !pluginStates().has('furball'), `withdraw Furball ${i}`)
+                check(bindings.added === i && bindings.removed === i, `withdrawal count ${i}`)
+                r1.contributions('furball', false)
+                await reapply()
+                await until(() => title() === 'Revised', `reload Furball ${i}`)
+                r1.contributions('furball', true)
+            } else await candidate.replace('furball')
+            check(feeds.size === 1 && feed() !== previous && bindings.added === i + 1 && bindings.removed === i && title() === 'Revised', `rebind ${i}`)
         }
         await report({bindings, rebindMs: performance.now() - start})
     }
@@ -61,30 +80,52 @@ export async function exercise(app, report, until) {
     slashItems.get('stat-block').run(view)
     const saved = view.state.doc.toString()
     check(saved.length > before.length && saved.split('```statblock').length === 3, 'slash insertion')
-    if (candidate) {
+    if (candidate || r1) {
         const style = () => document.querySelector('style[data-plugin="stat-block"]')
         check(style(), 'missing stylesheet')
-        host.detach('stat-block')
-        await candidate.settled()
+        if (r1) await host.stopPlugin('stat-block')
+        else {
+            host.detach('stat-block')
+            await candidate.settled()
+        }
         await until(() => !dice() && !document.querySelector('[data-stat-block]') && !style(), 'editor cleanup')
         check(!codeBlocks.get('statblock') && !slashItems.get('stat-block'), 'stale contributions')
         check(editor() === view && view.state.doc.toString() === saved, 'editor changed on detach')
-        await app.runWithContext(() => host.apply(m => active.includes(m.id)))
-        await candidate.settled()
+        await reapply()
+        await candidate?.settled()
         await until(() => block() && dice() && style(), 'editor reactivation')
+        check(codeBlocks.get('statblock') && slashItems.get('stat-block'), 'missing contributions on reactivation')
         check(editor() === view && view.state.doc.toString() === saved, 'editor changed on reactivation')
-        const {lifecycle} = await import('./lifecycle')
-        await report({lifecycle: await lifecycle()})
+        if (candidate) await report({lifecycle: await candidate.lifecycle()})
     }
-    await permissions()
-    await report({acl: 'settings allowed, restart query denied before and after', editor: candidate ? 'same view and text after reload' : 'roll and slash'})
-    if (simplified) {
+    if (simplified || r1) {
+        const previous = feed()
+        const added = bindings.added
         await rename('New session')
+        await until(() => title() === 'New session', 'task update after provider reload')
         await app.$router.push('/')
         await until(() => !pluginSession() && !feeds.size, 'session disposal')
+        check(bindings.removed === added, 'stale session subscription')
+        if (r1) {
+            await r1.idle(until)
+            r1.contributions('tasks', true)
+            r1.contributions('furball', true)
+        }
         await app.$router.push('/loading')
         await until(() => pluginSession() && pluginSession() !== session && title() === 'New session', 'session restart')
-        check(feeds.size === 1 && bindings.added === 22 && bindings.removed === 21, 'duplicate session source')
+        check(feeds.size === 1 && feed() !== previous && bindings.added === added + 1 && bindings.removed === added, 'duplicate session source')
         await report({bindings, title: title()})
+        if (r1) {
+            await r1.live(2, until)
+            await host.stopPlugin('tasks')
+            await until(() => !feeds.size && !pluginStates().has('tasks'), 'stop Tasks')
+            check(bindings.added === bindings.removed, 'unbalanced source registrations')
+            await r1.idle(until)
+            r1.contributions('tasks', false)
+            r1.contributions('furball', true)
+            await report({bindings, tasks: 'no feed, commands, file type, CSS, reminder polls or index watcher'})
+        }
     }
+    await permissions()
+    await report({acl: 'settings allowed, restart query denied before and after', editor: candidate || r1 ? 'same view and text after reload' : 'roll and slash'})
 }

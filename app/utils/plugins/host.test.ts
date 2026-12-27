@@ -149,7 +149,7 @@ describe('createPluginHost', () => {
         counter.value = 1
         await nextTick()
         expect(commands.has('a:cmd')).toBe(true)
-        host.stop()
+        await host.stop()
         counter.value = 2
         await nextTick()
         expect(commands.size).toBe(0)
@@ -169,10 +169,10 @@ describe('createPluginHost', () => {
         })
         await host.apply(allOn)
         expect(sessions).toEqual([])
-        host.startSession(SESSION)
+        await host.startSession(SESSION)
         expect(sessions).toEqual(['s1'])
         expect([...commands.keys()]).toEqual(['a:always', 'a:session'])
-        host.endSession()
+        await host.endSession()
         expect([...commands.keys()]).toEqual(['a:always'])
     })
 
@@ -180,7 +180,7 @@ describe('createPluginHost', () => {
         const sessions: string[] = []
         const {host} = setup({late: {setup: ctx => ctx.onSession(({session}) => { sessions.push(session.uuid) })}})
         await host.apply(() => false)
-        host.startSession(SESSION)
+        await host.startSession(SESSION)
         await host.apply(allOn)
         expect(sessions).toEqual(['s1'])
     })
@@ -191,7 +191,7 @@ describe('createPluginHost', () => {
             async: {setup: ctx => ctx.onSession(async () => { throw new Error('async') })},
         })
         await host.apply(allOn)
-        host.startSession(SESSION)
+        await host.startSession(SESSION)
         await Promise.resolve()
         expect(host.states.get('sync')).toEqual({status: 'failed', error: 'sync'})
         expect(host.states.get('async')).toEqual({status: 'failed', error: 'async'})
@@ -216,6 +216,157 @@ describe('createPluginHost', () => {
         await host.apply(allOn)
         expect(attempts).toBe(2)
         expect(host.states.get('flaky')).toEqual({status: 'active'})
+    })
+
+    it('owns registrations made after an await and ignores a superseded callback', async () => {
+        const gate = Promise.withResolvers<undefined>()
+        const stopped = Promise.withResolvers<undefined>()
+        const seen: number[] = []
+        const tick = ref(0)
+        const {host, commands, onFailed} = setup({a: {setup(ctx) {
+            ctx.onSession(async ({session}, owner) => {
+                if (session.uuid === 's1') {
+                    owner.signal.addEventListener('abort', () => stopped.resolve(undefined))
+                    await gate.promise
+                    owner.run(() => ctx.commands.register({id: 'late', label: 'late', run() {}}))
+                    throw new Error('old rejection')
+                }
+                await Promise.resolve()
+                owner.run(() => {
+                    ctx.commands.register({id: 'fresh', label: 'fresh', run() {}})
+                    watch(tick, n => seen.push(n), {flush: 'sync'})
+                })
+            })
+        }}})
+        await host.apply(allOn)
+        await host.startSession(SESSION)
+        const next = host.startSession({...SESSION, session: {...SESSION.session, uuid: 's2'}})
+        await stopped.promise
+        gate.resolve(undefined)
+        await next
+        expect(onFailed).not.toHaveBeenCalled()
+        expect([...commands.keys()]).toEqual(['a:fresh'])
+        tick.value++
+        await host.endSession()
+        tick.value++
+        expect(seen).toEqual([1])
+        expect(commands.size).toBe(0)
+        await host.stop()
+    })
+
+    it('drains a session integration before releasing its provider and binds only once to its replacement', async () => {
+        const events: string[] = []
+        let version = 0
+        const {host, commands} = setup({
+            consumer: {setup(ctx) {
+                ctx.onSession(() => ctx.whenPlugin('provider' as never, (api: {v: number}, owner) => {
+                    events.push(`bind ${api.v}`)
+                    ctx.commands.register({id: 'feed', label: 'feed', run() {}})
+                    owner.onDispose(() => events.push(`cleanup ${api.v}`))
+                    owner.task(async signal => {
+                        await new Promise(resolve => signal.addEventListener('abort', resolve, {once: true}))
+                        events.push(`drain ${api.v}`)
+                    })
+                }))
+            }},
+            provider: {setup(ctx) {
+                const v = ++version
+                ctx.provide({v})
+                ctx.lifetime.onDispose(() => events.push(`release ${v}`))
+            }},
+        })
+        await host.apply(m => m.id !== 'provider')
+        await host.startSession(SESSION)
+        await host.apply(allOn)
+        await host.stopPlugin('provider')
+        expect(commands.size).toBe(0)
+        expect(events).toEqual(['bind 1', 'drain 1', 'cleanup 1', 'release 1'])
+        await host.apply(allOn)
+        expect(commands.has('consumer:feed')).toBe(true)
+        await host.endSession()
+        expect(commands.size).toBe(0)
+        await host.startSession(SESSION)
+        await host.stopPlugin('consumer')
+        expect(commands.size).toBe(0)
+        expect(events.slice(4)).toEqual(['bind 2', 'drain 2', 'cleanup 2', 'bind 2', 'drain 2', 'cleanup 2'])
+        await host.stop()
+        expect(events.at(-1)).toBe('release 2')
+    })
+
+    it('does not let a failed setup register again or break the new activation when it rejects late', async () => {
+        const pending = Promise.withResolvers<undefined>()
+        let attempt = 0
+        const {host, commands, onFailed} = setup({
+            again: {setup(ctx) {
+                ctx.commands.register({id: 'current', label: 'current', run() {}})
+                if (++attempt === 1) return pending.promise.then(() => {
+                    ctx.lifetime.run(() => ctx.commands.register({id: 'stale', label: 'stale', run() {}}))
+                    throw new Error('rejected after replacement')
+                })
+            }},
+        })
+        await host.apply(allOn)
+        expect(commands.size).toBe(0)
+        await host.apply(() => false)
+        await host.apply(allOn)
+        pending.resolve(undefined)
+        await pending.promise
+        await nextTick()
+        expect(onFailed).toHaveBeenCalledOnce()
+        expect([...commands.keys()]).toEqual(['again:current'])
+        expect(host.states.get('again')?.status).toBe('active')
+        await host.stop()
+    })
+
+    it('cancels an in-flight import when its entry is superseded', async () => {
+        const entered = Promise.withResolvers<AbortSignal>()
+        const gate = Promise.withResolvers<undefined>()
+        const stale = vi.fn(), fresh = vi.fn()
+        const {host, onFailed} = setup({})
+        const manifest = {id: 'a', name: 'A', version: '1.0.0', apiVersion: 1}
+        host.setEntries([{manifest, source: 'global', async load(signal) {
+            entered.resolve(signal)
+            await gate.promise
+            return {default: {setup: stale}}
+        }}])
+        const first = host.apply(allOn)
+        const signal = await entered.promise
+        host.setEntries([{manifest, source: 'global', load: async () => ({default: {setup: fresh}})}])
+        expect(signal.aborted).toBe(true)
+        gate.resolve(undefined)
+        await first
+        await host.apply(allOn)
+        expect(stale).not.toHaveBeenCalled()
+        expect(fresh).toHaveBeenCalledOnce()
+        expect(onFailed).not.toHaveBeenCalled()
+        await host.stop()
+    })
+
+    it('reports a non-cooperating task without releasing its dependency early', async () => {
+        vi.useFakeTimers()
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const gate = Promise.withResolvers<undefined>()
+        const release = vi.fn()
+        const {host} = setup({
+            base: {setup: ctx => ctx.lifetime.onDispose(release)},
+            child: {manifest: {requires: ['base']}, setup: ctx => ctx.lifetime.task(() => gate.promise)},
+        })
+        try {
+            await host.apply(allOn)
+            const closing = host.stopPlugin('base')
+            await vi.advanceTimersByTimeAsync(5000)
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('child'))
+            expect(host.states.get('base')?.status).toBe('stopping')
+            expect(release).not.toHaveBeenCalled()
+            gate.resolve(undefined)
+            await closing
+            expect(release).toHaveBeenCalledOnce()
+        } finally {
+            gate.resolve(undefined)
+            await host.stop()
+            warn.mockRestore()
+            vi.useRealTimers()
+        }
     })
 
     it('hands a plugin\'s API to the plugins that use it, now or once it starts', async () => {

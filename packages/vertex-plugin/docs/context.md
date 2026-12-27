@@ -381,6 +381,33 @@ ctx.index.linkExtractor({
 text with each renamed target replaced (`rename`: old target → new) and how many changed; without it, links in these
 files aren't updated on a rename. For a format that holds Markdown inside JSON, read and rewrite the Markdown parts.
 
+## Lifetimes
+
+### `ctx.lifetime`
+
+`ctx.lifetime` belongs to the plugin in this window. `onSession` and `whenPlugin` each get a shorter lifetime as
+their second argument. Use that argument for work that depends on the session or service, even after an `await`.
+
+```ts
+ctx.onSession(async (session, owner) => {
+    const saved = await ctx.data.workspace?.get()
+    owner.run(() => {
+        // Only while this same session is live. Its listeners and Vue watchers end with it.
+        session.index.on(event => console.log(saved, event.type))
+        const timer = setInterval(() => console.log(session.index.files().length), 60_000)
+        owner.onDispose(() => clearInterval(timer))
+    })
+})
+```
+
+- `owner.run(fn)` enters this owner's scope for synchronous registrations. After cancellation it skips `fn`.
+  Re-enter after each `await`; a bare `ctx` call outside any scope belongs to the window plugin.
+- `owner.onDispose(fn)` releases a resource when the scope ends, immediately if already cancelled.
+- `owner.task(signal => …)` starts supervised work. Pass its `AbortSignal` (also `owner.signal`) to cancellable
+  operations. The host also supervises promises returned by `onSession` and `whenPlugin`. A rejection fails the
+  plugin only while its execution is current. On shutdown Vertex signals cancellation and waits for the work to
+  settle before releasing dependencies. Don't wait for disposal inside the task.
+
 ## Sessions
 
 ### `ctx.onSession`
@@ -391,7 +418,7 @@ ctx.onSession(session => {
 })
 ```
 
-Runs in a session window once its workspace's index is built (at once, if it already is), with the
+Runs in a session window once its workspace's index is built, with the
 [session](session.md). What it registers and listens to ends with the session. Views, viewers and the rest get the
 session as a prop; `onSession` is for work that isn't drawn (an index listener, a palette group of the workspace's).
 
@@ -400,7 +427,9 @@ session as a prop; `onSession` is for work that isn't drawn (an index listener, 
 ### `ctx.provide`, `ctx.use`, `ctx.whenPlugin`
 
 `provide(api)` offers an object to other plugins. `use(id)` is a running plugin's API, `undefined` when it isn't
-running in this window; `whenPlugin(id, fn)` runs `fn` with it now or once that plugin starts.
+running in this window. `whenPlugin(id, fn)` schedules `fn` when the API is available. Its scope ends when the
+provider or caller stops. A replacement provider gets a fresh callback. Don't rely on it running before
+`whenPlugin` returns; use `use` for synchronous lookup.
 
 ```ts
 ctx.whenPlugin('bases', bases => {
@@ -510,7 +539,8 @@ ctx.commands.register({id: 'open-list', label: 'plugins.hello.openList', palette
   in the window too, so the window finds it.
 - **`open(id, {params})`** opens the window, or brings it forward when this session window has it open already, and
   returns its handle: `post(message)` and `on(fn)` (JSON both ways), `focus()`, `close()`, and `closed`, a promise
-  that resolves once it's gone. It closes with the session window that opened it. `params`, a JSON object, are what
+  that resolves when the window closes or the opening scope ends. Releasing a handle disconnects its listeners,
+  not other handles. The window closes with its session window. `params`, a JSON object, are what
   it starts from (16 KB at most).
 - **`isOpen(id)`**: whether this session window has it open.
 

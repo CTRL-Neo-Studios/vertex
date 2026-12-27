@@ -44,6 +44,7 @@
         "ai": "^7.0.170",
         "comark": "0.9.1",
         "compromise": "^14.20.0",
+        "cordis": "4.0.0-rc.16",
         "diff": "^9.0.0",
         "katex": "^0.19.1",
         "nitro": "^3.0.261103-rc",
@@ -1477,9 +1478,13 @@
 
     "cookie-es": ["cookie-es@3.1.1", "", {}, "sha512-UaXxwISYJPTr9hwQxMFYZ7kNhSXboMXP+Z3TRX6f1/NyaGPfuNUZOWP1pUEb75B2HjfklIYLVRfWiFZJyC6Npg=="],
 
+    "cordis": ["cordis@4.0.0-rc.16", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "cosmokit": "^1.8.1" }, "peerDependencies": { "@cordisjs/fs": "^2.0.0-rc.3", "@cordisjs/fs-node": "^1.0.0-rc.1", "@cordisjs/include": "^2.0.0-rc.3", "@cordisjs/spec": "^1.0.0-rc.1" }, "optionalPeers": ["@cordisjs/fs", "@cordisjs/fs-node", "@cordisjs/include", "@cordisjs/spec"], "bin": "bin.js" }, "sha512-qZyZgF2ksbp6+H/bNUQnCLHPanq9Bthd8Z8Q8XjStvCgt2MoyFItV8DAB7KYJEs+c4G9rD3ToJgiSfvB3Wr3Dg=="],
+
     "core-js-compat": ["core-js-compat@3.51.0", "", { "dependencies": { "browserslist": "^4.29.3" } }, "sha512-52r6fkXgxv4GLMjmFcMWRx7X9bw071xTTdrDcdyPGRqU2oE+9pCG0bAOMifSBdLw0JRBZKEF0q3B55qPlLuE8g=="],
 
     "core-util-is": ["core-util-is@1.0.3", "", {}, "sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ=="],
+
+    "cosmokit": ["cosmokit@1.8.1", "", {}, "sha512-PDBv4l90xZKrUsZ0vtoycgZpO/j4iFsqJXrAxsyBDsnQRI7ZMJXIjgDJsKNjd5L8jnVnnlrDCdhkFbTncgCVjQ=="],
 
     "crc-32": ["crc-32@1.2.2", "", { "bin": { "crc32": "bin/crc32.njs" } }, "sha512-ROmzCKrTnOwybPcJApAA6WBWij23HVfGVNKqqrZpuyZOHqK2CwHSvpGuyt/UNNvaIjEd8X5IFGp4Mh+Ie1IHJQ=="],
 

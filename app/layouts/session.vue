@@ -183,31 +183,38 @@ function sessionContext(session: ActiveSession): SessionContext {
 
 
 let unregisterClose: (() => void) | undefined
+let disposed = false
 
 onMounted(async () => {
     // A webview reload drops in-memory sessions; /loading rebuilds this window from its persisted AppSession.
     if (!activeSesh?.rootPath) return navigateTo(Routes.loading)
     unregisterClose = await $persistence?.registerCloseHandlers()
+    if (disposed) return unregisterClose?.()
     if (isWorkspace) {
         await index.buildIndex(activeSesh.rootPath)
+        if (disposed) return index.clearIndex()
         const appSesh = $asesh.getCurrentAppSession()
         if (appSesh) await recoverWorkspaceTabs(activeSesh, appSesh)
+        if (disposed) return
     }
     // Singlespace: the navigator already opened the file's tab before routing here.
     await index.startWatcher(activeSesh.rootPath)
+    if (disposed) return index.stopWatcher()
     // Track changes only after restore, so the restored state is never overwritten by an empty one.
     $persistence?.start()
     // Plugins' `onSession` callbacks: the index is built and the tabs are back.
-    pluginSessions.start(sessionContext(activeSesh), async () => $persistence?.flush())
+    await pluginSessions.start(sessionContext(activeSesh), async () => $persistence?.flush())
 })
 
 onBeforeUnmount(async () => {
-    pluginSessions.end()
+    disposed = true
     unregisterClose?.()
+    // The route already points elsewhere during async cleanup. Don't block reopening the same path.
+    if (activeSesh) $sesh.removeSession(activeSesh.uuid)
+    await pluginSessions.end()
     $tabs.clearTabs()
     await index.stopWatcher()
     index.clearIndex()
-    $sesh.removeSession($sessionId)
 })
 </script>
 

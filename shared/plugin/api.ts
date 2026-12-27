@@ -397,7 +397,20 @@ export interface TrustedFormatDef {
     hash(text: string): Promise<string | undefined>
 }
 
+/** The lifetime of one setup, session or service binding. Capture this before an await. */
+export interface PluginLifetime {
+    readonly signal: AbortSignal
+    /** Run synchronous registrations and Vue effects under this owner. Skipped once cancelled. */
+    run<T>(fn: () => T): T | undefined
+    /** Clean up on disposal, or immediately if already cancelled. */
+    onDispose(dispose: () => void): void
+    /** Start supervised work. A live rejection fails the plugin; shutdown signals and drains the work. */
+    task(fn: (signal: AbortSignal) => unknown): void
+}
+
 export interface PluginContext<Config = Record<string, unknown>> extends HostServices {
+    /** Window-level plugin lifetime. A session or optional service callback gets its own shorter one. */
+    readonly lifetime: PluginLifetime
     plugin: {
         id: string
         /** Its manifest's `name`, as Vertex shows it. */
@@ -467,14 +480,14 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
         open(id: string, options?: { params?: Record<string, WindowMessage> }): Promise<PluginWindowHandle>
         isOpen(id: string): Promise<boolean>
     }
-    /** Runs for the window's session once its index is built (now, if it already is); what it starts stops with the session. */
-    onSession(fn: (session: SessionContext) => unknown): void
+    /** Runs for each ready session. A returned promise is supervised by the session lifetime. */
+    onSession(fn: (session: SessionContext, lifetime: PluginLifetime) => unknown): void
     /** This plugin's API, for the plugins that `use` it. */
     provide(api: object): void
     /** Another plugin's API: `undefined` when it isn't running in this window. */
     use<K extends keyof PluginApis>(id: K): PluginApis[K] | undefined
-    /** Runs `fn` with another plugin's API once it's provided: now, or when that plugin starts. */
-    whenPlugin<K extends keyof PluginApis>(id: K, fn: (api: PluginApis[K]) => void): void
+    /** Runs when an API is available, until the provider or caller stops. Rebinds on replacement. */
+    whenPlugin<K extends keyof PluginApis>(id: K, fn: (api: PluginApis[K], lifetime: PluginLifetime) => unknown): void
 }
 
 export interface PluginDefinition<Config = Record<string, unknown>> {
@@ -488,9 +501,15 @@ export interface PluginDefinition<Config = Record<string, unknown>> {
 /** A plugin's entry (`app/plugin.ts`) default-exports `definePlugin({setup(ctx) {…}})`; `Config` types `ctx.config`. */
 export const definePlugin = <Config = Record<string, unknown>>(definition: PluginDefinition<Config>): PluginDefinition<Config> => definition
 
+/** A loaded entry, before activation installs any of its contributions. */
+export interface PluginModule {
+    default: PluginDefinition
+    styles?: string | null
+}
+
 /** A plugin the host can start: its manifest and how to load its entry. */
 export interface PluginEntry {
     manifest: PluginManifest
     source: PluginSource
-    load(): Promise<{ default: PluginDefinition }>
+    load(signal: AbortSignal): Promise<PluginModule>
 }

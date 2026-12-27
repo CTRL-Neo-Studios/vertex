@@ -1,4 +1,5 @@
-// R0: run from Vertex with `node scripts/cordis/run.mjs`. Only the scratch tree gets the test hooks.
+// `node scripts/cordis/run.mjs` compares pinned R0 fixtures; `... run.mjs r1` exercises both working trees.
+// Only the scratch tree gets the test hooks.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -7,17 +8,18 @@ import {createServer} from 'node:http'
 import {homedir, tmpdir} from 'node:os'
 import {dirname, extname, join, resolve, sep} from 'node:path'
 import {gzipSync} from 'node:zlib'
-import {init, parse} from 'es-module-lexer'
 
-assert.equal(process.platform, 'darwin', 'R0 uses macOS Tauri data paths and APFS clones')
+const phase = process.argv[2] ?? 'r0'
+assert(['r0', 'r1'].includes(phase), 'usage: node scripts/cordis/run.mjs [r0|r1]')
+const r1 = phase === 'r1'
+assert.equal(process.platform, 'darwin', 'The desktop trial uses macOS Tauri data paths and APFS clones')
 const root = resolve(import.meta.dirname, '../..')
-const base = '514ba3b'
-const lab = realpathSync(mkdtempSync(join(tmpdir(), 'vertex-r0-')))
+const lab = realpathSync(mkdtempSync(join(tmpdir(), `vertex-${phase}-`)))
 const site = join(lab, 'vertex')
 const native = join(site, 'src-tauri')
 // Tauri's build cache embeds absolute paths to permission files. Never share it with the actual app.
 const target = join(root, 'src-tauri/target/r0')
-const appId = `dev.vertex.r0.${crypto.randomUUID()}`
+const appId = `dev.vertex.${phase}.${crypto.randomUUID()}`
 const vault = join(lab, 'vault')
 const plugins = join(lab, 'plugins')
 const files = join(site, '.output/public')
@@ -32,16 +34,34 @@ function patch(path, before, after) {
     writeFileSync(path, text.replace(before, () => after))
 }
 
+function snapshot(source, dest, revision, paths) {
+    mkdirSync(dest)
+    if (r1) {
+        // Include edits and new source files, not ignored output (notably the real Tauri target).
+        const listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...paths],
+            {cwd: source, encoding: 'utf8'})
+        for (const file of listed.split('\0')) {
+            if (file && existsSync(join(source, file))) cpSync(join(source, file), join(dest, file), {verbatimSymlinks: true})
+        }
+    } else {
+        const archive = join(lab, `${revision}.tar`)
+        run(source, 'git', 'archive', '-o', archive, revision, ...paths)
+        // Fresh mtimes invalidate the previous temporary checkout's Cargo permission lists.
+        run(dest, 'tar', '-xmf', archive)
+    }
+    clone(join(source, 'node_modules'), join(dest, 'node_modules'))
+}
+
 function prepare() {
-    mkdirSync(site)
-    run(root, 'git', 'archive', '-o', join(lab, 'base.tar'), base, 'app', 'layers', 'shared', 'modules', 'i18n', 'public',
-        'src-tauri', 'packages', 'nuxt.config.ts', 'package.json', 'tsconfig.json', 'eslint.config.mjs')
-    // Fresh mtimes invalidate the previous temporary checkout's Cargo permission lists.
-    run(site, 'tar', '-xmf', '../base.tar')
-    clone(join(root, 'node_modules'), join(site, 'node_modules'))
-    run(lab, 'npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', 'cordis@4.0.0-rc.16')
+    snapshot(root, site, '514ba3b', ['app', 'layers', 'shared', 'modules', 'i18n', 'public',
+        'src-tauri', 'packages', 'nuxt.config.ts', 'package.json', 'tsconfig.json', 'eslint.config.mjs'])
+    const cordis = '4.0.0-rc.16'
+    const install = !r1 && !existsSync(join(site, 'node_modules/cordis/package.json'))
+    if (install) run(lab, 'npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline', `cordis@${cordis}`)
     for (const name of ['nuxt', 'vite', 'vue', '@type32/codemirror-rich-obsidian-editor', 'cordis']) {
-        console.log(name, json(join(name === 'cordis' ? lab : site, 'node_modules', name, 'package.json')).version)
+        const {version} = json(join(install && name === 'cordis' ? lab : site, 'node_modules', name, 'package.json'))
+        if (name === 'cordis') assert.equal(version, cordis, 'expected the pinned Cordis release')
+        console.log(name, version)
     }
     // Keep the normal kernel, grants and boot. Refuse to launch under any other application identity.
     patch(join(native, 'Cargo.toml'), 'crate-type = ["staticlib", "cdylib", "rlib"]', 'crate-type = ["rlib"]')
@@ -55,16 +75,24 @@ function prepare() {
     save(join(plugins, 'witness/plugin.json'), {id: 'witness', name: 'Witness', version: '1.0.0', apiVersion: 1, requires: ['bases']})
     cpSync(join(import.meta.dirname, 'witness.js'), join(plugins, 'witness/main.js'))
     const tasks = join(lab, 'tasks')
-    mkdirSync(tasks)
-    for (const path of ['src', 'package.json', 'tsconfig.json', 'plugin.json', 'vite.config.ts', 'locales', 'README.md', 'node_modules']) {
-        clone(join(root, '../vertex-plugin-tasks', path), join(tasks, path))
-    }
+    snapshot(join(root, '../vertex-plugin-tasks'), tasks, '8b5abea',
+        ['src', 'package.json', 'tsconfig.json', 'plugin.json', 'vite.config.ts', 'locales', 'README.md'])
     buildTasks(tasks)
     for (const name of ['tasks', 'stat-block', 'furball']) console.log(name, json(join(plugins, name, 'plugin.json')).version)
     const probes = join(site, 'app/r0')
     mkdirSync(probes)
-    for (const file of ['candidate.ts', 'lifecycle.ts', 'observe.js', 'session.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    for (const file of ['observe.js', 'session.js', ...(r1 ? ['r1.js'] : ['candidate.ts', 'lifecycle.ts'])]) {
+        cpSync(join(import.meta.dirname, file), join(probes, file))
+    }
     cpSync(join(import.meta.dirname, 'boot.client.js'), join(site, 'app/plugins/r0.client.js'))
+    const runtime = join(site, 'app/utils/plugins/runtime.ts')
+    patch(runtime, 'host = createPluginHost(entries(),', 'host = createPluginHost(observe(entries()),')
+    writeFileSync(runtime, `\nimport {observe} from '~/r0/${r1 ? 'r1' : 'observe'}'\nexport const trialHost = () => host!\n`, {flag: 'a'})
+    if (r1) {
+        patch(runtime, '.setEntries(pluginEntries())', '.setEntries(observe(pluginEntries()))')
+        patch(join(probes, 'session.js'), 'const r1 = null', "const r1 = await import('./r1')")
+        return
+    }
     cpSync(join(import.meta.dirname, 'heap.mjs'), join(site, 'heap.mjs'))
     save(join(site, 'r0.json'), {
         compilerOptions: {strict: true, skipLibCheck: true, noEmit: true, target: 'esnext', moduleResolution: 'bundler',
@@ -72,16 +100,13 @@ function prepare() {
         files: ['app/r0/lifecycle.ts', 'app/r0/candidate.ts'],
     })
     run(site, 'node_modules/.bin/tsc', '--project', 'r0.json')
-    // Expose only in the copy: today's host deliberately keeps an installed plugin until restart.
+    // The pinned R0 host has no single-plugin stop.
     patch(join(site, 'app/utils/plugins/host.ts'), '        states,', `        states,
         detach(id: string) {
             running.get(id)!.scope.stop()
             running.delete(id)
             states.delete(id)
         },`)
-    const runtime = join(site, 'app/utils/plugins/runtime.ts')
-    patch(runtime, 'host = createPluginHost(entries(), {', 'host = createPluginHost(observe(entries()), {')
-    writeFileSync(runtime, `\nimport {observe} from '~/r0/observe'\nexport const trialHost = () => host!\n`, {flag: 'a'})
 }
 
 function buildTasks(tasks) {
@@ -102,7 +127,9 @@ function simplifyTasks() {
 }
 
 // Count each emitted module once, including re-exports but not dynamic imports or preload hints.
-function startup() {
+async function startup() {
+    const {init, parse} = await import('es-module-lexer')
+    await init
     const html = read(join(files, 'index.html'))
     const pending = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+\.js)"[^>]*>/g)].map(m => join(files, m[1]))
     const seen = new Set()
@@ -147,7 +174,7 @@ async function launch(mode, start, data) {
     if (start !== 'warm') cpSync(plugins, join(data, 'plugins'), {recursive: true})
     save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', plugins: {
         enabled: {tasks: true, witness: true, 'stat-block': true, furball: false, bases: true, 'bases-map': true, 'now-playing': false, git: false},
-        config: {tasks: {alerts: false}, ai: {enabled: false}}, checkUpdates: false,
+        config: {tasks: {alerts: r1}, ai: {enabled: false}}, checkUpdates: false,
     }}})
     save(join(data, 'sessions.json'), {data: {openedSessions: []}})
     writeFileSync(join(vault, 'Note.md'), 'Start\n\nRoll {2d6+3}\n\n```statblock\nname: Goblin\nac: 15\n```\n')
@@ -165,18 +192,18 @@ try {
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     prepare()
-    await init
     let baseline
-    for (const mode of ['base', 'candidate']) {
+    for (const mode of r1 ? ['r1'] : ['base', 'candidate']) {
         if (mode === 'candidate') {
             const runtime = join(site, 'app/utils/plugins/runtime.ts')
             patch(runtime, 'createPluginHost(observe(entries()),', 'createPluginHost(adapt(observe(entries()), fn => nuxtApp.runWithContext(fn)),')
             writeFileSync(runtime, "import {adapt} from '~/r0/candidate'\n", {flag: 'a'})
-            patch(join(site, 'app/r0/session.js'), 'const candidate = null', "const candidate = await import('./candidate')")
+            patch(join(site, 'app/r0/session.js'), 'const candidate = null',
+                "const candidate = {...await import('./candidate'), lifecycle: () => import('./lifecycle').then(m => m.lifecycle())}")
         }
         run(site, 'node_modules/.bin/nuxt', 'generate', '--logLevel', 'silent')
         if (mode === 'base') run(site, process.execPath, '--expose-gc', 'heap.mjs')
-        console.log(mode, startup())
+        if (!r1) console.log(mode, await startup())
         const conf = join(native, 'tauri.conf.json')
         const config = json(conf)
         config.identifier = `${appId}.${mode}`
@@ -187,6 +214,10 @@ try {
         const data = join(homedir(), 'Library/Application Support', config.identifier)
         mkdirSync(data)
         try {
+            if (r1) {
+                await launch(mode, 'desktop', data)
+                continue
+            }
             for (const start of ['cold', 'warm']) {
                 const active = await launch(mode, start, data)
                 baseline ??= active

@@ -71,7 +71,7 @@ const lazy = new Map<string, Component & { __asyncLoader(): Promise<unknown> }>(
  * components on `app` by the names the app's templates use (`<UButton>`). The ones `code` names are loaded before it
  * runs; any other (a name made at run time) loads when first drawn.
  */
-export async function importPluginCode(code: string, app: App): Promise<{ default?: unknown }> {
+export async function importPluginCode(code: string, app: App, signal: AbortSignal): Promise<{ default?: unknown }> {
     const g = globalThis as Record<string, unknown>
     if (!g[SHARED_GLOBAL]) {
         g[SHARED_GLOBAL] = Object.freeze({...MODULES, [NUXT_UI_COMPONENT]: (name: string) => app.component(name)})
@@ -86,6 +86,7 @@ export async function importPluginCode(code: string, app: App): Promise<{ defaul
     // by Reka at once (`$el.nodeName`): the plugin's view threw the first time it drew. Loaded, Vue draws it at once
     // (`__asyncLoader`, what Nuxt preloads its own lazy components with). One that fails to load fails when drawn.
     await Promise.allSettled(namedIn(code, lazy.keys()).map(name => lazy.get(name)!.__asyncLoader()))
+    signal.throwIfAborted()
     const url = URL.createObjectURL(new Blob([code], {type: 'text/javascript'}))
     try {
         return await import(/* @vite-ignore */ url)

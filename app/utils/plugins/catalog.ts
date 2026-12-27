@@ -121,19 +121,15 @@ export function missingPlugins(enabled: Readonly<Record<string, boolean | undefi
     return Object.entries(enabled ?? {}).filter(([id, on]) => on === true && !known.has(id)).map(([id]) => id)
 }
 
-/** Runs a plugin: its `styles.css` in a `<style data-plugin>`, then its `main.js` with the app's modules. */
-async function loadCode(id: string, app: App, inWorkspace: boolean) {
+/** CSS belongs to a successful load's activation, not to a fetch or an import that can still fail. */
+async function loadCode(id: string, app: App, inWorkspace: boolean, signal: AbortSignal) {
     const {code, styles} = await vertexInvoke<PluginCode>('plugin_read', {id, workspace: inWorkspace})
-    if (styles) {
-        const style = document.createElement('style')
-        style.dataset.plugin = id
-        style.textContent = styles
-        document.head.append(style)
-    }
+    signal.throwIfAborted()
     // Fetched only where a community plugin runs: the shared modules' chunk holds whole packages.
     const {importPluginCode} = await import('~/utils/plugins/community')
-    // The host checks that the default export has a `setup`.
-    return importPluginCode(code, app) as Promise<{ default: PluginDefinition }>
+    signal.throwIfAborted()
+    const module = await importPluginCode(code, app, signal)
+    return {default: module.default as PluginDefinition, styles}
 }
 
 /**
@@ -159,7 +155,7 @@ export async function loadInstalledPlugins(app: App, i18n: StringsTarget, root: 
             failed.push({id: item.id, name: typeof name === 'string' ? name : undefined, errors})
             continue
         }
-        entries.push({manifest: {...manifest, enabledByDefault: false}, source: 'global', load: () => loadCode(item.id, app, false)})
+        entries.push({manifest: {...manifest, enabledByDefault: false}, source: 'global', load: signal => loadCode(item.id, app, false, signal)})
     }
     runsWorkspace.value = runs
     global.value = entries
@@ -168,7 +164,7 @@ export async function loadInstalledPlugins(app: App, i18n: StringsTarget, root: 
     accepted.value = own.filter(p => p.manifest && p.listed.accepted).map(p => ({
         manifest: {...p.manifest!, enabledByDefault: false},
         source: 'workspace',
-        load: () => loadCode(p.listed.id, app, true),
+        load: (signal: AbortSignal) => loadCode(p.listed.id, app, true, signal),
     }))
     origins.value = Object.fromEntries(listed.filter(i => i.scope === 'global').map(({id, record, claimed}) => [id, {record, claimed}]))
     const loadable = new Set([...entries, ...accepted.value].map(e => `${e.source}:${e.manifest.id}`))
