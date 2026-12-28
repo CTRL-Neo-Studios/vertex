@@ -8,6 +8,7 @@
  *    use is an import the rules above see.
  */
 import {describe, expect, it} from 'vitest'
+import {parseRequirement, type PluginManifest} from './manifest'
 
 /** Layer id → kernel module (path without extension) → why the layer still needs it. */
 const EXCEPTIONS: Record<string, Record<string, string>> = {}
@@ -17,7 +18,7 @@ const PUBLIC = ['shared/plugin/', 'app/plugin/ui']
 
 type Files = Record<string, string>
 interface Violation {
-    rule: 'kernel-reaches-layer' | 'layer-reaches-layer' | 'layer-reaches-kernel' | 'layer-layout' | 'stale-exception'
+    rule: 'kernel-reaches-layer' | 'layer-reaches-layer' | 'layer-reaches-kernel' | 'layer-layout' | 'stale-exception' | 'undeclared-service'
     file: string
     detail: string
 }
@@ -114,12 +115,15 @@ function checkBoundaries(files: Files, exceptions: Record<string, Record<string,
     const add = (rule: Violation['rule'], file: string, detail: string) => violations.push({rule, file, detail})
     const layers = new Set(Object.keys(files).map(layerOf).filter((id): id is string => !!id))
 
-    const requires = new Map<string, string[]>()
+    const requires = new Map<string, Set<string>>()
+    const provided = new Map<string, string>()
     const layerComponents = new Map<string, string>()
     for (const id of layers) {
         const manifest = files[`layers/${id}/plugin.json`]
         if (!manifest) add('layer-layout', `layers/${id}`, 'no plugin.json')
-        requires.set(id, ((manifest ? JSON.parse(manifest).requires : undefined) ?? []).map((r: string) => r.replace(/\?$/, '')))
+        const plugin: PluginManifest | undefined = manifest && JSON.parse(manifest)
+        requires.set(id, new Set(plugin?.requires?.map(entry => parseRequirement(entry).id)))
+        provided.set(id, plugin?.provides ?? id)
         const prefix = /prefix:\s*['"]([A-Za-z0-9]*)['"]/.exec(files[`layers/${id}/nuxt.config.ts`] ?? '')?.[1] ?? ''
         for (const [name, file] of componentNames(files, `layers/${id}/app/components/`, prefix)) layerComponents.set(name, file)
     }
@@ -147,13 +151,18 @@ function checkBoundaries(files: Files, exceptions: Record<string, Record<string,
             continue
         }
 
+        // Services can be consumed without a cross-layer import. Include optional lookups and bindings.
+        const declared = requires.get(layer!)!
+        for (const [, key] of withoutComments(source).matchAll(/\.(?:use|whenPlugin)\s*\(\s*['"]([^'"]+)['"]/g)) {
+            if (!declared.has(key!)) add('undeclared-service', path, `uses ${key} without declaring it in requires`)
+        }
         for (const dir of ['app/composables/', 'app/utils/', 'shared/utils/', 'shared/types/']) {
             if (path.startsWith(`layers/${layer}/${dir}`)) add('layer-layout', path, `${dir} is auto-imported app-wide; use app/lib/ or shared/`)
         }
         for (const t of targets) {
             const other = layerOf(`${t}/`)
             if (other && other !== layer) {
-                if (t !== `layers/${other}/app/api` || !requires.get(layer!)!.includes(other)) add('layer-reaches-layer', path, `imports ${t}`)
+                if (t !== `layers/${other}/app/api` || !declared.has(provided.get(other) ?? other)) add('layer-reaches-layer', path, `imports ${t}`)
             } else if ((t.startsWith('app/') || t.startsWith('shared/')) && !mayUseKernel(layer!, t)) {
                 add('layer-reaches-kernel', path, `imports ${t}`)
             }
@@ -214,6 +223,19 @@ describe('checkBoundaries', () => {
         .map(v => `${v.rule} ${v.file}: ${v.detail}`)
 
     it('passes a clean tree', () => expect(rules({})).toEqual([]))
+
+    it('checks runtime lookups and API imports against the exact service major, including optional bindings', () => {
+        const path = 'layers/chat/app/plugin.ts'
+        const service = {
+            'layers/ai/plugin.json': JSON.stringify({id: 'ai', provides: 'inference@2'}),
+            'layers/chat/plugin.json': JSON.stringify({id: 'chat', requires: ['inference@2?']}),
+        }
+        expect(rules({...service, [path]: `import type {Api} from '#layers/ai/app/api'; ctx.whenPlugin('inference@2', show)`})).toEqual([])
+        expect(rules({...service, [path]: `ctx.use('ai'); ctx.whenPlugin('inference@1', show)`})).toEqual([
+            `undeclared-service ${path}: uses ai without declaring it in requires`,
+            `undeclared-service ${path}: uses inference@1 without declaring it in requires`,
+        ])
+    })
 
     it('1: the kernel importing a layer, or using its component', () => {
         expect(rules({

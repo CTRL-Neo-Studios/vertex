@@ -1242,11 +1242,13 @@ mod tests {
 
     #[test]
     fn set_trust_entry_adds_and_removes_one_entry() {
-        let mut trust = json!({"folders": {"/a": {"trustedAt": "t"}}, "files": {}});
-        set_trust_entry(&mut trust, "files", "/a/x.workflow".into(), json!({"trustedAt": "t"})).unwrap();
-        set_trust_entry(&mut trust, "folders", "/a".into(), Value::Null).unwrap();
-        assert_eq!(trust, json!({"folders": {}, "files": {"/a/x.workflow": {"trustedAt": "t"}}}));
-        assert!(set_trust_entry(&mut trust, "programs", "/a".into(), json!({})).is_err());
+        let dir = if cfg!(windows) { "C:/a" } else { "/a" };
+        let file = format!("{dir}/x.workflow");
+        let mut trust = json!({"folders": {(dir): {"trustedAt": "t"}}, "files": {}});
+        set_trust_entry(&mut trust, "files", file.clone(), json!({"trustedAt": "t"})).unwrap();
+        set_trust_entry(&mut trust, "folders", dir.into(), Value::Null).unwrap();
+        assert_eq!(trust, json!({"folders": {}, "files": {(file): {"trustedAt": "t"}}}));
+        assert!(set_trust_entry(&mut trust, "programs", dir.into(), json!({})).is_err());
         assert!(set_trust_entry(&mut trust, "files", "a/x".into(), json!({})).is_err());
     }
 
@@ -1322,9 +1324,10 @@ mod tests {
 
     #[test]
     fn a_workspace_plugin_is_accepted_by_a_pin_in_the_folder_trusting_its_workspace() {
+        let parent = if cfg!(windows) { "C:/v/Parent" } else { "/v/Parent" };
         let mut trust = json!({"folders": {
             "/v/Own": {"trustedAt": "t", "nested": false, "files": {}},
-            "/v/Parent": {"trustedAt": "t", "nested": true, "files": {}},
+            (parent): {"trustedAt": "t", "nested": true, "files": {}},
         }});
         assert_eq!(plugin_pin_path("/v/Own/", "graph"), "/v/Own/.vertex/plugins/graph");
         assert_eq!(plugin_pin(&trust, "/v/Own", "graph"), None, "not accepted yet");
@@ -1333,15 +1336,15 @@ mod tests {
         assert_eq!(plugin_pin(&trust, "/v/Own", "other"), None);
 
         // A workspace under a folder trusted with its subfolders keeps its pins in that folder's record.
-        let root = "/v/Parent/notes";
-        assert_eq!(trusted_folder(&trust, root).as_deref(), Some("/v/Parent"));
-        pin_trust(&mut trust, "/v/Parent", &plugin_pin_path(root, "graph"), Some("h2".into())).unwrap();
-        assert_eq!(plugin_pin(&trust, root, "graph").as_deref(), Some("h2"));
+        let root = format!("{parent}/notes");
+        assert_eq!(trusted_folder(&trust, &root).as_deref(), Some(parent));
+        pin_trust(&mut trust, parent, &plugin_pin_path(&root, "graph"), Some("h2".into())).unwrap();
+        assert_eq!(plugin_pin(&trust, &root, "graph").as_deref(), Some("h2"));
 
         // Revoking the folder drops what it accepted; a rename carries it.
         move_trust_paths(&mut trust, "/v/Own", "/v/Renamed");
         assert_eq!(plugin_pin(&trust, "/v/Renamed", "graph").as_deref(), Some("h1"));
-        set_trust_entry(&mut trust, "folders", "/v/Parent".into(), Value::Null).unwrap();
-        assert_eq!(plugin_pin(&trust, root, "graph"), None);
+        set_trust_entry(&mut trust, "folders", parent.into(), Value::Null).unwrap();
+        assert_eq!(plugin_pin(&trust, &root, "graph"), None);
     }
 }

@@ -1,24 +1,72 @@
-# The kernel compiles and the media crate's tests pass on Windows, which the release workflow builds from `main`
-# but nothing here checks before it (App Plugins Plan, B4a).
-name: Windows check
+# Build and contract checks on each native runner, not a launch of Vertex or a release.
+name: Desktop checks
 on:
     pull_request:
-        paths: ['src-tauri/**', 'layers/now-playing/**', '.github/workflows/windows-check.yml']
     workflow_dispatch:
+permissions:
+    contents: read
+defaults:
+    run:
+        shell: bash
 jobs:
     check:
-        runs-on: windows-latest
+        strategy: &platforms
+            fail-fast: false
+            matrix:
+                os: [windows-latest, ubuntu-24.04, macos-latest]
+        runs-on: ${{ matrix.os }}
         defaults:
             run:
-                shell: bash
                 working-directory: src-tauri
+        env:
+            CARGO_PROFILE_DEV_DEBUG: '0'
         steps:
             - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - name: Install Linux build dependencies
+              if: runner.os == 'Linux'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
+                      libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev
             - uses: dtolnay/rust-toolchain@stable
             - uses: Swatinem/rust-cache@v2
               with:
                   workspaces: src-tauri
-            # `generate_context!` needs the frontend's folder to exist; its contents don't matter to a check.
+            # `generate_context!` embeds the real ACL but needs only the frontend directory for these tests.
             - run: mkdir -p ../.output/public
-            - run: cargo check --workspace --all-targets
-            - run: cargo test -p tauri-plugin-vertex-media
+            - run: cargo check --workspace --all-targets --locked
+            - run: cargo test -p tauri-plugin-vertex-media --locked --offline
+            - name: Check Tauri window and provider ACLs
+              run: cargo test -p Vertex --lib --locked --offline
+            - name: Check grants, storage, windows and bundle upgrades with temporary fixtures
+              run: >-
+                  cargo test -p tauri-plugin-vertex --lib --locked --offline --
+                  grants::tests reach::tests host::tests state::tests windows::tests
+                  a_community_grant a_folder_rebuild a_failed_pin
+    contracts:
+        strategy: *platforms
+        runs-on: ${{ matrix.os }}
+        env:
+            NUXT_TELEMETRY_DISABLED: '1'
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.5.0
+            # The root postinstall prepares the Nuxt types and theme used by the SDK build.
+            - run: bun install --frozen-lockfile
+            - name: Check plugin boundaries, host, trust, index, locales, API docs and versions
+              run: >-
+                  bun run test --passWithNoTests=false shared/plugin app/utils/plugins
+                  shared/utils/trust.test.ts shared/utils/index/workspaceFlow.test.ts
+                  shared/utils/i18n.test.ts packages/vertex-plugin/src
+            - name: Type-check and build the local SDK
+              working-directory: packages/vertex-plugin
+              run: bun run typecheck && bun run build

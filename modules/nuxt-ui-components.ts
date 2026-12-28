@@ -2,6 +2,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs'
 import {dirname, join, resolve} from 'node:path'
 import {addTemplate, defineNuxtModule} from 'nuxt/kit'
 import type {Component} from 'nuxt/schema'
+import {normalizePath} from 'vite'
 
 const PACKAGE = '/node_modules/@nuxt/ui/'
 
@@ -50,15 +51,16 @@ export default defineNuxtModule({
     setup(_, nuxt) {
         let components: Component[] = []
         nuxt.hook('components:extend', all => {
-            const ui = all.filter(c => c.filePath.includes(PACKAGE) && !c.island && c.mode !== 'server')
+            const ui = all.filter(c => normalizePath(c.filePath).includes(PACKAGE) && !c.island && c.mode !== 'server')
             if (!ui.length) return
-            const broken = brokenFiles(ui[0]!.filePath.slice(0, ui[0]!.filePath.indexOf(PACKAGE) + PACKAGE.length))
+            const first = normalizePath(ui[0]!.filePath)
+            const broken = brokenFiles(first.slice(0, first.indexOf(PACKAGE) + PACKAGE.length))
             components = ui.filter(c => !broken(c.filePath))
         })
         addTemplate({
             filename: 'nuxt-ui-components.mjs',
             getContents: () => `export const nuxtUiComponents = {\n${components.map(c =>
-                `  ${JSON.stringify(c.pascalName)}: () => import(${JSON.stringify(c.filePath)}).then(m => m[${JSON.stringify(c.export)}]),`).join('\n')}\n}\n`,
+                `  ${JSON.stringify(c.pascalName)}: () => import(${JSON.stringify(normalizePath(c.filePath))}).then(m => m[${JSON.stringify(c.export)}]),`).join('\n')}\n}\n`,
         })
         addTemplate({
             filename: 'nuxt-ui-components.json',

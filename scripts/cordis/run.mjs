@@ -9,6 +9,7 @@ import {homedir, tmpdir} from 'node:os'
 import {dirname, extname, join, resolve, sep} from 'node:path'
 import {gzipSync} from 'node:zlib'
 import {init, parse} from 'es-module-lexer'
+import {prepareUpgrade, runUpgrade} from './upgrade.mjs'
 
 assert.equal(process.argv.length, 2, 'usage: node scripts/cordis/run.mjs')
 assert.equal(process.platform, 'darwin', 'The desktop trial uses macOS Tauri data paths and APFS clones')
@@ -58,6 +59,21 @@ function buildPlugin(dir, id) {
 
 const sources = ['src', 'package.json', 'tsconfig.json', 'plugin.json', 'vite.config.ts', 'locales', 'README.md']
 function buildSiblings() {
+    // Test the template as distributed, then as an external consumer of only the candidate SDK tarball.
+    const template = join(lab, 'template')
+    snapshot(join(root, '../vertex-plugin-template'), template, [...sources, 'public'])
+    run(template, 'bun', 'run', 'typecheck')
+    run(template, 'bun', 'run', 'build')
+    const [sdk] = JSON.parse(execFileSync('npm', ['pack', '--offline', '--json', '--ignore-scripts', '--pack-destination', lab],
+        {cwd: join(root, 'packages/vertex-plugin'), encoding: 'utf8'}))
+    const target = join(template, 'node_modules', sdk.name)
+    assert.equal(sdk.name, '@type32/vertex-plugin')
+    rmSync(target, {recursive: true, force: true})
+    mkdirSync(target)
+    run(target, 'tar', '-xzf', join(lab, sdk.filename), '--strip-components=1')
+    run(template, 'bun', 'run', 'typecheck')
+    run(template, 'bun', 'run', 'build')
+    console.log('Packed SDK and template:', sdk.filename)
     const furball = join(lab, 'furball')
     const tasks = join(lab, 'tasks')
     snapshot(join(root, '../vertex-plugin-furball'), furball, [...sources, 'public', 'api'])
@@ -181,6 +197,7 @@ export default {setup(ctx) { globalThis.dependentRevision = ctx.use('preview@1')
 }
 
 function prepare() {
+    run(root, 'bun', 'scripts/cordis/consumers.ts')
     snapshot(root, site, ['app', 'layers', 'shared', 'modules', 'i18n', 'public', 'src-tauri', 'packages',
         'nuxt.config.ts', 'package.json', 'tsconfig.json', 'eslint.config.mjs'])
     for (const name of ['nuxt', 'vite', 'vue', '@type32/codemirror-rich-obsidian-editor', 'cordis']) {
@@ -197,7 +214,8 @@ function prepare() {
     bundle(join(plugins, 'witness'), 'witness', {name: 'Witness', requires: ['bases']}, read(join(import.meta.dirname, 'witness.js')))
     const probes = join(site, 'app/cordis-trial')
     mkdirSync(probes)
-    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js', 'r7-tasks.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    prepareUpgrade({site, patch})
     const invoke = 'invoke<T>(`plugin:${plugin}|${command}`, args)'
     patch(join(site, 'app/utils/vertexInvoke.ts'), invoke, `command === 'data_set' && globalThis.cordisCommit
         ? globalThis.cordisCommit(args, () => ${invoke}) : ${invoke}`)
@@ -300,6 +318,7 @@ const server = createServer(async (req, res) => {
         if (info.r6Store) trial.r6Store = info.r6Store
         if (info.r6Agenda) trial.r6Agenda = info.r6Agenda
         if (info.r6Reminder) trial.r6Reminder = info.r6Reminder
+        if (info.r7Tasks) trial.r7Tasks = info.r7Tasks
         if (info.agendaStarting) trial.agendaStarts++
         if (info.agenda === 'Revised' && info.source === 'workspace') trial.agendas++
         if (info.external) writeFileSync(join(vault, 'External.md'), 'Changed outside Vertex: [[Missing]]\n')
@@ -321,6 +340,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, {'Content-Type': mime[extname(file)], 'Cache-Control': 'no-cache',
         'Content-Security-Policy': "connect-src 'self' ipc: http://ipc.localhost blob: data: vertex-plugin:"})
     if (extname(file) === '.html' && !trial.revision) return res.end(read(file).replace('<html', '<html data-timing'))
+    if (extname(file) === '.html' && trial.name.startsWith('upgrade-')) return res.end(read(file).replace('<html', '<html data-upgrade'))
     res.end(readFileSync(file))
 })
 
@@ -340,6 +360,10 @@ async function launch(name, revision) {
         assert.equal(trial.r6Desk, 'Revised', 'Furball failed to receive the current agenda')
         assert(trial.r6Agenda && trial.agendaStarts === 3 && trial.agendas === 2, 'early close and two fresh Tasks agendas did not finish')
         assert(trial.r6Reminder, 'reminder claim and session restart did not finish')
+        assert.deepEqual(trial.r7Tasks, {
+            layouts: ['tasks-calendar', 'tasks-timeline'], tools: ['tasks_list', 'tasks_add', 'tasks_update', 'tasks_delete'],
+            inbox: 'R7 Inbox.task', readDenied: 3, approvals: 3, rebound: ['bases', 'chat'],
+        })
     }
     return trial.active
 }
@@ -370,6 +394,7 @@ try {
         mkdirSync(join(data, 'plugins-data'), {recursive: true})
         writeFileSync(join(data, 'plugins-data/settings-sample.json'), '{')
         await launch('restart', 4)
+        await runUpgrade({root, lab, vault, data, snapshot, sources, run, launch})
     } finally {
         rmSync(data, {recursive: true, force: true})
     }

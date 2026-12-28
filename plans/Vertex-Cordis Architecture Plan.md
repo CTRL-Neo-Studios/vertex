@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R6 built (28 Dec 2026), R7 next.** One production runtime. No registry or app release.
+Status: **R7 built (28 Dec 2026), R8 next.** macOS desktop passed. Windows and Linux cross-checks passed; native runs still required for parity. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -453,10 +453,109 @@ File locks are advisory, not distributed synchronization. No Windows, Linux or s
   Retire workarounds only when the minimum supported Vertex version supplies their replacement.
 
 ### Acceptance
-- [ ] Exercise Tasks' Bases layouts and Chat tools, Furball, Graph, Navigator and Stat Block as installed bundles. Test
+- [x] Exercise Tasks' Bases layouts and Chat tools, Furball, Graph, Navigator and Stat Block as installed bundles. Test
   missing optional integrations, workspace overrides, changed permissions, upgrade and a restart with restored tabs.
-- [ ] Compare startup, retained resources and index work with R0. Verify macOS, Windows and Linux separately before
-  claiming parity. Keep the base release recoverable; no irreversible user-data migration or automatic SDK publication.
+- [x] Compare startup, retained resources and index work with R0. Keep the base release recoverable; no irreversible
+  user-data migration or automatic SDK publication.
+- Verify separately before claiming parity:
+  - [x] macOS arm64: native tests and ten isolated desktop launches.
+  - [x] Windows x64: workspace and test targets cross-checked. Native execution not verified.
+  - [x] Linux x64: workspace and test targets cross-checked. Native execution not verified.
+
+### Consumer inventory (28 Dec 2026)
+
+Development versions: Vertex `1.0.0-beta.2`, SDK `1.9.0-beta.1`, API **1**. A minimum of `1.0.0` also admits
+beta.1, which lacks the new capabilities. The six migrated bundles now name beta.2 explicitly. The template and
+the install fixture still use their published SDK ranges. Existing JSON, service keys, view ids and tab kinds stay
+unchanged. No SDK or plugin was published.
+
+| Core layers (19) | Contracts checked |
+| --- | --- |
+| ai, ai-assistant, chat, workflows, mermaid | AI features, editor integration, Chat tool ownership, optional workflow and diagram APIs |
+| bases, bases-map | Views, property edits and the map's required Bases API |
+| files, palette, git | Workspace commands, navigation, optional AI and Chat integrations |
+| backlinks, outgoing-links, outline, writers-tools | Index, editor, status and panel consumers |
+| canvas, image, latex, yaml-form | Viewers, embeds and nested editing |
+| now-playing | Core-only pane contribution and native media boundary |
+
+| Independent checkout | Development bundle | Verification |
+| --- | --- | --- |
+| Tasks | 0.4.2 | Calendar and Timeline on real `.base` tabs, four Chat tools, viewer, agenda, reminders |
+| Furball | 0.1.1 | Packed `companion@1` declarations, feed replacement and desktop window |
+| Navigator | 0.1.1 | Narrow pane, Files off, keyboard commands, concurrent updates and persistence |
+| Graph | 0.1.2 | Task links, hidden-tag colours, prose invalidation and restored view tab |
+| Stat Block | 0.1.1 | Dice, source handles, nested editors, reload and undo |
+| Settings sample | 0.1.1 | Milestone recovery; keychain example disabled in the trial |
+| Template (`my-plugin`) | 0.1.0 | Typechecked and built against its locked SDK and the candidate's offline npm tarball |
+| `text-vertex-plugin` (`test-vertex-plugin`) | 0.2.0 | Published SDK 1.7.0, install/update/downgrade fixture |
+
+### Results and limits
+
+`bun scripts/cordis/consumers.ts` inventories the real checkouts and checks manifests, installed SDK versions,
+locales and per-window resolution. The core boundary check also covers literal service lookups and exact majors.
+After Nuxt preparation and a local SDK build, run frozen installs in the eight siblings and
+`node scripts/cordis/run.mjs` on macOS/APFS. The runner uses isolated app data and scratch plugin copies.
+
+- The installed Tasks integrations survived withdrawal and restoration of Bases and Chat. The workspace inbox
+  override selected `R7 Inbox.task`. List, add, update and delete ran through the Chat tools. All three writes
+  required approval and were denied in Read mode. A retained tool is now refused after its registration is
+  removed or replaced. No model call, approval UI, system notification or keychain access was needed.
+- Five additional launches staged a local install through Settings, declined and accepted an upgrade adding
+  `network`, downgraded and restarted. The earlier fixture is the test plugin with a different manifest and marker,
+  not a historical binary. The old grant stayed in force until restart in both directions, and changed code was
+  refused while pending. The file, Graph view and focus returned. The test checked native authorization with a
+  rejected URL, without sending a request. The Markdown file was unchanged and no stage was abandoned.
+- Recovery: retain the base app (`514ba3b`) and matching pre-cutover plugin packages independently. With Vertex
+  closed, preserve app data and workspace `.vertex` folders before trying an upgrade. To roll back, restore the
+  matching bundles and pins with the old app, then restart. The trial exercised plugin rollback, not a signed
+  application downgrade. There is no data conversion or automatic SDK publish step.
+
+| Desktop checkpoint (ms) | R0 base cold / warm | R0 candidate cold / warm | R7 cold / warm |
+| --- | --- | --- | --- |
+| Launch to Home | 1,185 / 504 | 1,187 / 527 | 1,270 / 570 |
+| Home from navigation | 237 / 222 | 239 / 231 | 284 / 270 |
+| Settings → Plugins | 241 / 239 | 249 / 248 | 279 / 281 |
+| Session to restored note | 559 / 544 | 599 / 584 | 543 / 563 |
+
+One cold/warm pair, the same two notes and 21 active plugins. Home and Settings were slower in this sample;
+the restored session was faster than the R0 candidate. Both builds include instrumentation, not identical probes.
+
+| Measurement | R0 base | R0 candidate | R7 |
+| --- | ---: | ---: | ---: |
+| Entry and transitive static JS (bytes) | 706,194 | 744,276 | 764,837 |
+| Same JS gzip (bytes) | 238,818 | 251,009 | 258,178 |
+| Median activation with session (ms) | 0.048 | 0.823 | 1.943 |
+| Median open heap delta (bytes) | 73,472 | 416,176 | 766,464 |
+| Median closed heap delta (bytes) | 0 | −1,376 | 12,704 |
+
+`node --expose-gc scripts/cordis/metrics.mjs` used Node 24.21.0 and the R0 sampling scheme (19 plugins, 20
+warmups, 80 activations, 11 heap samples). The larger active footprint is a cost. After disposal no fixture
+command or watcher remained active. The residual heap delta is not proof of a leak or of leak-free operation.
+These are Node measurements, not webview memory.
+
+| Index fixture | R0 source | R7 |
+| --- | ---: | ---: |
+| Ingest 128 linked notes (median ms) | 1.090 | 1.251 |
+| 20 prose edits (median ms) | 0.225 | 0.153 |
+| Graph resolutions for those edits | 20 | 0 |
+| Graph resolutions for one retarget | 1 | 1 |
+
+R0 had no standalone index timing. The probe ran `514ba3b` and current index sources with the same dependencies,
+alternating nine measured runs after three warmups. Counts were separate from timings. Excludes native reads,
+watchers, plugin projections and painting. Initial indexing cost more; prose-only edits avoided graph resolution.
+
+163 focused Vertex tests, 57 native tests and 73 independent plugin tests passed, plus two Tasks recurrence
+cases with their 18 Nov fixture clock. Changed-file ESLint, SDK typecheck/build, Nuxt generation and `actionlint`
+passed. App typecheck still reports seven existing `latex2vue` errors. The
+[Desktop checks workflow](../.github/workflows/windows-check.yml) runs independent contract and native jobs on
+Windows, Ubuntu and macOS without publishing. `actionlint` checked the workflow; it wasn't dispatched here.
+
+**Cross-checks from macOS:** `cargo check --locked --workspace --all-targets --target <triple>` passed separately
+for `x86_64-pc-windows-msvc` (Zig 0.17 for C, archive and resource compilation) and `x86_64-unknown-linux-gnu`
+(temporary Rust 1.94 target, Zig, Debian 12 amd64 development headers and pkg-config metadata including GTK and
+WebKitGTK). Linux reported one unused media method, `Ring::push`. No link, native test execution or desktop launch
+on either target. Before claiming parity, run the native jobs and repeat the installed-bundle, permission-change,
+upgrade, rollback and tab-restoration checks on both systems. The automated desktop runner is macOS-only.
 
 ## R8: Runtime inspection and plugin authoring
 

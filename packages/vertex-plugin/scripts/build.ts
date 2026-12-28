@@ -8,7 +8,7 @@ import {dirname, join, relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {compile} from '@tailwindcss/node'
 import ts from 'typescript'
-import {build} from 'vite'
+import {build, normalizePath} from 'vite'
 import {SDK_MODULES} from '../../../shared/plugin/modules'
 
 const pkg = fileURLToPath(new URL('..', import.meta.url))
@@ -129,13 +129,16 @@ const contract = ts.createProgram([...sdkSources, ...apis, 'packages/vertex-plug
     paths: {'#shared/*': [at('shared/*')]},
 })
 check(ts.getPreEmitDiagnostics(contract))
-check(contract.emit(undefined, (file, text) => write(file.endsWith('/dist/ui.d.ts') ? join(typesDir, 'ui.d.ts') : file, text)).diagnostics)
+check(contract.emit(undefined, (file, text) => write(normalizePath(file).endsWith('/dist/ui.d.ts') ? join(typesDir, 'ui.d.ts') : file, text)).diagnostics)
 rmSync(uiSource)
 // The `.d.ts` files they reach are sources, not emitted: copied as they are.
 for (const {fileName} of contract.getSourceFiles()) {
-    if (!fileName.startsWith(repo) || fileName.includes('/node_modules/') || !fileName.endsWith('.d.ts')) continue
-    mkdirSync(dirname(join(typesDir, relative(repo, fileName))), {recursive: true})
-    copyFileSync(fileName, join(typesDir, relative(repo, fileName)))
+    if (!fileName.endsWith('.d.ts')) continue
+    const path = normalizePath(relative(repo, fileName))
+    if (!path.startsWith('shared/') && !path.startsWith('layers/')) continue
+    if (path.includes('/node_modules/')) continue
+    mkdirSync(dirname(join(typesDir, path)), {recursive: true})
+    copyFileSync(fileName, join(typesDir, path))
 }
 
 // Nuxt UI's components, by the names the app registers them under for plugins (`modules/nuxt-ui-components.ts`), as
@@ -145,7 +148,7 @@ const nuxtUiRoot = at('node_modules/@nuxt/ui/')
 const nuxtUiExports = Object.entries(JSON.parse(readFileSync(join(nuxtUiRoot, 'package.json'), 'utf8')).exports as Record<string, unknown>)
 /** The file's public specifier: of the `exports` patterns that reach it, the most specific (`./components/*`, not `./runtime/*`). */
 function nuxtUiPath(file: string): string {
-    const inner = `./${relative(nuxtUiRoot, file)}`
+    const inner = `./${normalizePath(relative(nuxtUiRoot, file))}`
     let best: { before: string, path: string } | undefined
     for (const [key, target] of nuxtUiExports) {
         if (typeof target !== 'string' || !key.includes('*')) continue

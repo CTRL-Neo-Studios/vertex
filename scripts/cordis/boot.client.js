@@ -64,6 +64,10 @@ async function settings(app) {
 }
 
 async function run(app) {
+    if (document.documentElement.hasAttribute('data-upgrade')) {
+        const {upgrade} = await import('~/cordis-trial/r7-upgrade')
+        return upgrade(app, label, report, until)
+    }
     if (!timing && (globalThis.forbiddenEntry || !brokenPlugins().some(p => p.id === 'future' && p.errors.some(error => error.includes('apiVersion'))))) throw new Error('incompatible entry not rejected')
     for (const [id, state] of pluginStates()) {
         if (state.status !== 'failed') continue

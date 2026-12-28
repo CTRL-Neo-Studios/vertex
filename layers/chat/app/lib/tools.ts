@@ -564,12 +564,15 @@ function gated(name: string, t: Tool, mode: ChatMode): Tool {
  * A plugin's tool in a chat: one that `writes` says it's Suggest and Write mode's and asks before each call there;
  * what it returns goes to the model as plain JSON, cut where a note read is, and what it throws as `{error}`.
  */
-function pluginTool(def: ChatToolDef, deps: NoteToolDeps): Tool {
+function pluginTool(name: string, entry: PluginTool, deps: NoteToolDeps): Tool {
+    const {def} = entry
     return tool({
         description: def.writes ? `Suggest and Write mode: ${def.description} The user approves each call.` : def.description,
         inputSchema: jsonSchema(def.inputSchema as Parameters<typeof jsonSchema>[0]),
         ...(def.writes && {needsApproval: () => deps.mode !== 'read'}),
         execute: async (input, {abortSignal}) => {
+            // A reply can outlive the registration whose write policy and preview the user saw.
+            if (pluginTools.get(name) !== entry) return {error: `${name} is no longer available.`}
             if (!deps.session) return {error: 'Plugins\' tools can\'t run in this chat.'}
             try {
                 const json = JSON.stringify(await def.execute(input, {session: deps.session, signal: abortSignal}) ?? null)
@@ -764,7 +767,7 @@ export function chatTools(deps: NoteToolDeps, used: ReadonlySet<string>): ToolSe
             }),
             execute: ({command}, {abortSignal}) => deps.bash ? deps.bash(command, abortSignal) : {error: 'Commands can\'t run in this chat.'},
         }),
-        ...Object.fromEntries([...pluginTools].map(([name, {def}]) => [name, pluginTool(def, deps)])),
+        ...Object.fromEntries([...pluginTools].map(([name, entry]) => [name, pluginTool(name, entry, deps)])),
     }
     const deferred = Object.entries(tools).map(([name, t]) => [name, used.has(name) ? gated(name, t, deps.mode) : {...gated(name, t, deps.mode), deferLoading: true}])
     return {

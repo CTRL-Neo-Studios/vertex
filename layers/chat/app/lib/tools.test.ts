@@ -243,6 +243,22 @@ describe('plugins\' tools', () => {
         expect(toolsPrompt('read', 'x', true)).not.toContain('Tasks (')
     })
 
+    it('never runs a retained call after removal or a new registration under the same name', async () => {
+        const remove = registerTool(tasks, add)
+        const read = chatTools(deps({session}), new Set())
+        const write = chatTools(deps({session, mode: 'write'}), new Set())
+        remove()
+        calls.length = 0
+        expect(await run(read.tasks_add, {title: 'unapproved'})).toHaveProperty('error')
+        const release = registerTool(tasks, add)
+        try {
+            expect(await run(write.tasks_add, {title: 'old approval'})).toHaveProperty('error')
+            expect(calls).toEqual([])
+        } finally {
+            release()
+        }
+    })
+
     it('one that writes is refused in Read, asked first in Suggest and Write; a throw reaches the model as its error', async () => {
         const remove = registerTool(tasks, add)
         calls.length = 0

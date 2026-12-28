@@ -103,6 +103,8 @@ export async function exercise(app, report, until, timing = false) {
 
     const {workspace} = await import('./r4')
     await workspace(session, feed(), report, until)
+    const {installedTasks} = await import('./r7-tasks')
+    await installedTasks(app, session, report, until)
 
     const previous = feed()
     const added = bindings.added
