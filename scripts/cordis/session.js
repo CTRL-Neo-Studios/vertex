@@ -49,7 +49,11 @@ export async function exercise(app, report, until) {
     await until(() => title() === 'Revised', 'reactive task update')
     const active = [...pluginStates()].filter(([, s]) => s.status === 'active').map(([id]) => id).sort()
     await report({active, modules: 'shared', title: title()})
-    if (r1) await r1.checkAgenda()
+    if (r1) {
+        const state = pluginStates().get('witness')
+        check(state?.status === 'active' && state.issues?.[0]?.kind === 'incompatible', 'optional mismatch blocked witness or went undiagnosed')
+        await r1.checkAgenda()
+    }
     const reapply = () => app.runWithContext(() => host.apply(m => active.includes(m.id)))
     if (simplified || r1) {
         const start = performance.now()

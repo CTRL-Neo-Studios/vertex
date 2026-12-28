@@ -278,7 +278,7 @@ export interface FileOpSkip {
 }
 
 /**
- * Plugins' APIs by plugin id. A plugin that offers one declares it in its `app/api.ts`:
+ * APIs by versioned service key (e.g. `companion@1`) or plugin id. A core plugin declares its API in `app/api.ts`:
  * `declare module '#shared/plugin/api' { interface PluginApis { 'my-plugin': MyApi } }`.
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by module augmentation
@@ -482,12 +482,12 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
     }
     /** Runs for each ready session. A returned promise is supervised by the session lifetime. */
     onSession(fn: (session: SessionContext, lifetime: PluginLifetime) => unknown): void
-    /** This plugin's API, for the plugins that `use` it. */
+    /** Offer one API during setup, under the manifest's `provides` key or, if absent, the plugin id. */
     provide(api: object): void
-    /** Another plugin's API: `undefined` when it isn't running in this window. */
-    use<K extends keyof PluginApis>(id: K): PluginApis[K] | undefined
+    /** Reactive lookup. Use the exact key in `requires` without `?`; undefined when unavailable here. */
+    use<K extends keyof PluginApis>(key: K): PluginApis[K] | undefined
     /** Runs when an API is available, until the provider or caller stops. Rebinds on replacement. */
-    whenPlugin<K extends keyof PluginApis>(id: K, fn: (api: PluginApis[K], lifetime: PluginLifetime) => unknown): void
+    whenPlugin<K extends keyof PluginApis>(key: K, fn: (api: PluginApis[K], lifetime: PluginLifetime) => unknown): void
 }
 
 export interface PluginDefinition<Config = Record<string, unknown>> {

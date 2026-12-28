@@ -10,7 +10,8 @@
     "settings"
   ],
   "requires": [
-    "ai"
+    "ai",
+    "chat?"
   ],
   "config": {
     "overridable": {

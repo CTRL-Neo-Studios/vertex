@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R1 built (27 Dec 2026), R2 next.** The existing host now uses Cordis for lifetimes. No release or SDK publication.
+Status: **R2 built (27 Dec 2026), R3 next.** Cordis owns lifetimes and versioned service bindings. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -13,7 +13,7 @@ particularly its [browser client](https://github.com/deepseek-ai/deepseek-harnes
 The candidate is upstream [Cordis Core](https://github.com/cordiverse/cordis) (MIT), not DSH's
 [modified distribution](https://github.com/deepseek-ai/deepseek-harness/blob/master/vendor/README.md).
 
-## What exists
+## Starting point before R0
 
 - Vertex already discovers core layers, validates manifests, loads installed bundles with shared Vue and CodeMirror
   modules, and checks imports between layers. Keep these. Bases takes layouts, Chat takes tools, Workflows takes nodes
@@ -223,9 +223,37 @@ turning off a plugin still requires a restart. No native grants changed.
   them, including ordering, error handling and whether a listener can change the result.
 
 ### Acceptance
-- [ ] Required A → B and optional B → A work in either discovery order. Required cycles explain why they cannot run.
+- [x] Required A → B and optional B → A work in either discovery order. Required cycles explain why they cannot run.
   A consumer rebinds once to a replacement without changing the consumer or teaching the host its feature name.
-- [ ] A community developer can type-check against Furball's published contract without importing its executable code.
+- [x] A community developer can type-check against Furball's published contract without importing its executable code.
+
+### Results and limits (27 Dec 2026)
+
+- One API per activation, now addressable by a [service key](../packages/vertex-plugin/docs/package.md#pluginjson)
+  instead of the installed id. A plugin id still owns settings, grants, resources and plugin prerequisites.
+  `provides: "companion@1"` promises that exact API major during synchronous setup. Only required edges order startup.
+  Optional ones subscribe in Cordis child scopes. An incompatible optional service leaves the consumer active.
+- Enable just one provider per service name in a window. Overlapping enabled claims block startup rather than
+  choosing by order. A provider still running until restart retains its slot. For many contributors the selected
+  service owns a registration list, as with Furball's sources. Settings distinguishes window-specific problems
+  and optional warnings. It predicts other windows from manifests, not their live execution failures.
+- Furball's `api/` is the standalone `@type32/vertex-furball-api` package. Tasks imports its types, not a copy or
+  the provider. `onNudge` observes an already committed message, in registration order, with no veto. Throws and
+  rejected promises are logged independently. The [SDK example](../packages/vertex-plugin/docs/context.md#other-plugins)
+  covers the explicit SDK type import needed to make declaration merging independent of consumer import order.
+- Both plugins use the local SDK preset while unreleased. Build `packages/vertex-plugin` after Nuxt preparation,
+  then run `bun install --frozen-lockfile` in both siblings. Tag workflows use pinned sibling checkouts (see each
+  README). Workflow YAML and revision guards were checked locally, not on GitHub. No npm publication or tagging.
+- 95 focused Vertex tests, 14 Tasks tests and the Furball event test passed. Changed-file lint, SDK typecheck/build,
+  both plugin typechecks/builds and the five pinned R0 desktop launches passed. R0 now builds Furball at `fdaa76a`
+  in scratch instead of assuming the working `dist/` still contains the original bundle.
+- `node scripts/cordis/run.mjs r1` also covers R2. It packed `index.d.ts` and `package.json` only, compiled an
+  independent contract-first consumer and Tasks against that archive, and checked no runtime contract import.
+  In macOS Tauri, Settings displayed Furball's `companion@1` versus Witness's optional `companion@2`; Witness
+  stayed active. Tasks rebound once per replacement (20), then ended with 22 feeds registered and 22 removed.
+  Switching between different provider ids and both mixed-edge discovery orders passed in the host tests.
+- Nuxt typecheck still reports seven errors in `@type32/latex2vue`. Windows, Linux and release upgrades were not
+  exercised. Version keys are promises, not runtime inspection of a provider's implementation or a security boundary.
 
 ## R3: Vertex loader, trust and SDK cutover
 

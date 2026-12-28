@@ -1,8 +1,8 @@
-import type {PluginManifest} from "#shared/plugin/manifest";
+import {pluginWindows, WINDOW_KINDS, type PluginManifest} from "#shared/plugin/manifest";
 import {pluginEnabled, resolvePlugins, type OffReason} from "#shared/plugin/resolve";
 import type {AppSettingPath} from "#shared/utils/settings/scopes";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
-import {installedOrigin, pluginEntries, workspacePlugins} from "~/utils/plugins/catalog";
+import {installedOrigin, pluginEntries, scopeEntries, workspacePlugins} from "~/utils/plugins/catalog";
 import {shareableSource} from "~/utils/plugins/origin";
 import {pluginStates} from "~/utils/plugins/runtime";
 import {stateClient} from "~/utils/stateClient";
@@ -22,7 +22,8 @@ export function usePluginSwitches() {
     const scope = useSettingsScope()
     const restartModal = useOverlay().create(RestartModal)
 
-    const manifests = computed(() => pluginEntries().map(e => e.manifest))
+    const entries = computed(() => scope.root.value ? scopeEntries() : pluginEntries())
+    const manifests = computed(() => entries.value.map(e => e.manifest))
     const nameOf = (id: string) => manifests.value.find(m => m.id === id)?.name ?? id
     /** Where a plugin came from: the edited workspace's copy's record, else the installed one's, else what the workspace says. */
     const sourceOf = (id: string) => (scope.root.value ? workspacePlugins().find(p => p.listed.id === id)?.listed.record?.source : undefined)
@@ -58,27 +59,69 @@ export function usePluginSwitches() {
         else await offerRestart(plugins)
     }
 
-    const resolution = computed(() => resolvePlugins(
-        manifests.value,
-        m => pluginEnabled(m, scope.effective.value?.plugins.enabled ?? {}),
-        new Set(manifests.value.map(m => m.id)),
-    ))
+    const enabled = (m: PluginManifest) => pluginEnabled(m, scope.effective.value?.plugins.enabled ?? {})
     /** Turned on by this workspace but not running, as it isn't trusted. */
-    const blocked = (m: PluginManifest) => scope.root.value !== null && !scope.trusted.value && isOn(m)
-        && resolution.value.off.get(m.id)?.kind === 'disabled'
+    const blocked = (m: PluginManifest) => scope.root.value !== null && !scope.trusted.value && isOn(m) && !enabled(m)
 
-    /** Why a plugin that's on doesn't run: it failed in this window, or a requirement is missing, off, or circular. */
-    function reasonText(m: PluginManifest): string | undefined {
-        const state = pluginStates()?.get(m.id)
-        if (state?.status === 'failed') return t('app.settings.plugins.failedHere', {error: state.error})
-        const reason: OffReason | undefined = resolution.value.off.get(m.id)
-        switch (reason?.kind) {
+    // A workspace's overrides and accepted copies apply only to its session, never the main or Settings window.
+    const resolutions = computed(() => {
+        const installed = new Set<string>()
+        for (const m of manifests.value) {
+            installed.add(m.id)
+            if (m.provides) installed.add(m.provides)
+        }
+        const windows = scope.root.value ? WINDOW_KINDS.filter(kind => kind === 'session') : WINDOW_KINDS
+        return windows.map(kind => {
+            const candidates = manifests.value.filter(m => pluginWindows(m).includes(kind))
+            return {kind, ...resolvePlugins(candidates, enabled, installed)}
+        })
+    })
+
+    function reasonText(reason: OffReason): string {
+        switch (reason.kind) {
+            case 'disabled': return ''
             case 'missing': return t('app.settings.plugins.reason.missing', {name: reason.requirement})
             case 'requirementOff':
-            case 'requirementFailed': return t('app.settings.plugins.reason.requirementOff', {name: nameOf(reason.requirement)})
-            case 'cycle': return t('app.settings.plugins.reason.cycle', {names: reason.cycle.map(nameOf).join(' → ')})
+            case 'requirementFailed': {
+                const name = reason.provider ? `${nameOf(reason.provider)} (${reason.requirement})` : nameOf(reason.requirement)
+                return t(`app.settings.plugins.reason.${reason.kind}`, {name})
+            }
+            case 'duplicate': return t('app.settings.plugins.reason.duplicate', {
+                service: reason.service, providers: new Intl.ListFormat(locale.value).format(reason.providers.map(nameOf)),
+            })
+            case 'incompatible': return t('app.settings.plugins.reason.incompatible', {
+                requirement: reason.requirement, provider: nameOf(reason.provider), provided: reason.provided,
+            })
+            case 'cycle': {
+                const names = reason.cycle.map(nameOf).join(' → ')
+                return t('app.settings.plugins.reason.cycle', {names: reason.services?.length ? `${names} (${reason.services.join(', ')})` : names})
+            }
         }
     }
 
-    return {manifests, nameOf, sourceOf, isOn, setOn, waiting, offerRestart, blocked, reasonText}
+    /** Only Settings' host can report startup failures here. Other windows are resolved from the edited scope. */
+    function diagnostics(m: PluginManifest, workspace = false) {
+        const entry = entries.value.find(e => e.manifest.id === m.id)
+        if (!entry || (entry.source === 'workspace') !== workspace) return {}
+        const errors: string[] = []
+        const warnings: string[] = []
+        for (const {kind, off, issues} of resolutions.value) {
+            const state = kind === 'settings' ? pluginStates()?.get(m.id) : undefined
+            if (state?.status === 'failed') {
+                errors.push(t('app.settings.plugins.failedHere', {error: state.error}))
+                continue
+            }
+            const reason = state?.status === 'off' && state.reason.kind === 'requirementFailed' ? state.reason : off.get(m.id)
+            const window = t(`app.settings.plugins.window.${kind}`)
+            if (reason) {
+                if (reason.kind !== 'disabled') errors.push(t('app.settings.plugins.reason.off', {window, reason: reasonText(reason)}))
+                continue
+            }
+            const problems = state?.status === 'active' ? state.issues ?? issues.get(m.id) : issues.get(m.id)
+            for (const issue of problems ?? []) warnings.push(t('app.settings.plugins.reason.optional', {window, reason: reasonText(issue)}))
+        }
+        return {error: errors.join(' · ') || undefined, warning: warnings.join(' · ') || undefined}
+    }
+
+    return {manifests, nameOf, sourceOf, isOn, setOn, waiting, offerRestart, blocked, diagnostics}
 }

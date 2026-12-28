@@ -426,10 +426,11 @@ session as a prop; `onSession` is for work that isn't drawn (an index listener, 
 
 ### `ctx.provide`, `ctx.use`, `ctx.whenPlugin`
 
-`provide(api)` offers an object to other plugins. `use(id)` is a running plugin's API, `undefined` when it isn't
-running in this window. `whenPlugin(id, fn)` schedules `fn` when the API is available. Its scope ends when the
-provider or caller stops. A replacement provider gets a fresh callback. Don't rely on it running before
-`whenPlugin` returns; use `use` for synchronous lookup.
+Call `provide(api)` once during setup. Without `provides` the API is addressed by plugin id. With
+`"provides": "companion@1"` it is addressed **only** by that service key. Omitting a promised API fails setup.
+`use(key)` is a reactive lookup, `undefined` when unavailable. `whenPlugin(key, fn)` schedules `fn` whenever a
+compatible API becomes available. Its scope ends when either side stops. A replacement gets a fresh callback.
+Don't expect an optional provider to start first, or a callback to run before `whenPlugin` returns.
 
 ```ts
 ctx.whenPlugin('bases', bases => {
@@ -441,8 +442,36 @@ Put the plugin you use in `requires` (`"requires": ["bases"]`, or `"bases?"` whe
 APIs of Vertex's own plugins: `bases` (`registerView`, `Value`), `ai`, `chat`, `mermaid` (`Diagram`), `workflows`
 (`run`, `dryRun`, `registerNodes`, `Ops`: a run's changes drawn), and exports their types by name: a layout's
 component takes `BaseViewProps` (`defineProps<BaseViewProps>()`, from `@type32/vertex-plugin`), whose `context` has
-the base's rows (`result`), the view's options (`view`), `commit` for the base and `newItem`. A community plugin's API
-can be provided and used at run time, but it can't be typed yet.
+the base's rows (`result`), the view's options (`view`), `commit` for the base and `newItem`.
+
+**Community contracts.** A provider can distribute declarations separately, without a Vertex SDK release or any
+provider code in the consumer. For example, `npm pack` in Furball's `api/` produces `type32-vertex-furball-api-1.0.0.tgz`.
+Install that archive as a dev dependency. In `plugin.json` use `"requires": ["companion@1?"]`, then:
+
+```ts
+import type {} from '@type32/vertex-furball-api'
+import {definePlugin} from '@type32/vertex-plugin'
+
+export default definePlugin({
+    setup(ctx) {
+        ctx.whenPlugin('companion@1', (companion, owner) => {
+            owner.onDispose(companion.onNudge(text => console.log(text)))
+        })
+    },
+})
+```
+
+In the declaration package, start with `import type {} from '@type32/vertex-plugin'` so TypeScript resolves
+the SDK's re-exports even when the contract is imported first. Export `FurballApi` and augment the SDK with
+`declare module '@type32/vertex-plugin' { interface PluginApis { 'companion@1': FurballApi } }`.
+Use a `types` export only, the SDK as a peer, and `import type` on both sides. Check the provider object with
+`satisfies FurballApi`. The manifest major is the run-time compatibility promise, not a structural check of JS.
+An undeclared versioned lookup throws. Use the exact key without `?` in code.
+
+Services own their events. `onNudge` observes a committed message in registration order. It cannot veto or edit
+the message. Dispatch doesn't wait for promises; Furball logs individual exceptions and rejections and continues.
+Register the unsubscribe function with the binding's lifetime. For many contributors use the service's registration
+list (e.g. `companion.source`), not several providers competing for the same key.
 
 Chat's `registerTool(ctx.plugin, def)` gives chats' models a tool, as `<plugin id>_<name>`. The model finds it
 through the chat's tool search by its `description`'s words; its card in the chat says the plugin's name and its

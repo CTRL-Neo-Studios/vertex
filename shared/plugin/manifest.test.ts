@@ -47,6 +47,18 @@ describe('validateManifest', () => {
         if (!result.ok) expect(result.errors).toHaveLength(2)
     })
 
+    it('distinguishes installed ids from exact service majors and optional requirements', () => {
+        expect(validateManifest({...valid, provides: 'chart@12', requires: ['ai', 'map@1?', 'index@2']}).ok).toBe(true)
+        expect(parseRequirement('map@1?')).toEqual({id: 'map@1', optional: true})
+        for (const key of ['@1', 'map@0', 'map@01', 'map@1.2', 'map@1@2', 'Bad@1', 'map@-2']) {
+            expect(validateManifest({...valid, provides: key}).ok).toBe(false)
+            expect(validateManifest({...valid, requires: [key]}).ok).toBe(false)
+        }
+        expect(validateManifest({...valid, provides: 'map'}).ok).toBe(false)
+        expect(validateManifest({...valid, provides: 'map@1', requires: ['map@1?']}).ok).toBe(false)
+        expect(validateManifest({...valid, requires: ['map@1', 'map@1?']}).ok).toBe(false)
+    })
+
     it('keeps ids within Tauri plugin names (vertex-<id>, 64 characters)', () => {
         expect(validateManifest({...valid, id: 'a'.repeat(50)}).ok).toBe(true)
         expect(validateManifest({...valid, id: 'a'.repeat(51)}).ok).toBe(false)

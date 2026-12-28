@@ -50,6 +50,7 @@ interface Row {
     version?: string
     description?: string
     error?: string
+    warning?: string
     waitsForTrust?: boolean
     /** This workspace's own choice for an installed plugin, with Use global. */
     overridden?: boolean
@@ -71,6 +72,7 @@ function about(m: PluginManifest) {
     const uses = (m.permissions ?? []).map(p => t(`app.settings.plugins.permission.${p}`))
     return [
         m.author && t('app.settings.plugins.installModal.by', {author: m.author}),
+        m.provides && t('app.settings.plugins.provides', {service: m.provides}),
         needs.length && t('app.settings.plugins.needs', {names: needs.join(', ')}),
         uses.length && t('app.settings.plugins.uses', {list: uses.join(', ')}),
     ].filter((line): line is string => !!line)
@@ -93,7 +95,7 @@ const rows = computed<Row[]>(() => {
         const from = group === 'community' ? origin(installedOrigin(m.id)) : undefined
         return {
             id: `${group}:${m.id}`, plugin: m.id, group, name: m.name, icon: m.icon ?? PLUGIN_ICON, manifest: m, on: isOn(m),
-            version: group === 'community' ? m.version : undefined, description: m.description, error: switches.reasonText(m),
+            version: group === 'community' ? m.version : undefined, description: m.description, ...switches.diagnostics(m),
             waitsForTrust: switches.blocked(m), overridden: scope.overridden(enabledPath(m.id)),
             update: group === 'community' ? updates.updateOf(m.id) : undefined, settings: settingsOf(m),
             claim: from?.claim, url: from?.url,
@@ -112,8 +114,10 @@ const rows = computed<Row[]>(() => {
             return {
                 id: `workspace:${p.listed.id}`, plugin: p.listed.id, group: 'workspace', name: m?.name ?? p.listed.id, icon: m?.icon ?? PLUGIN_ICON,
                 manifest: m, on: m && isOn({...m, enabledByDefault: false}), version: m?.version, description: m?.description,
-                error: p.errors.length ? t('app.settings.plugins.broken', {reasons: p.errors.join('; ')})
-                    : scope.trusted.value && !p.listed.accepted ? t('app.settings.plugins.notAccepted') : undefined,
+                ...(m && p.listed.accepted ? switches.diagnostics(m, true) : {
+                    error: p.errors.length ? t('app.settings.plugins.broken', {reasons: p.errors.join('; ')})
+                        : scope.trusted.value ? t('app.settings.plugins.notAccepted') : undefined,
+                }),
                 waitsForTrust: !scope.trusted.value, update: updates.updateOf(p.listed.id, root),
                 settings: p.listed.accepted && m ? settingsOf(m) : undefined, claim: from.claim, url: from.url,
                 facts: [...m ? about(m) : [], ...from.lines],
@@ -168,7 +172,8 @@ const detailsModal = useOverlay().create(PluginDetailsModal)
 /** A row's details; what the dialog closes with is done here. */
 async function openDetails(row: Row) {
     const action = await detailsModal.open({
-        name: row.name, icon: row.icon, version: row.version, description: row.description, error: row.error, facts: row.facts,
+        name: row.name, icon: row.icon, version: row.version, description: row.description, error: row.error,
+        facts: row.warning ? [row.warning, ...row.facts] : row.facts,
         readmeOf: canRemove(row) ? {id: row.plugin, root: row.group === 'workspace' ? scope.root.value : null} : undefined,
         assetUrl: row.group === 'community' ? (path: string) => pluginAssetUrl(row.plugin, path) : undefined,
         url: row.url, claim: row.claim, removable: canRemove(row), update: row.update && canUpdate(row) ? updateLabel(row.update) : undefined,
@@ -240,6 +245,7 @@ async function openDetails(row: Row) {
                                 </div>
                                 <div v-if="item.error" class="text-xs text-error truncate" :title="item.error">{{ item.error }}</div>
                                 <div v-else-if="item.description" class="text-xs text-muted truncate" :title="item.description">{{ item.description }}</div>
+                                <div v-if="item.warning" class="text-xs text-warning truncate" :title="item.warning">{{ item.warning }}</div>
                             </div>
                         </button>
                     </template>

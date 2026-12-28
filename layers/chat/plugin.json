@@ -11,7 +11,8 @@
   ],
   "requires": [
     "ai",
-    "workflows?"
+    "workflows?",
+    "mermaid?"
   ],
   "permissions": [
     "network"

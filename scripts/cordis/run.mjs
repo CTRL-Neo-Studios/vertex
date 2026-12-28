@@ -1,4 +1,4 @@
-// `node scripts/cordis/run.mjs` compares pinned R0 fixtures; `... run.mjs r1` exercises both working trees.
+// `node scripts/cordis/run.mjs` compares pinned R0 fixtures; `... run.mjs r1` exercises the current working trees.
 // Only the scratch tree gets the test hooks.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
@@ -69,15 +69,46 @@ function prepare() {
     patch(join(native, 'src/lib.rs'), '.build(context())', '.build(context)')
     mkdirSync(vault)
     mkdirSync(plugins)
-    for (const id of ['furball', 'stat-block']) cpSync(join(root, `../vertex-plugin-${id}/dist`), join(plugins, id), {recursive: true})
+    cpSync(join(root, '../vertex-plugin-stat-block/dist'), join(plugins, 'stat-block'), {recursive: true})
     // The installed witness uses the same module table as SDK-built bundles. Bases Map is its bundled peer.
     mkdirSync(join(plugins, 'witness'))
-    save(join(plugins, 'witness/plugin.json'), {id: 'witness', name: 'Witness', version: '1.0.0', apiVersion: 1, requires: ['bases']})
+    save(join(plugins, 'witness/plugin.json'), {id: 'witness', name: 'Witness', version: '1.0.0', apiVersion: 1,
+        requires: r1 ? ['bases', 'companion@2?'] : ['bases']})
     cpSync(join(import.meta.dirname, 'witness.js'), join(plugins, 'witness/main.js'))
+    const sources = ['src', 'package.json', 'tsconfig.json', 'plugin.json', 'vite.config.ts', 'locales', 'README.md']
+    const furball = join(lab, 'furball')
     const tasks = join(lab, 'tasks')
-    snapshot(join(root, '../vertex-plugin-tasks'), tasks, '8b5abea',
-        ['src', 'package.json', 'tsconfig.json', 'plugin.json', 'vite.config.ts', 'locales', 'README.md'])
-    buildTasks(tasks)
+    snapshot(join(root, '../vertex-plugin-furball'), furball, 'fdaa76a', [...sources, 'public', ...(r1 ? ['api'] : [])])
+    snapshot(join(root, '../vertex-plugin-tasks'), tasks, '8b5abea', sources)
+    if (r1) {
+        // Compile the real consumer against just the distributable declarations. No symlink to provider sources.
+        const [pkg] = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', lab],
+            {cwd: join(furball, 'api'), encoding: 'utf8'}))
+        assert.deepEqual(pkg.files.map(f => f.path).sort(), ['index.d.ts', 'package.json'])
+        assert.equal(pkg.name, '@type32/vertex-furball-api')
+        const contract = join(tasks, 'node_modules', pkg.name)
+        rmSync(contract, {recursive: true, force: true})
+        mkdirSync(contract)
+        run(contract, 'tar', '-xzf', join(lab, pkg.filename), '--strip-components=1')
+        // Tasks preloads the SDK in tsconfig. A standalone author can import the contract first.
+        writeFileSync(join(tasks, 'consumer.ts'), `import type {} from '@type32/vertex-furball-api'
+import {definePlugin} from '@type32/vertex-plugin'
+export default definePlugin({setup(ctx) {
+    ctx.whenPlugin('companion@1', (api, owner) => {
+        owner.onDispose(api.onNudge(text => console.log(text.toUpperCase())))
+        // @ts-expect-error a nudge needs text
+        api.nudge(42)
+    })
+    // @ts-expect-error only major one was imported
+    ctx.use('companion@2')
+}})`)
+        run(tasks, 'node_modules/.bin/tsc', '--ignoreConfig', '--strict', '--skipLibCheck', '--target', 'esnext',
+            '--module', 'esnext', '--moduleResolution', 'bundler', '--rootDir', '.', '--outDir', 'consumer', 'consumer.ts')
+        assert(!read(join(tasks, 'consumer/consumer.js')).includes('vertex-furball-api'), 'runtime contract import')
+        console.log('Tasks contract:', pkg.filename)
+    }
+    buildPlugin(furball, 'furball')
+    buildPlugin(tasks, 'tasks')
     for (const name of ['tasks', 'stat-block', 'furball']) console.log(name, json(join(plugins, name, 'plugin.json')).version)
     const probes = join(site, 'app/r0')
     mkdirSync(probes)
@@ -109,10 +140,10 @@ function prepare() {
         },`)
 }
 
-function buildTasks(tasks) {
-    run(tasks, 'bun', 'run', 'typecheck')
-    run(tasks, 'bun', 'run', 'build')
-    cpSync(join(tasks, 'dist'), join(plugins, 'tasks'), {recursive: true})
+function buildPlugin(dir, id) {
+    run(dir, 'bun', 'run', 'typecheck')
+    run(dir, 'bun', 'run', 'build')
+    cpSync(join(dir, 'dist'), join(plugins, id), {recursive: true})
 }
 
 function simplifyTasks() {
@@ -123,7 +154,7 @@ function simplifyTasks() {
     patch(main, 'const scope = getCurrentScope()\n            ctx.whenPlugin(\'furball\', furball => scope?.run(() => feedFurball(ctx, s, furball)))', "ctx.whenPlugin('furball', furball => feedFurball(ctx, s, furball))")
     patch(store, 'effectScope, ', '')
     patch(store, 'effectScope(true).run(() => create(session))!', 'create(session)')
-    buildTasks(tasks)
+    buildPlugin(tasks, 'tasks')
 }
 
 // Count each emitted module once, including re-exports but not dynamic imports or preload hints.
@@ -159,7 +190,8 @@ const server = createServer(async (req, res) => {
         if (info.error) trial.error = info.error
         if (info.active) trial.active = info.active
         if (info.done) trial.done = true
-        res.end(JSON.stringify({vault, simplified: trial.simplified}))
+        if (info.diagnostic) trial.diagnostic = info.diagnostic
+        res.end(JSON.stringify({vault, simplified: trial.simplified, r1}))
         return
     }
     const file = resolve(files, '.' + (extname(path) ? path : '/index.html'))
@@ -183,6 +215,7 @@ async function launch(mode, start, data) {
     const app = spawn(join(lab, mode), {cwd: lab, stdio: 'inherit', timeout: 25000, killSignal: 'SIGKILL'})
     const [status, signal] = await once(app, 'exit')
     assert(!trial.error && trial.done && trial.active && status === 0, `${name}: ${trial.error ?? signal ?? status}`)
+    if (r1) assert(trial.diagnostic, 'Settings did not display the optional service mismatch')
     return trial.active
 }
 

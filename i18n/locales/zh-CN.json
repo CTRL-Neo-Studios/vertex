@@ -282,6 +282,7 @@
 				"updates": "更新",
 				"none": "没有插件。",
 				"version": "版本 {version}",
+				"provides": "提供服务 {service}",
 				"needs": "依赖 {names}",
 				"optional": "{name}（可选）",
 				"uses": "使用{list}",
@@ -291,10 +292,20 @@
 					"files-outside-workspace": "工作区以外的文件",
 					"notifications": "通知"
 				},
+				"window": {
+					"main": "主窗口",
+					"session": "工作区窗口",
+					"settings": "设置窗口"
+				},
 				"reason": {
-					"missing": "已关闭：它依赖 {name}，但未安装",
-					"requirementOff": "已关闭：它依赖的 {name} 已关闭",
-					"cycle": "已关闭：它经由 {names} 依赖自身"
+					"off": "已在{window}中关闭：{reason}",
+					"optional": "可选集成在{window}中不可用：{reason}",
+					"missing": "未安装 {name}",
+					"requirementOff": "{name} 未在此窗口运行",
+					"requirementFailed": "{name} 启动失败",
+					"duplicate": "{providers} 均提供 {service}，请只开启其中一个。",
+					"incompatible": "{provider} 提供的是 {provided}，而不是所需的 {requirement}",
+					"cycle": "循环依赖：{names}"
 				},
 				"untrusted": "此工作区开启了你在设置中关闭的插件。信任此工作区后它们才会运行。",
 				"waitsForTrust": "等待信任",
@@ -379,6 +390,7 @@
 					"downgrade": "从版本 {from} 退回到 {to}",
 					"permissionAdded": "新请求：{permission}",
 					"permissionRemoved": "不再请求：{permission}",
+					"providesChanged": "提供的服务：{from} → {to}",
 					"requiresChanged": "现在依赖：{list}",
 					"apiChanged": "插件 API {from} → {to}",
 					"otherOrigin": "已安装的插件已使用 id“{id}”（{installed}）。这个插件来自别处：它会替换那个插件，并获得它的设置、数据和密钥。",

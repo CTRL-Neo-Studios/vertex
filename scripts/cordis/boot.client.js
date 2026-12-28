@@ -37,8 +37,14 @@ async function run(app) {
     } else if (label === 'settings') {
         await until(() => document.body.innerText.includes('Furball') && document.body.innerText.includes('Tasks'), 'Settings → Plugins')
         await stateClient.pluginsWaitingRestart()
-        await report({settings: Math.round(performance.now())})
+        const {r1} = await report({settings: Math.round(performance.now())})
         await vertexInvoke('window_open', {request: {kind: 'session', uuid: 'r0', title: 'R0'}})
+        if (r1) {
+            const warning = () => [...document.querySelectorAll('[data-plugin-open]')].find(row =>
+                row.innerText.includes('Witness') && row.innerText.includes('Furball provides companion@1 instead of companion@2'))
+            await until(warning, 'optional service diagnostic')
+            await report({diagnostic: warning().innerText})
+        }
     } else {
         const {exercise} = await import('~/r0/session')
         await exercise(app, report, until)

@@ -2,15 +2,15 @@ import {Context, type Fiber} from 'cordis'
 import {shallowReactive} from 'vue'
 import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, PluginContext, PluginEntry, PluginModule, SessionContext} from '#shared/plugin/api'
 import {Execution, reportSlowStop} from './execution'
-import {parseRequirement, pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
-import {resolvePlugins, type OffReason} from '#shared/plugin/resolve'
+import {pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
+import {resolvePlugins, unavailable, type Dependency, type OffReason, type Resolution} from '#shared/plugin/resolve'
 import {pluginWindows as ownWindows} from '~/utils/plugins/windows'
 
 export type PluginState =
     | { status: 'off', reason: OffReason }
     | { status: 'starting' }
     | { status: 'stopping' }
-    | { status: 'active' }
+    | { status: 'active', issues?: OffReason[] }
     | { status: 'failed', error: string }
 
 export interface PluginHostOptions {
@@ -34,7 +34,7 @@ export interface PluginHostOptions {
 
 interface Running {
     entry: PluginEntry
-    required: string[]
+    required: Dependency[]
     fiber: Fiber
 }
 
@@ -68,7 +68,11 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
     function setEntries(entries: readonly PluginEntry[]) {
         for (const id of loading.keys()) if (!entries.includes(byId.get(id)!)) void stopPlugin(id)
         byId = new Map([...[...running.values()].map(r => [r.entry.manifest.id, r.entry] as const), ...entries.map(e => [e.manifest.id, e] as const)])
-        installed = new Set(entries.map(e => e.manifest.id))
+        installed = new Set()
+        for (const {manifest} of entries) {
+            installed.add(manifest.id)
+            if (manifest.provides) installed.add(manifest.provides)
+        }
         forWindow = options.window.kind === 'plugin' ? [...entries] : entries.filter(e => pluginWindows(e.manifest).includes(options.window.kind as WindowKind))
         for (const id of states.keys()) if (!byId.has(id)) states.delete(id)
     }
@@ -76,6 +80,9 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
     /** Failed while on: not retried until it's turned off and on again. */
     const failed = new Set<string>()
     const root = new Context()
+    // Track which key changed for computed lookups; the objects themselves only live in Cordis.
+    const published = shallowReactive(new Set<string>())
+    let resolution: Resolution
     const loading = new Map<string, AbortController>()
     const stopping = new Map<string, Promise<void>>()
     let closed = false
@@ -107,11 +114,13 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         const r = running.get(id)
         if (!r) return stopping.get(id) ?? Promise.resolve()
         running.delete(id)
+        published.delete(r.entry.manifest.provides ?? id)
         states.set(id, {status: 'stopping'})
         for (const [other, dependent] of running) {
-            if (!dependent.required.includes(id)) continue
+            const edge = dependent.required.find(d => d.provider === id)
+            if (!edge) continue
             void stopPlugin(other)
-            states.set(other, {status: 'off', reason: {kind: 'requirementFailed', requirement: id}})
+            states.set(other, {status: 'off', reason: unavailable(edge, 'requirementFailed')})
         }
         const done = r.fiber.dispose().finally(() => {
             stopping.delete(id)
@@ -121,11 +130,25 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         return done
     }
 
+    function updateIssues() {
+        for (const id of running.keys()) {
+            const state = states.get(id)
+            if (state?.status !== 'active') continue
+            let issues = resolution.issues.get(id)
+            if (failed.size) for (const edge of resolution.dependencies.get(id) ?? []) {
+                if (edge.optional && failed.has(edge.provider)) issues = [...issues ?? [], unavailable(edge, 'requirementFailed')]
+            }
+            if (issues) states.set(id, {status: 'active', issues})
+            else if (state.issues) states.set(id, {status: 'active'})
+        }
+    }
+
     function fail(entry: PluginEntry, error: unknown) {
         const {id} = entry.manifest
         void stopPlugin(id)
         failed.add(id)
         states.set(id, {status: 'failed', error: messageOf(error)})
+        updateIssues()
         options.onFailed(entry.manifest, error)
     }
 
@@ -133,6 +156,13 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         const {manifest, source} = r.entry
         const id = manifest.id
         const own = owner.own.bind(owner)
+        const lookup = (target: PropertyKey) => {
+            const key = String(target)
+            if (key.includes('@') && !manifest.requires?.some(entry => entry === key || entry === `${key}?`)) {
+                throw new Error(`${id} did not declare service ${key} in requires`)
+            }
+            return key
+        }
         /** Registers `def` at `point` for this plugin; the removal belongs to the current scope (see `own`) and runs once. */
         const add = <P extends keyof ContributionPoints>(point: P, def: ContributionPoints[P]) => {
             const remove = options.contribute(point, id, def)
@@ -194,11 +224,11 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             },
             provide,
             use<K extends keyof PluginApis>(target: K) {
-                // Track the reactive state too: computed callers must see a late optional provider.
-                return states.get(String(target))?.status === 'active' ? root.get(service(target))?.api as PluginApis[K] | undefined : undefined
+                const key = lookup(target)
+                return published.has(key) ? root.get(service(key))?.api as PluginApis[K] | undefined : undefined
             },
             whenPlugin<K extends keyof PluginApis>(target: K, fn: (api: PluginApis[K], lifetime: PluginContext['lifetime']) => unknown) {
-                owner.bind(service(target), (value, lifetime) => {
+                owner.bind(service(lookup(target)), (value, lifetime) => {
                     const {api} = value as {api?: PluginApis[K]}
                     if (api) return fn(api, lifetime)
                 })
@@ -207,16 +237,17 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
     }
 
     async function start(entry: PluginEntry, module: PluginModule) {
-        const {id, requires} = entry.manifest
-        const required = options.window.kind === 'plugin' ? [] : (requires ?? []).map(parseRequirement).filter(d => !d.optional).map(d => d.id)
-        const requirement = required.find(key => states.get(key)?.status !== 'active')
+        const {id} = entry.manifest
+        const provides = options.window.kind === 'plugin' ? undefined : entry.manifest.provides
+        const required = resolution.dependencies.get(id)!.filter(d => !d.optional)
+        const requirement = required.find(d => states.get(d.provider)?.status !== 'active')
         if (requirement) {
-            states.set(id, {status: 'off', reason: {kind: 'requirementFailed', requirement}})
+            states.set(id, {status: 'off', reason: unavailable(requirement, 'requirementFailed')})
             return
         }
         const r: Running = {entry, required, fiber: root.use({
             name: id,
-            inject: required.map(service),
+            inject: required.map(d => service(d.id)),
             apply(ctx: Context) {
                 const owner = new Execution(ctx, id, error => {
                     if (running.get(id) === r) fail(entry, error)
@@ -228,21 +259,32 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
                     owner.onDispose(() => style.remove())
                     document.head.append(style)
                 }
-                const provision: {api?: object} = {}
-                const result = owner.run(() => module.default.setup(context(r, owner, api => { provision.api = api })))
+                let api: object | undefined
+                const result = owner.run(() => module.default.setup(context(r, owner, value => {
+                    if (api) throw new Error(`${id} provided ${provides ?? id} twice`)
+                    if (!value || typeof value !== 'object') throw new Error(`${id} must provide an API object`)
+                    api = value
+                })))
                 if (isThenable(result)) {
                     result.then(undefined, () => {})
                     throw new Error('setup must be synchronous, but it returned a promise')
                 }
-                // A required plugin need not offer an API. Still retain it until its dependents have drained.
-                ctx.provide(service(id), provision)
+                if (provides) {
+                    if (!api) throw new Error(`${id} did not provide ${provides} during setup`)
+                    ctx.provide(service(provides), {api})
+                }
+                // A plugin-id prerequisite retains the activation but cannot bypass the contract major.
+                ctx.provide(service(id), provides ? {} : {api})
             },
         })}
         running.set(id, r)
         const status = await r.fiber.settle()
         if (running.get(id) !== r) return
         if (status.state === 'FAILED') fail(entry, status.reason)
-        else if (status.state === 'ACTIVE') states.set(id, {status: 'active'})
+        else if (status.state === 'ACTIVE') {
+            published.add(provides ?? id)
+            states.set(id, {status: 'active'})
+        }
     }
 
     async function applyNow(isOn: (manifest: PluginManifest) => boolean) {
@@ -250,8 +292,11 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         await Promise.all(stopping.values())
         if (closed) return
         // In its own window a plugin runs alone, whatever it requires.
-        const manifests = forWindow.map(e => (options.window.kind === 'plugin' ? {...e.manifest, requires: []} : e.manifest))
-        const {order, off} = resolvePlugins(manifests, isOn, installed)
+        const manifests = forWindow.map(e => options.window.kind === 'plugin'
+            ? {...e.manifest, requires: [], provides: undefined}
+            : running.get(e.manifest.id)?.entry.manifest ?? e.manifest)
+        resolution = resolvePlugins(manifests, isOn, installed, [...running.values()].map(r => r.entry.manifest))
+        const {order, off} = resolution
         // A running plugin turned off runs on until the app restarts: Rust can't take its window's grants back before
         // then, and nothing guarantees a plugin can undo itself.
         for (const [id, reason] of off) {
@@ -289,6 +334,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             await start(entry, result.module)
         }
         await ready()
+        updateIssues()
     }
 
     let queue = Promise.resolve()

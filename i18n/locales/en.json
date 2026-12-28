@@ -282,6 +282,7 @@
 				"updates": "Updates",
 				"none": "No plugins.",
 				"version": "Version {version}",
+				"provides": "Provides {service}",
 				"needs": "Needs {names}",
 				"optional": "{name} (optional)",
 				"uses": "Uses {list}",
@@ -291,10 +292,20 @@
 					"files-outside-workspace": "files outside the workspace",
 					"notifications": "notifications"
 				},
+				"window": {
+					"main": "the main window",
+					"session": "the workspace window",
+					"settings": "Settings"
+				},
 				"reason": {
-					"missing": "Off: it needs {name}, which isn't installed",
-					"requirementOff": "Off: it needs {name}, which is off",
-					"cycle": "Off: it requires itself through {names}"
+					"off": "Off in {window}: {reason}",
+					"optional": "Optional integration unavailable in {window}: {reason}",
+					"missing": "{name} isn't installed",
+					"requirementOff": "{name} isn't running here",
+					"requirementFailed": "{name} failed to start",
+					"duplicate": "Multiple providers for {service}: {providers}. Turn on only one.",
+					"incompatible": "{provider} provides {provided} instead of {requirement}",
+					"cycle": "Circular dependency: {names}"
 				},
 				"untrusted": "This workspace turns on plugins that are off in your settings. They run once you trust it.",
 				"waitsForTrust": "Waits for trust",
@@ -379,6 +390,7 @@
 					"downgrade": "Goes back from version {from} to {to}",
 					"permissionAdded": "Newly asks for {permission}",
 					"permissionRemoved": "No longer asks for {permission}",
+					"providesChanged": "Provided service: {from} → {to}",
 					"requiresChanged": "Now needs: {list}",
 					"apiChanged": "Plugin API {from} → {to}",
 					"otherOrigin": "An installed plugin already has the id \"{id}\" ({installed}). This one comes from elsewhere: it would replace that plugin and get its settings, data and secrets.",

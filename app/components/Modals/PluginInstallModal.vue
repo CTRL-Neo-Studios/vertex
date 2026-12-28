@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {PluginManifest} from '#shared/plugin/manifest'
+import {parseRequirement, type PluginManifest} from '#shared/plugin/manifest'
 import type {InstallRecord} from '~/utils/plugins/catalog'
 import {describeOrigin} from '~/utils/plugins/origin'
 
@@ -50,7 +50,9 @@ const confirmedOther = ref(false)
 const claimDiffers = computed(() => !!props.claimed && props.claimed !== props.resolved.origin)
 
 const permission = (p: string) => t(`app.settings.plugins.permission.${p}`)
-/** What an update changes beside its code: permissions, requirements, `apiVersion`. */
+const needs = computed(() => props.manifest.requires?.map(parseRequirement)
+    .map(r => (r.optional ? t('app.settings.plugins.optional', {name: r.id}) : r.id)).join(', '))
+/** What an update changes beside its code: permissions, services, requirements, `apiVersion`. */
 const changes = computed(() => {
     const before = place.value.current
     if (!before) return []
@@ -60,7 +62,8 @@ const changes = computed(() => {
     return [
         ...added.map(p => ({warn: true, text: t('app.settings.plugins.installModal.permissionAdded', {permission: permission(p)})})),
         ...removed.map(p => ({warn: false, text: t('app.settings.plugins.installModal.permissionRemoved', {permission: permission(p)})})),
-        ...(requires ? [{warn: false, text: t('app.settings.plugins.installModal.requiresChanged', {list: (props.manifest.requires ?? []).join(', ') || '—'})}] : []),
+        ...(before.provides !== props.manifest.provides ? [{warn: false, text: t('app.settings.plugins.installModal.providesChanged', {from: before.provides ?? '—', to: props.manifest.provides ?? '—'})}] : []),
+        ...(requires ? [{warn: false, text: t('app.settings.plugins.installModal.requiresChanged', {list: needs.value || '—'})}] : []),
         ...(before.apiVersion !== props.manifest.apiVersion ? [{warn: false, text: t('app.settings.plugins.installModal.apiChanged', {from: before.apiVersion, to: props.manifest.apiVersion})}] : []),
     ]
 })
@@ -107,6 +110,8 @@ const title = computed(() => {
                     <p data-plugin-install-origin>{{ t('app.settings.plugins.installModal.from', {origin: describeOrigin(resolved, t)}) }}</p>
                     <p v-if="claimDiffers" class="text-warning" data-plugin-install-claim>{{ t('app.settings.plugins.installModal.claims', {origin: claimed}) }}</p>
                     <p v-if="versionLine" data-plugin-install-version>{{ versionLine }}</p>
+                    <p v-if="manifest.provides && (!place.current || place.current.provides === manifest.provides)">{{ t('app.settings.plugins.provides', {service: manifest.provides}) }}</p>
+                    <p v-if="!place.current && needs">{{ t('app.settings.plugins.needs', {names: needs}) }}</p>
                     <ul v-if="changes.length" class="list-disc ps-5" data-plugin-install-changes>
                         <li v-for="c in changes" :key="c.text" :class="c.warn ? 'text-warning' : 'text-muted'">{{ c.text }}</li>
                     </ul>

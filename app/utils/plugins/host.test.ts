@@ -369,6 +369,96 @@ describe('createPluginHost', () => {
         }
     })
 
+    it.each([true, false])('starts a required service before its consumer despite the optional back edge (consumer first: %s)', async first => {
+        const seen: string[] = []
+        const client = {
+            manifest: {provides: 'canvas@1', requires: ['paint@1']},
+            setup(ctx: PluginContext) {
+                expect(ctx.use('paint@1' as never)).toEqual({colour: 'red'})
+                ctx.provide({title: 'painting'})
+            },
+        }
+        const tools = {
+            manifest: {provides: 'paint@1', requires: ['canvas@1?']},
+            setup(ctx: PluginContext) {
+                ctx.provide({colour: 'red'})
+                ctx.whenPlugin('canvas@1' as never, (canvas: {title: string}, owner) => {
+                    seen.push(canvas.title)
+                    owner.onDispose(() => seen.push('detached'))
+                })
+            },
+        }
+        const {host, log} = setup(first ? {client, tools} : {tools, client})
+        await host.apply(allOn)
+        expect(log).toEqual(['tools', 'client'])
+        expect(seen).toEqual(['painting'])
+        await host.stopPlugin('tools')
+        expect(seen).toEqual(['painting', 'detached'])
+        expect(host.states.get('client')).toMatchObject({status: 'off', reason: {requirement: 'paint@1', provider: 'tools'}})
+        await host.stop()
+    })
+
+    it('rebinds a live consumer to a different installation with the same service, but never to a wrong major', async () => {
+        const seen: string[] = []
+        let lookup!: () => unknown
+        const {host, log, loaded} = setup({
+            reader: {manifest: {requires: ['text@1?']}, setup(ctx) {
+                lookup = () => ctx.use('text@1' as never)
+                ctx.whenPlugin('text@1' as never, (api: {name: string}, owner) => {
+                    seen.push(api.name)
+                    owner.onDispose(() => seen.push(`-${api.name}`))
+                })
+            }},
+            first: {manifest: {provides: 'text@1'}, setup: ctx => ctx.provide({name: 'one'})},
+            second: {manifest: {provides: 'text@1'}, setup: ctx => ctx.provide({name: 'two'})},
+            wrong: {manifest: {provides: 'text@2'}, setup: ctx => ctx.provide({name: 'wrong'})},
+        })
+        await host.apply(allOn)
+        expect(loaded).toEqual(['reader'])
+        expect(host.states.get('reader')).toMatchObject({status: 'active', issues: [{kind: 'duplicate'}]})
+        const choose = (id: string) => host.apply(m => m.id === 'reader' || m.id === id)
+        await choose('first')
+        expect(lookup()).toEqual({name: 'one'})
+        await choose('second')
+        expect(loaded).not.toContain('second') // first still owns the slot until restart
+        await host.stopPlugin('first')
+        await choose('wrong')
+        expect(lookup()).toBeUndefined()
+        expect(host.states.get('reader')).toMatchObject({status: 'active', issues: [{kind: 'incompatible'}]})
+        await host.stopPlugin('wrong')
+        await choose('second')
+        await choose('second')
+        expect(lookup()).toEqual({name: 'two'})
+        expect(host.states.get('reader')).toEqual({status: 'active'})
+        expect(log.filter(id => id === 'reader')).toHaveLength(1)
+        await host.stop()
+        expect(seen).toEqual(['one', '-one', 'two', '-two'])
+    })
+
+    it('withholds a missing or failed API from required and optional consumers', async () => {
+        for (const throws of [false, true]) {
+            const bind = vi.fn()
+            const {host, log} = setup({
+                required: {manifest: {requires: ['store@1']}},
+                optional: {manifest: {requires: ['store@1?']}, setup: ctx => ctx.whenPlugin('store@1' as never, bind)},
+                disk: {manifest: {provides: 'store@1'}, setup(ctx) {
+                    if (throws) {
+                        ctx.provide({})
+                        throw new Error('failed opening store')
+                    }
+                }},
+            })
+            await host.apply(allOn)
+            const reason = {kind: 'requirementFailed', requirement: 'store@1', provider: 'disk'}
+            expect(host.states.get('disk')).toMatchObject({status: 'failed', error: expect.stringMatching(/store/)})
+            expect(host.states.get('required')).toEqual({status: 'off', reason})
+            expect(host.states.get('optional')).toEqual({status: 'active', issues: [reason]})
+            expect(log).not.toContain('required')
+            expect(bind).not.toHaveBeenCalled()
+            await host.stop()
+        }
+    })
+
     it('hands a plugin\'s API to the plugins that use it, now or once it starts', async () => {
         const got: unknown[] = []
         const {host} = setup({
