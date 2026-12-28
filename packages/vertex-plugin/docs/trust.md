@@ -3,6 +3,12 @@
 A plugin runs as Vertex does: it can read and change the user's notes and files, and nothing sandboxes it. Users are
 told so, and decide.
 
+Services do not confer native privileges. The window's grants come from its kind, workspace and enabled plugins,
+not service names. A replacement cannot inherit another provider's permissions by declaring the same key.
+Disabling a plugin that already ran requires a restart: stopping its JavaScript would not revoke native grants.
+If an update or a workspace copy changes the permissions already granted for that id, restart Vertex to run it.
+The previous grants remain in the window until then. Installed code shares those grants; this is not isolation.
+
 ## Installing
 
 The install dialog shows what the plugin says of itself (`name`, `version`, `author`, `description`), where it was
@@ -20,7 +26,9 @@ A workspace can carry plugins in its `.vertex/plugins/<id>/`, which travel with 
 workspace's windows, once its folder is trusted and each plugin is accepted: trusting the folder lists them first,
 with what each asks for. Acceptance pins the plugin's `plugin.json`, `main.js`, `styles.css` and strings: when any of
 them changes (an update on another device, a pull), the plugin is off there until the user accepts it again. A
-workspace's copy replaces an installed plugin with its id in that workspace.
+workspace's accepted, compatible copy replaces an installed plugin with its id in that workspace. An unaccepted
+copy does not replace an independently enabled global install. If files change between discovery and loading,
+Vertex refuses the mismatched entry rather than running it against an older manifest.
 
 A workspace also names where its plugins come from (`plugins.sources` in its settings), so another device can install
 the ones it lacks.

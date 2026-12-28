@@ -33,10 +33,13 @@ export function usePluginSwitches() {
     /** The switch: this scope's own choice (a workspace's even before it applies), else the effective one, else the default. */
     const isOn = (m: PluginManifest) => (scope.value(enabledPath(m.id)) as boolean | undefined) ?? m.enabledByDefault ?? true
 
-    /** Turned off somewhere but still running there; Rust has updated its grants before this window hears of a change. */
+    /** An update can change a live grant even without changing a switch. */
     const waiting = ref<string[]>([])
-    watch(() => JSON.stringify(scope.effective.value?.plugins.enabled), async () => {
-        waiting.value = await stateClient.pluginsWaitingRestart()
+    watch([entries, () => scope.effective.value?.plugins.enabled], async (_, __, onCleanup) => {
+        let current = true
+        onCleanup(() => { current = false })
+        const ids = await stateClient.pluginsWaitingRestart()
+        if (current) waiting.value = ids
     }, {immediate: true})
 
     /** Asks once to restart, naming those of `plugins` that still run. */
@@ -111,10 +114,10 @@ export function usePluginSwitches() {
                 errors.push(t('app.settings.plugins.failedHere', {error: state.error}))
                 continue
             }
-            const reason = state?.status === 'off' && state.reason.kind === 'requirementFailed' ? state.reason : off.get(m.id)
+            const reason = state?.status === 'waiting' ? state.reason : off.get(m.id)
             const window = t(`app.settings.plugins.window.${kind}`)
             if (reason) {
-                if (reason.kind !== 'disabled') errors.push(t('app.settings.plugins.reason.off', {window, reason: reasonText(reason)}))
+                if (reason.kind !== 'disabled') warnings.push(t('app.settings.plugins.reason.waiting', {window, reason: reasonText(reason)}))
                 continue
             }
             const problems = state?.status === 'active' ? state.issues ?? issues.get(m.id) : issues.get(m.id)

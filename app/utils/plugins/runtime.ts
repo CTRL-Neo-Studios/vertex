@@ -1,4 +1,4 @@
-import {computed, shallowRef, watch} from 'vue'
+import {computed, nextTick, shallowRef, watch} from 'vue'
 import {listen} from '@tauri-apps/api/event'
 import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {pluginConfig} from '#shared/plugin/config'
@@ -28,7 +28,7 @@ let host: PluginHost | undefined
 /** Reactive: tabs and views restored before the session starts draw once it does. */
 const session = shallowRef<SessionContext>()
 /** Writes the session window's pending state, before a reload. */
-let flushSession: () => Promise<unknown> = async () => {}
+let flushSession: (() => Promise<boolean>) | undefined
 /** Which plugin registered a definition, for `PluginMount`'s error message. */
 const owners = new WeakMap<object, string>()
 
@@ -158,23 +158,59 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
     const running = (id: string) => ['active', 'failed'].includes(host!.states.get(id)?.status ?? '')
     const copies = () => new Map(pluginEntries().map(e => [e.manifest.id, e.source]))
     let started = copies()
+    let reloading = false
+    async function reload() {
+        if (reloading) return
+        reloading = true
+        let reason = 'app.plugins.reloadEditing'
+        try {
+            // Let the editor's current model update reach the tab before snapshotting pending writes.
+            await nextTick()
+            const flush = flushSession
+            if (kind !== 'session' || (flush && await flush() && flush === flushSession)) {
+                location.reload()
+                return
+            }
+        } catch (error) {
+            console.error('[plugins] could not save before reloading:', error)
+            reason = 'app.plugins.reloadSaveFailed'
+        }
+        reloading = false
+        toasts.warning(t('app.plugins.reloadBlocked'), t(reason), [
+            {label: t('app.plugins.retryReload'), onClick: () => void reload()},
+        ])
+    }
+
+    let listing = false
+    let requested = false
     /**
      * Lists the plugins again (an install or removal, a trust change, another workspace edited in Settings). A running
      * plugin whose copy changed (the workspace's accepted, or no longer) reloads the window, its session written first;
      * else the host knows the list from now on and may turn one on.
      */
     async function relist() {
-        await listInstalled()
-        const now = copies()
-        if ([...started].some(([id, source]) => running(id) && now.has(id) && now.get(id) !== source)) {
-            await flushSession()
-            location.reload()
-            return
+        // A single install can announce both a trust change and a catalog change. Never apply an older list last.
+        requested = true
+        if (listing) return
+        listing = true
+        try {
+            while (requested) {
+                requested = false
+                await listInstalled()
+                if (requested) continue
+                const now = copies()
+                if ([...started].some(([id, source]) => running(id) && now.has(id) && now.get(id) !== source)) {
+                    await reload()
+                    continue
+                }
+                started = now
+                host!.setEntries(pluginEntries())
+                await apply()
+                askAboutWorkspace()
+            }
+        } finally {
+            listing = false
         }
-        started = now
-        host!.setEntries(pluginEntries())
-        await apply()
-        askAboutWorkspace()
     }
     await listen('vertex://plugins-changed', () => void relist())
     watch(trust.records, () => void relist())
@@ -182,10 +218,9 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
     // A plugin's files were replaced (a folder install copied again, an update): the windows running that copy reload,
     // their session written first.
     await listen<{ id: string, root?: string | null }>('vertex://plugin-updated', async ({payload}) => {
-        const source = pluginEntries().find(e => e.manifest.id === payload.id)?.source
+        const source = started.get(payload.id)
         if (!running(payload.id) || (payload.root ? payload.root !== workspace() || source !== 'workspace' : source !== 'global')) return
-        await flushSession()
-        location.reload()
+        await reload()
     })
 
     /** A session window says once which of its workspace's plugins it would run but can't yet: new or changed ones, and missing ones. */
@@ -209,7 +244,8 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
             ])
         }
     }
-    askAboutWorkspace()
+    // Before UApp mounts, Reka observes a zero-size toast and resizes it during WebKit's first layout.
+    if (kind === 'session') nuxtApp.hook('app:mounted', askAboutWorkspace)
     // An automatic check found updates: the main and session windows say so once per check; Settings → Plugins lists them.
     if (kind !== 'settings') {
         await listen<{ id: string }[]>('vertex://plugin-updates', ({payload}) => {
@@ -227,7 +263,7 @@ let opening: SessionContext | undefined
 /** The session layout's side of the host: its session is ready, or ending. */
 export const pluginSessions = {
     /** The session is ready; `flush` writes its pending state (before a plugin's update reloads the window). */
-    async start(context: SessionContext, flush: () => Promise<unknown>) {
+    async start(context: SessionContext, flush: () => Promise<boolean>) {
         opening = context
         flushSession = flush
         await host?.startSession(context)
@@ -237,7 +273,7 @@ export const pluginSessions = {
     end() {
         opening = undefined
         session.value = undefined
-        flushSession = async () => {}
+        flushSession = undefined
         return host?.endSession()
     },
 }

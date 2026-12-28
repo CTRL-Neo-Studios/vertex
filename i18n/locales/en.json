@@ -298,7 +298,7 @@
 					"settings": "Settings"
 				},
 				"reason": {
-					"off": "Off in {window}: {reason}",
+					"waiting": "Waiting in {window}: {reason}",
 					"optional": "Optional integration unavailable in {window}: {reason}",
 					"missing": "{name} isn't installed",
 					"requirementOff": "{name} isn't running here",
@@ -654,6 +654,10 @@
 			"drawFailed": "{name} couldn't draw this",
 			"updatesWaiting": "Plugin updates are waiting ({count})",
 			"review": "Review",
+			"reloadBlocked": "Plugin reload postponed",
+			"reloadSaveFailed": "Your changes or session could not be saved. Check your files and try again.",
+			"reloadEditing": "Finish editing and save or close any custom viewers before reloading.",
+			"retryReload": "Retry reload",
 			"workspaceChanged": "This workspace's plugins are new or changed ({count})",
 			"workspaceMissing": "This workspace uses plugins this device doesn't have ({count})",
 			"windowMissing": "This window's plugin isn't running here."

@@ -26,6 +26,7 @@ import {Routes, StateKey} from "#shared/constants/app";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {SessionContext} from "#shared/plugin/api";
 import {pluginSession, pluginSessions} from "~/utils/plugins/runtime";
+import {createSessionSaves, SESSION_SAVES} from "~/utils/sessionSaves";
 import {registeredCommands} from "~/utils/commands";
 import {embeds, overlays, paletteGroups} from "~/utils/contributions";
 import {fileUrl} from "~/utils/fileUrl";
@@ -58,7 +59,9 @@ const openFolders = useState<string[]>(StateKey.expandedFolders($sessionId.value
 const vaultPicker = useOverlay().create(VaultPickModal)
 const {recoverWorkspaceTabs} = useAppSessionRecovery()
 const $persistence = activeSesh ? useAppSessionPersistence(activeSesh) : undefined
-useSessionCommands(activeSesh)
+const saves = createSessionSaves($tabs.setTabSavedState)
+provide(SESSION_SAVES, saves)
+useSessionCommands(activeSesh, saves.save)
 const panels = usePanels(activeSesh)
 // One drag state for the window's panel buttons, so a view can go from one side's list to the other's.
 provide(PANEL_DRAG, usePanelDrag(panels.move))
@@ -203,7 +206,9 @@ onMounted(async () => {
     // Track changes only after restore, so the restored state is never overwritten by an empty one.
     $persistence?.start()
     // Plugins' `onSession` callbacks: the index is built and the tabs are back.
-    await pluginSessions.start(sessionContext(activeSesh), async () => $persistence?.flush())
+    await pluginSessions.start(sessionContext(activeSesh), () => saves.flush(async () =>
+        !disposed && await $persistence!.flush() && !disposed && $tabs.tabs.value.every(tab => tab.changesSaved)
+    ))
 })
 
 onBeforeUnmount(async () => {

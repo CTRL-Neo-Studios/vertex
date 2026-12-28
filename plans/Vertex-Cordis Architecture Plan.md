@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R2 built (27 Dec 2026), R3 next.** Cordis owns lifetimes and versioned service bindings. No registry or app release.
+Status: **R3 built (27 Dec 2026), R4 next.** One production runtime. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -94,7 +94,7 @@ app, production vault, cross-platform, multi-window or long-running index measur
 ### Results and limits (27 Dec 2026)
 
 **Proceed to R1, not cutover.** No fork or second plugin scheduler was needed. Both trials used `createPluginHost`
-for eligibility, activation and window state. In the candidate, [the adapter](../scripts/cordis/candidate.ts) used
+for eligibility, activation and window state. In the candidate, the R0 adapter used
 Cordis for service publication, optional bindings and scoped effects. This is not a replacement for the manifest
 resolver. `whenPlugin` callbacks can now run asynchronously; R1 must account for that before changing SDK guarantees.
 
@@ -104,9 +104,8 @@ completion. Waiting for that signal *inside* initialization could therefore bloc
 Start cancellable work as a registered task after activation; cancel pending loads at the owner and ignore stale results.
 Don't rely on `fiber.signal` alone for an unfinished setup.
 
-**Reproduce:** run `node scripts/cordis/run.mjs` from Vertex on macOS (APFS). It opens real desktop windows. Use only
-trusted local bundles. Have the pinned commit, Vertex and Tasks dependencies installed, the locked Rust crates cached,
-and these sibling repositories available:
+**Historical inputs:** R3 retired the comparison adapter. The [runner](../scripts/cordis/run.mjs) now exercises
+only the production host. The R0 measurements below used these inputs:
 
 | Fixture | Local input used |
 | --- | --- |
@@ -115,11 +114,10 @@ and these sibling repositories available:
 | Stat Block 0.1.0 | `../vertex-plugin-stat-block/dist` (checkout `abbab20`, `main.js` SHA-256 prefix `38143fa86aff`) |
 | Witness | [Installed entry](../scripts/cordis/witness.js) comparing the Bases API and shared module identities |
 
-The [runner](../scripts/cordis/run.mjs) archives `514ba3b` for both variants. It installs `cordis@4.0.0-rc.16` only in
-scratch (npm can fetch a cache miss), type-checks the adapter and lifecycle probe, generates each Nuxt SPA and serves
-it over loopback to a debug Tauri build. Each variant gets a fresh app identifier. It removes its temporary project,
-vault and application data on exit. `src-tauri/target/r0` is a separate reusable Cargo cache: Tauri permission lists
-embed absolute paths. No real workspace, keychain operation, model call or publication is part of the procedure.
+R0 archived `514ba3b` for both variants, installed `cordis@4.0.0-rc.16` in scratch, type-checked the adapter and
+lifecycle probe, generated each Nuxt SPA and served it over loopback to a debug Tauri build. Each variant got a
+fresh app identifier. `src-tauri/target/r0` is a separate reusable Cargo cache: Tauri permission lists embed
+absolute paths. No real workspace, keychain operation, model call or publication was part of the procedure.
 
 Measured on macOS 27.0.1 arm64, Node 24.21.0, Bun 1.5.0, Rust/Cargo 1.94.0, Tauri 2.12.5, Nuxt 4.7.0, Vite 8.3.8,
 Vue 3.5.46 and editor 0.5.0. Five launches passed. The stock comparisons had the same 21 active session plugins after
@@ -146,7 +144,7 @@ samples warrants remeasurement at cutover, not a conclusion about Cordis alone.
 | Closed heap delta, median bytes | 0 | −1,376 |
 
 Both builds include instrumentation. JS counts each static module once, not lazy plugin downloads. The separate
-[Node probe](../scripts/cordis/heap.mjs) uses 19 synthetic plugins with one service, command and session watcher
+Node probe used 19 synthetic plugins with one service, command and session watcher
 each. It times 80 starts after 20 warmups, then measures 11 fresh hosts separately before opening, while open and
 after disposal with forced GC. The small negative delta is GC noise, not a saving. This isn't webview heap, total
 desktop memory or proof of no leaks.
@@ -156,7 +154,7 @@ desktop memory or proof of no leaks.
 - In a scratch Tasks copy without scope capture or a detached store, withdrawing and re-providing Furball's API
   20 times took 9 ms. One feed remained (21 adds, 20 removals). Leaving the session removed it. Reopening the same
   scratch workspace in that webview showed the new title with one feed (22 adds, 21 removals).
-- The [typed lifecycle probe](../scripts/cordis/lifecycle.ts) separately switched distinct providers. A failed provider
+- The typed lifecycle probe separately switched distinct providers. A failed provider
   left no service. An isolated consumer stayed pending. Active work cancelled and drained before watcher cleanup and
   provider release. A rejection from the old task left the new workspace active.
 - Stat Block's parser, dice and slash insertion ran on both. The candidate's test-only detach and reapply removed CSS,
@@ -190,8 +188,8 @@ an `await`. Cancellation is cooperative: a task still draining after five second
 force it to finish or release dependencies underneath it. Entry imports have a separate cancellation signal.
 An import already evaluating cannot be interrupted, but a superseded result won't start the plugin or install CSS.
 
-`node scripts/cordis/run.mjs r1` takes the working Vertex and Tasks sources, including new non-ignored files, with
-the other R0 fixtures and isolation. `node scripts/cordis/run.mjs` still runs the pinned R0 comparison. Both passed
+The R1 trial took the working Vertex and Tasks sources, including new non-ignored files, with
+the other R0 fixtures and isolation. Both that trial and the pinned R0 comparison passed
 on macOS arm64. R1 uses the actual host, not the R0 adapter. Its internal stop operation isn't a Settings switch:
 turning off a plugin still requires a restart. No native grants changed.
 
@@ -247,7 +245,7 @@ turning off a plugin still requires a restart. No native grants changed.
 - 95 focused Vertex tests, 14 Tasks tests and the Furball event test passed. Changed-file lint, SDK typecheck/build,
   both plugin typechecks/builds and the five pinned R0 desktop launches passed. R0 now builds Furball at `fdaa76a`
   in scratch instead of assuming the working `dist/` still contains the original bundle.
-- `node scripts/cordis/run.mjs r1` also covers R2. It packed `index.d.ts` and `package.json` only, compiled an
+- The desktop runner also covers R2. It packed `index.d.ts` and `package.json` only, compiled an
   independent contract-first consumer and Tasks against that archive, and checked no runtime contract import.
   In macOS Tauri, Settings displayed Furball's `companion@1` versus Witness's optional `companion@2`; Witness
   stayed active. Tasks rebound once per replacement (20), then ended with 22 feeds registered and 22 removed.
@@ -265,10 +263,44 @@ turning off a plugin still requires a restart. No native grants changed.
   compatibility checks together. If the contract breaks, reject incompatible versions visibly before executing them.
 
 ### Acceptance
-- [ ] Test core, installed, workspace override and own-window loads. Off, untrusted, modified and incompatible entries
+- [x] Test core, installed, workspace override and own-window loads. Off, untrusted, modified and incompatible entries
   don't execute. A failed optional feature doesn't prevent an ordinary note from opening. Recovery works after restart.
-- [ ] Exercise real ACLs with the feature on and off. Changing a service provider cannot widen filesystem reach. Test a
+- [x] Exercise real ACLs with the feature on and off. Changing a service provider cannot widen filesystem reach. Test a
   development reload and a failed update with unsaved work. No hidden second runtime remains after cutover.
+
+### Results and limits (27 Dec 2026)
+
+Vertex still selects eligible manifests and explains conflicts and cycles. It no longer builds a start order.
+One Cordis component per eligible entry waits for its required services **before import**. Independent imports
+can finish in either order. The R0 comparison adapter and its standalone probes are retired. The SDK stays at
+`apiVersion: 1`; neither Cordis nor a new runtime entry point is required in installed bundles.
+
+**Repeat:** on macOS/APFS as a non-root user, build the local SDK after Nuxt preparation, install dependencies
+in the Tasks and Furball siblings, have the Stat Block sibling built and Rust crates cached, then run
+`node scripts/cordis/run.mjs`. The runner uses scratch copies of the working sources, a separate app identifier,
+a temporary workspace and the real Tauri ACL. All three launches passed on macOS arm64:
+
+- An untrusted workspace ran global Tasks, not its own copy. Switching Tasks off showed the restart badge.
+  On the next launch the notification command was denied until Tasks was enabled. After acceptance only workspace
+  Tasks ran, including in its agenda window. An altered pin and an unsupported API never executed. The changed-copy
+  warning appeared after mount. Both Tauri and the kernel denied reads outside the workspace across updates.
+- A folder rebuild preserved an edit made during the reload event. The next update met a read-only note: reload
+  stopped, the new edit remained in the editor, and Retry saved it when the file became writable. The replacement
+  provider then threw. Its required consumer wasn't evaluated; the optional consumer and ordinary note stayed usable.
+  Settings also showed distinct failed, waiting and optional integration messages.
+- After repairing the provider while stopped, reopening the saved workspace restored both edits and activated its
+  dependent. The packed contract, shared modules, two agenda opens, 20 Furball replacements, balanced cleanup and
+  Stat Block editor checks from R1/R2 passed.
+
+**Checks:** 144 focused Vitest cases, 31 kernel and four app ACL tests, changed-file ESLint, SDK typecheck/build,
+template typecheck, Tasks and Furball typechecks/builds and Nuxt generation passed. `bun run typecheck` still reports
+only the seven pre-existing `@type32/latex2vue` diagnostics.
+
+**Limits:** discovery hashes bundle bytes even for disabled installs; importing and evaluating them stays lazy.
+Failed file replacement or pin persistence restores the previous installation; a later JavaScript setup failure
+doesn't roll back a completed installation. A changed live permission set requires restart. This remains a shared
+webview, not a sandbox. A mounted plugin viewer can hold private edits, so reload waits for the user to save and
+leave it; R4 owns the viewer buffer contract. No Windows, Linux, release signing or registry publication tested.
 
 ## R4: Workspace, documents and incremental changes
 

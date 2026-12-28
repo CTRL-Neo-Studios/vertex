@@ -160,14 +160,23 @@ Pick `dist/`, not the project: the folder you pick is copied as it is and watche
 ## The development loop
 
 A plugin installed from a folder stays watched while that folder is its source: when its files change, Vertex copies
-them again, and each window running the plugin saves its session and reloads. So keep a build running:
+them again. Each window running the plugin saves pending edits and session state before reloading. If a save
+fails or a custom viewer may have private edits, Vertex postpones the reload. Save your work, close the viewer
+if needed and choose **Retry reload**. Reinstall explicitly when changing permissions or adding windows.
+
+Keep a build running:
 
 ```sh
 bunx vite build --watch
 ```
 
-and each save of a source file shows in Vertex a moment later. An error in `setup` or in what the plugin draws shows
+A successful build can then appear in Vertex without reinstalling. An error in `setup` or in what the plugin draws shows
 in Vertex as "Hello couldn't start" or in place of the view; the window's web inspector has the stack and the
 console (on macOS, Safari → Develop → your Mac's name → the Vertex window).
+
+To extend a second plugin, declare what you need in `plugin.json`. For example, add `"requires": ["bases?"]`
+and put the [optional layout registration](context.md#ctxprovide-ctxuse-ctxwhenplugin) inside `setup`.
+Your panel still opens without Bases. Remove `?` only if the whole plugin needs Bases; in that case it waits
+without running your entry until Bases starts. A plugin's own auxiliary windows run alone.
 
 To ship it, see [Publishing](publishing.md).

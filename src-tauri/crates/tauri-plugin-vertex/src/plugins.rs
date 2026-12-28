@@ -96,6 +96,7 @@ fn folder_of<R: Runtime>(app: &AppHandle<R>, id: &str, root: Option<&str>) -> Re
 
 /// What a pin covers, read once: `plugin.json`, `main.js`, `styles.css` and the strings, and their hash.
 struct Bundle {
+    manifest: Value,
     code: String,
     styles: Option<String>,
     locales: Vec<(String, Vec<u8>)>,
@@ -137,11 +138,19 @@ fn parse_locales(locales: &[(String, Vec<u8>)]) -> serde_json::Map<String, Value
 fn read_bundle(folder: &Path) -> Result<Bundle, String> {
     let manifest = std::fs::read(folder.join("plugin.json")).map_err(|e| format!("plugin.json: {e}"))?;
     let code = std::fs::read_to_string(folder.join("main.js")).map_err(|e| format!("main.js: {e}"))?;
-    let styles = std::fs::read_to_string(folder.join("styles.css")).ok();
+    if code.trim().is_empty() {
+        return Err("main.js is empty".into());
+    }
+    let styles = match std::fs::read_to_string(folder.join("styles.css")) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("styles.css: {e}")),
+    };
     let locales = read_locales(folder);
     let fixed = [manifest.as_slice(), code.as_bytes(), styles.as_deref().unwrap_or_default().as_bytes()];
     let hash = bundle_hash(fixed.into_iter().chain(locales.iter().flat_map(|(locale, bytes)| [locale.as_bytes(), bytes.as_slice()])));
-    Ok(Bundle { code, styles, locales, hash })
+    let manifest = serde_json::from_slice(&manifest).map_err(|e| format!("plugin.json: {e}"))?;
+    Ok(Bundle { manifest, code, styles, locales, hash })
 }
 
 /// Workspace `root`'s plugin `id`, when it's accepted: `root` is trusted and the plugin's files hash to its pin now.
@@ -164,10 +173,62 @@ fn read_manifest(folder: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("plugin.json: {e}"))
 }
 
-/// The manifests Rust can grant in a plugins folder: a folder named by a valid id, whose `plugin.json` parses and
-/// names that id. Off unless turned on (`enabledByDefault` is a core plugin's). The frontend validates them in full;
-/// one that fails there never loads.
-fn manifests_in(plugins: &Path) -> Vec<PluginManifest> {
+/// Match `laterVersion` in shared/plugin/manifest.ts: a release minimum includes that release's betas.
+fn meets_minimum(version: &str, minimum: &str) -> bool {
+    fn numbers(s: &str) -> Option<[u64; 3]> {
+        let mut parts = [0; 3];
+        for (i, part) in s.split('.').enumerate() {
+            if !part.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            *parts.get_mut(i)? = part.parse().ok()?;
+        }
+        Some(parts)
+    }
+    fn identifier(s: &str) -> (Option<&str>, u64) {
+        s.parse().map(|n| (None, n)).unwrap_or((Some(s), 0))
+    }
+    let version = version.split('+').next().unwrap_or(version);
+    let (current, pre) = version.split_once('-').unwrap_or((version, ""));
+    let (required, min_pre) = minimum.split_once('-').unwrap_or((minimum, ""));
+    if minimum.contains('-') && min_pre.split('.').any(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        return false;
+    }
+    let (Some(current), Some(required)) = (numbers(current), numbers(required)) else { return false };
+    if current != required {
+        return current > required;
+    }
+    pre.is_empty() || min_pre.is_empty() || pre.split('.').map(identifier).cmp(min_pre.split('.').map(identifier)).is_ge()
+}
+
+/// Eligibility needed before native grants and development copies, which can precede frontend validation.
+fn community_manifest(raw: &Value, version: &str) -> Result<PluginManifest, String> {
+    let mut manifest = PluginManifest::deserialize(raw).map_err(|e| format!("plugin.json: {e}"))?;
+    check_plugin(&manifest.id)?;
+    if manifest.name.trim().is_empty() || raw["version"].as_str().is_none_or(|s| s.trim().is_empty()) {
+        return Err("plugin.json needs a name and version".into());
+    }
+    if raw["apiVersion"].as_f64() != Some(1.0) {
+        return Err("unsupported plugin apiVersion".into());
+    }
+    if let Some(minimum) = raw.get("minAppVersion") {
+        if !minimum.as_str().is_some_and(|min| meets_minimum(version, min)) {
+            return Err(format!("plugin requires Vertex {minimum} (running {version})"));
+        }
+    }
+    if manifest.windows.is_empty() || manifest.windows.contains(&crate::grants::WindowKind::About) {
+        return Err("invalid plugin windows".into());
+    }
+    crate::grants::check_permissions(&manifest)?;
+    manifest.permissions.sort_unstable();
+    manifest.permissions.dedup();
+    manifest.enabled_by_default = false;
+    Ok(manifest)
+}
+
+/// A workspace grant comes from the manifest in the pinned bytes, never a second read of plugin.json.
+fn manifests_in<R: Runtime>(app: &AppHandle<R>, plugins: &Path, root: Option<&str>) -> Vec<PluginManifest> {
+    let version = app.package_info().version.to_string();
     let mut found: Vec<PluginManifest> = std::fs::read_dir(plugins)
         .into_iter()
         .flatten()
@@ -175,8 +236,16 @@ fn manifests_in(plugins: &Path) -> Vec<PluginManifest> {
         .filter_map(|entry| {
             let id = entry.file_name().to_str()?.to_owned();
             check_plugin(&id).ok()?;
-            let mut manifest = PluginManifest::parse(&std::fs::read_to_string(entry.path().join("plugin.json")).ok()?).ok()?;
-            manifest.enabled_by_default = false;
+            let raw = if let Some(root) = root {
+                let pin = app.state::<crate::state::AppState>().plugin_pin(app, root, &id)?;
+                let bundle = read_bundle(&entry.path()).ok()?;
+                (bundle.hash == pin).then_some(bundle.manifest)?
+            } else {
+                let code = entry.path().join("main.js").metadata().ok()?;
+                (code.is_file() && code.len() > 0).then_some(())?;
+                read_manifest(&entry.path()).ok()?
+            };
+            let manifest = community_manifest(&raw, &version).ok()?;
             (manifest.id == id).then_some(manifest)
         })
         .collect();
@@ -186,13 +255,13 @@ fn manifests_in(plugins: &Path) -> Vec<PluginManifest> {
 
 /// The installed plugins' manifests ([`manifests_in`]).
 pub(crate) fn installed_manifests<R: Runtime>(app: &AppHandle<R>) -> Vec<PluginManifest> {
-    dir(app, PLUGINS).map(|plugins| manifests_in(&plugins)).unwrap_or_default()
+    dir(app, PLUGINS).map(|plugins| manifests_in(app, &plugins, None)).unwrap_or_default()
 }
 
 /// Workspace `root`'s accepted plugins' manifests ([`manifests_in`]), none with a core plugin's id.
 pub(crate) fn workspace_manifests<R: Runtime>(app: &AppHandle<R>, root: &str) -> Vec<PluginManifest> {
     let Ok(plugins) = workspace_plugins(root) else { return Vec::new() };
-    manifests_in(&plugins).into_iter().filter(|m| !crate::grants::is_core(app, &m.id) && accepted(app, root, &m.id).is_some()).collect()
+    manifests_in(app, &plugins, Some(root)).into_iter().filter(|m| !crate::grants::is_core(app, &m.id)).collect()
 }
 
 /// Rust's catalog follows the installed plugins, the open windows are granted what's newly on, then every window lists
@@ -217,7 +286,7 @@ pub struct Installed {
     record: Option<Record>,
     /// The origin of the repository its manifest names (`repository`), to compare with the record's.
     claimed: Option<String>,
-    /// A workspace's plugin: the hash of its files now ([`bundle_hash`]), what accepting it pins, and where.
+    /// The bundle read with this manifest. Accepting a workspace plugin pins this hash.
     hash: Option<String>,
     pin_path: Option<String>,
     /// A workspace's plugin: its folder is trusted and it's pinned with `hash`.
@@ -243,21 +312,13 @@ fn list_in<R: Runtime>(app: &AppHandle<R>, plugins: &Path, root: Option<&str>) -
             check_plugin(&id).ok()?;
             let folder = entry.path();
             let record = read_record(&folder);
-            let (manifest, error) = match read_manifest(&folder) {
-                Ok(manifest) => (manifest, None),
-                Err(error) => (Value::Null, Some(error)),
+            let (manifest, error, hash, locales) = match read_bundle(&folder) {
+                Ok(bundle) => (bundle.manifest, None, Some(bundle.hash), parse_locales(&bundle.locales)),
+                Err(error) => (Value::Null, Some(error), None, Default::default()),
             };
-            let (hash, pin_path, accepted, locales) = match root {
-                Some(root) => {
-                    let bundle = read_bundle(&folder).ok();
-                    let hash = bundle.as_ref().map(|b| b.hash.clone());
-                    let pin = app.state::<crate::state::AppState>().plugin_pin(app, root, &id);
-                    let accepted = hash.is_some() && pin == hash;
-                    let locales = bundle.map(|b| parse_locales(&b.locales)).unwrap_or_default();
-                    (hash, Some(crate::state::plugin_pin_path(root, &id)), accepted, locales)
-                }
-                None => (None, None, false, parse_locales(&read_locales(&folder))),
-            };
+            let pin_path = root.map(|root| crate::state::plugin_pin_path(root, &id));
+            let pin = root.and_then(|root| app.state::<crate::state::AppState>().plugin_pin(app, root, &id));
+            let accepted = pin.is_some() && pin == hash;
             Some(Installed { scope: if root.is_some() { "workspace" } else { "global" }, claimed: claimed(&manifest), id, manifest, error, record, hash, pin_path, accepted, locales })
         })
         .collect();
@@ -267,12 +328,15 @@ fn list_in<R: Runtime>(app: &AppHandle<R>, plugins: &Path, root: Option<&str>) -
 
 /// Every installed plugin, and with `root` that workspace's plugins, each with its record (and whether it's accepted).
 #[tauri::command]
-pub fn plugins_list<R: Runtime>(app: AppHandle<R>, root: Option<String>) -> Result<Vec<Installed>, String> {
-    let mut out = list_in(&app, &dir(&app, PLUGINS)?, None);
-    if let Some(root) = root {
-        out.extend(list_in(&app, &workspace_plugins(&root)?, Some(&root)));
-    }
-    Ok(out)
+pub async fn plugins_list<R: Runtime>(app: AppHandle<R>, root: Option<String>) -> Result<Vec<Installed>, String> {
+    blocking(move || {
+        let mut out = list_in(&app, &dir(&app, PLUGINS)?, None);
+        if let Some(root) = root {
+            out.extend(list_in(&app, &workspace_plugins(&root)?, Some(&root)));
+        }
+        Ok(out)
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -292,12 +356,19 @@ pub async fn plugin_read<R: Runtime>(app: AppHandle<R>, window: tauri::Window<R>
         _ => None,
     };
     let folder = folder_of(&app, &id, root.as_deref())?;
-    let pin = root.as_deref().map(|root| app.state::<crate::state::AppState>().plugin_pin(&app, root, &id));
+    let label = window.label().to_owned();
     blocking(move || {
-        let Bundle { code, styles, hash, .. } = read_bundle(&folder)?;
-        if pin.is_some_and(|pin| pin.as_deref() != Some(hash.as_str())) {
-            return Err(format!("{id} changed since it was accepted in this workspace"));
+        let Bundle { manifest, code, styles, hash, .. } = read_bundle(&folder)?;
+        if let Some(root) = root {
+            if app.state::<crate::state::AppState>().plugin_pin(&app, &root, &id).as_deref() != Some(hash.as_str()) {
+                return Err(format!("{id} changed since it was accepted in this workspace"));
+            }
         }
+        let manifest = community_manifest(&manifest, &app.package_info().version.to_string())?;
+        if manifest.id != id {
+            return Err(format!("its id changed to {:?}", manifest.id));
+        }
+        crate::grants::check_load(&app, &label, &manifest)?;
         Ok(PluginCode { code, styles, hash })
     })
     .await
@@ -310,7 +381,8 @@ fn inside(relative: &Path) -> bool {
 
 fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
-    for entry in std::fs::read_dir(from).map_err(|e| format!("{from:?}: {e}"))?.flatten() {
+    for entry in std::fs::read_dir(from).map_err(|e| format!("{from:?}: {e}"))? {
+        let entry = entry.map_err(|e| e.to_string())?;
         let (source, target) = (entry.path(), to.join(entry.file_name()));
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_dir() {
@@ -465,6 +537,13 @@ async fn stage_into(folder: &Path, path: Option<String>, source: Option<String>)
     }
 }
 
+/// Bind approval of the displayed manifest to the whole staged bundle, not just its folder name.
+#[derive(Serialize, Deserialize)]
+struct StageRecord {
+    record: Record,
+    hash: String,
+}
+
 #[tauri::command]
 pub async fn plugin_stage<R: Runtime>(app: AppHandle<R>, path: Option<String>, source: Option<String>, root: Option<String>) -> Result<Staged, String> {
     let stage = uuid::Uuid::new_v4().to_string();
@@ -472,16 +551,18 @@ pub async fn plugin_stage<R: Runtime>(app: AppHandle<R>, path: Option<String>, s
     let result = async {
         let resolved = stage_into(&folder, path, source).await?;
         let package = package_root(&folder)?;
-        let manifest = read_manifest(&package)?;
+        let Bundle { manifest, hash, .. } = read_bundle(&package)?;
         let readme = std::fs::read_to_string(package.join(README)).ok();
-        std::fs::write(folder.with_extension("json"), serde_json::to_vec(&resolved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let meta = StageRecord { record: resolved, hash };
+        std::fs::write(folder.with_extension("json"), serde_json::to_vec(&meta).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let id = manifest.get("id").and_then(Value::as_str);
         let record_in = |root: Option<&str>| id.and_then(|id| folder_of(&app, id, root).ok()).and_then(|dir| read_record(&dir));
         let (installed, workspace_installed) = (record_in(None), root.as_deref().and_then(|root| record_in(Some(root))));
-        Ok::<_, String>(Staged { stage: stage.clone(), claimed: claimed(&manifest), manifest, resolved, installed, workspace_installed, readme })
+        Ok::<_, String>(Staged { stage: stage.clone(), claimed: claimed(&manifest), manifest, resolved: meta.record, installed, workspace_installed, readme })
     }
     .await;
     if result.is_err() {
+        let _ = std::fs::remove_file(folder.with_extension("json"));
         let _ = std::fs::remove_dir_all(&folder);
     }
     result
@@ -497,45 +578,100 @@ pub fn plugin_discard<R: Runtime>(app: AppHandle<R>, stage: String) -> Result<()
     }
 }
 
-/// Moves `package` (`plugin.json`, `main.js`…) to the plugin's folder (in workspace `root`, else the installed one) with
-/// its `record`, replacing what was there. Checks what Rust's own work needs: the id rule, not a core plugin, `main.js`,
-/// a manifest it can grant.
-fn put_in_place<R: Runtime>(app: &AppHandle<R>, package: &Path, expected: Option<&str>, mut record: Record, root: Option<&str>) -> Result<String, String> {
-    let text = std::fs::read_to_string(package.join("plugin.json")).map_err(|e| format!("plugin.json: {e}"))?;
-    let manifest = PluginManifest::parse(&text)?;
-    let id = manifest.id.clone();
-    check_plugin(&id)?;
-    if expected.is_some_and(|expected| expected != id) {
-        return Err(format!("its id changed to {id:?}"));
+/// Finish cross-volume copies out of sight, then keep the previous folder until the new pin is durable.
+fn replace_package(package: &Path, target: &Path, commit: impl FnOnce() -> Result<(), String>) -> Result<bool, String> {
+    let parent = target.parent().ok_or("no plugins folder")?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let old = parent.join(format!(".old-{}", uuid::Uuid::new_v4()));
+    let next = parent.join(format!(".new-{}", uuid::Uuid::new_v4()));
+    let had = target.try_exists().map_err(|e| e.to_string())?;
+    let result = (|| {
+        if let Err(e) = std::fs::rename(package, &next) {
+            if e.kind() != std::io::ErrorKind::CrossesDevices {
+                return Err(e.to_string());
+            }
+            copy_dir(package, &next)?;
+        }
+        if had {
+            std::fs::rename(target, &old).map_err(|e| e.to_string())?;
+        }
+        let result = std::fs::rename(&next, target).map_err(|e| e.to_string()).and_then(|()| {
+            if let Err(error) = commit() {
+                std::fs::rename(target, &next).map_err(|e| format!("{error}; couldn't move failed install aside: {e}"))?;
+                return Err(error);
+            }
+            Ok(had)
+        });
+        if had {
+            if let Err(error) = &result {
+                std::fs::rename(&old, target).map_err(|e| format!("{error}; couldn't restore {old:?}: {e}"))?;
+            } else {
+                let _ = std::fs::remove_dir_all(&old);
+            }
+        }
+        result
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&next);
     }
+    result
+}
+
+/// A rebuild isn't permission to run in new windows or to change what the old ones can do.
+fn check_recopy(previous: &PluginManifest, next: &PluginManifest) -> Result<(), String> {
+    if previous.id != next.id
+        || previous.permissions != next.permissions
+        || next.windows.iter().any(|kind| !previous.windows.contains(kind))
+        || next.own_windows.iter().any(|w| !previous.own_windows.iter().any(|old| old.id == w.id))
+    {
+        return Err("plugin identity, permissions or windows changed: reinstall the folder to approve them".into());
+    }
+    Ok(())
+}
+
+enum Approval<'a> {
+    Stage { hash: &'a str, root: Option<&'a str> },
+    Recopy { id: &'a str },
+}
+
+fn put_in_place<R: Runtime>(app: &AppHandle<R>, package: &Path, mut record: Record, approval: Approval<'_>) -> Result<(String, bool), String> {
+    let Bundle { manifest: raw, hash, .. } = read_bundle(package)?;
+    let version = app.package_info().version.to_string();
+    let manifest = community_manifest(&raw, &version)?;
+    let root = match approval {
+        Approval::Stage { hash: approved, root } => {
+            if approved != hash {
+                return Err("plugin changed since it was staged".into());
+            }
+            root
+        }
+        Approval::Recopy { id } => {
+            if manifest.id != id {
+                return Err(format!("its id changed to {:?}", manifest.id));
+            }
+            let previous = read_manifest(&plugin_dir(app, id)?)?;
+            check_recopy(&community_manifest(&previous, &version)?, &manifest)?;
+            None
+        }
+    };
+    let id = manifest.id;
     if crate::grants::is_core(app, &id) {
         return Err(format!("{id:?} is a core plugin's id"));
     }
-    if !package.join("main.js").is_file() {
-        return Err("there's no main.js".into());
-    }
-    crate::grants::check_permissions(&manifest)?;
-    record.version = serde_json::from_str::<Value>(&text).ok().and_then(|m| m.get("version")?.as_str().map(str::to_owned));
+    record.version = raw["version"].as_str().map(str::to_owned);
     record.installed_at = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs());
     std::fs::write(package.join(RECORD), serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let target = folder_of(app, &id, root)?;
-    let parent = target.parent().ok_or("no plugins folder")?;
-    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    // The old copy goes aside first (beside it: a workspace may be on another volume), so a failed move leaves
-    // something to put back. A name starting with `.` is no plugin's id.
-    let old = parent.join(format!(".old-{}", uuid::Uuid::new_v4()));
-    let had = target.exists();
-    if had {
-        std::fs::rename(&target, &old).map_err(|e| e.to_string())?;
-    }
-    if let Err(e) = std::fs::rename(package, &target).or_else(|_| copy_dir(package, &target).map_err(std::io::Error::other)) {
-        if had {
-            let _ = std::fs::rename(&old, &target);
+    let replaced = replace_package(package, &target, || {
+        if read_bundle(&target)?.hash != hash {
+            return Err("plugin changed during installation".into());
         }
-        return Err(e.to_string());
-    }
-    let _ = std::fs::remove_dir_all(&old);
-    Ok(id)
+        if let Some(root) = root {
+            app.state::<crate::state::AppState>().pin_plugin(app, root, &id, Some(hash))?;
+        }
+        Ok(())
+    })?;
+    Ok((id, replaced))
 }
 
 #[derive(Serialize)]
@@ -557,28 +693,22 @@ pub async fn plugin_install<R: Runtime>(app: AppHandle<R>, stage: String, root: 
     }
     let folder = stage_dir(&app, &stage)?;
     let (handle, target) = (app.clone(), root.clone());
-    let (installed, replaced, hash) = blocking(move || {
+    let (installed, replaced) = blocking(move || {
         let meta = folder.with_extension("json");
         let installed = std::fs::read(&meta)
             .map_err(|_| format!("no stage {stage:?}"))
-            .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).map_err(|e| e.to_string()))
-            .and_then(|record| {
+            .and_then(|bytes| serde_json::from_slice::<StageRecord>(&bytes).map_err(|e| e.to_string()))
+            .and_then(|StageRecord { record, hash }| {
                 let source = record.source.clone();
                 let package = package_root(&folder)?;
-                let id = read_manifest(&package).ok().and_then(|m| m.get("id")?.as_str().map(str::to_owned));
-                let replaced = id.is_some_and(|id| folder_of(&handle, &id, target.as_deref()).is_ok_and(|dir| dir.exists()));
-                let id = put_in_place(&handle, &package, None, record, target.as_deref())?;
-                let hash = read_bundle(&folder_of(&handle, &id, target.as_deref())?)?.hash;
-                Ok((InstalledFrom { id, source }, replaced, hash))
+                let (id, replaced) = put_in_place(&handle, &package, record, Approval::Stage { hash: &hash, root: target.as_deref() })?;
+                Ok((InstalledFrom { id, source }, replaced))
             });
         let _ = std::fs::remove_dir_all(&folder);
         let _ = std::fs::remove_file(&meta);
         installed
     })
     .await?;
-    if let Some(root) = &root {
-        app.state::<crate::state::AppState>().pin_plugin(&app, root, &installed.id, Some(hash))?;
-    }
     changed(&app);
     let _ = app.state::<Updates>().0.lock().map(|mut found| found.retain(|u| u.id != installed.id || u.root != root));
     if replaced {
@@ -713,7 +843,7 @@ fn recopy<R: Runtime>(app: &AppHandle<R>, id: &str, source: &Path) {
     let result = (|| {
         let stage = dir(app, STAGING)?.join(uuid::Uuid::new_v4().to_string());
         let record = Record { source: source.to_string_lossy().into_owned(), origin: source.to_string_lossy().into_owned(), kind: "folder".into(), ..Record::default() };
-        let copied = copy_dir(source, &stage).and_then(|()| package_root(&stage)).and_then(|root| put_in_place(app, &root, Some(id), record, None));
+        let copied = copy_dir(source, &stage).and_then(|()| package_root(&stage)).and_then(|root| put_in_place(app, &root, record, Approval::Recopy { id }));
         let _ = std::fs::remove_dir_all(&stage);
         copied
     })();
@@ -909,6 +1039,65 @@ mod tests {
         let expected = parts(&[r#"{"id":"p","permissions":["network"]}"#, "run(2)", "p{}", "en", r#"{"plugins":{"p":{"a":"A"}}}"#]);
         assert_eq!(read_bundle(&dir).unwrap().hash, expected, "assets aren't, nor what in locales/ isn't a locale's");
         assert_eq!(parse_locales(&read_bundle(&dir).unwrap().locales)["en"]["plugins"]["p"]["a"], "A");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_community_grant_requires_compatible_versions_and_known_permissions() {
+        use serde_json::json;
+        let raw = json!({"id":"preview", "name":"Preview", "version":"1", "apiVersion":1, "enabledByDefault":true, "minAppVersion":"1.0"});
+        let version = "1.0.0-beta.9";
+        assert!(!community_manifest(&raw, version).unwrap().enabled_by_default);
+        assert!(meets_minimum("1.0.0", "1.0.0-beta.10"));
+        assert!(meets_minimum(version, "1.0.0-beta.2"));
+        for (key, value) in [
+            ("apiVersion", json!(2)), ("apiVersion", Value::Null),
+            ("minAppVersion", json!("1.0.0-beta.10")), ("minAppVersion", json!("1.0.1")),
+            ("minAppVersion", json!("not-a-version")), ("permissions", json!(["unknown"])),
+        ] {
+            let mut changed = raw.clone();
+            changed[key] = value;
+            assert!(community_manifest(&changed, version).is_err(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn a_folder_rebuild_cannot_widen_an_approved_provider_grant() {
+        use serde_json::json;
+        let raw = json!({"id":"reader", "name":"Reader", "version":"1", "apiVersion":1, "provides":"reader@1"});
+        let manifest = |raw: &Value| community_manifest(raw, "1.0.0").unwrap();
+        let previous = manifest(&raw);
+        let mut changed = raw.clone();
+        changed["version"] = json!("2");
+        assert!(check_recopy(&previous, &manifest(&changed)).is_ok());
+        for (key, value) in [
+            ("permissions", json!(["files-outside-workspace"])), ("windows", json!(["session","main"])),
+            ("ownWindows", json!([{"id":"files", "width":480, "height":300}])),
+        ] {
+            let mut changed = raw.clone();
+            changed[key] = value;
+            assert!(check_recopy(&previous, &manifest(&changed)).is_err(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn a_failed_pin_restores_the_working_bundle_and_install_record() {
+        let dir = temp("rollback");
+        let target = dir.join("plugin");
+        let stage = dir.join("stage");
+        for (folder, text) in [(&target, "old"), (&stage, "new")] {
+            built(folder);
+            std::fs::write(folder.join("main.js"), text).unwrap();
+            std::fs::write(folder.join(RECORD), text).unwrap();
+        }
+        let pin = read_bundle(&target).unwrap().hash;
+        let result = replace_package(&stage, &target, || {
+            assert_eq!(read_bundle(&target)?.code, "new");
+            Err("pin write failed".into())
+        });
+        assert_eq!(result.unwrap_err(), "pin write failed");
+        assert_eq!(read_bundle(&target).unwrap().hash, pin);
+        assert_eq!(std::fs::read_to_string(target.join(RECORD)).unwrap(), "old");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

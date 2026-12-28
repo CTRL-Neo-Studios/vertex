@@ -16,7 +16,6 @@ export interface Dependency extends Requirement {
 }
 
 export interface Resolution {
-    order: string[]
     off: Map<string, OffReason>
     issues: Map<string, OffReason[]>
     dependencies: Map<string, Dependency[]>
@@ -24,7 +23,7 @@ export interface Resolution {
 
 /** Whether the user has the plugin on: their choice, else the manifest's default (on). */
 export const pluginEnabled = (manifest: PluginManifest, enabled: Readonly<Record<string, boolean>>): boolean =>
-    enabled[manifest.id] ?? manifest.enabledByDefault ?? true
+    Object.hasOwn(enabled, manifest.id) ? enabled[manifest.id]! : manifest.enabledByDefault ?? true
 
 /** The key and its owner both belong in a service diagnostic. For a plugin prerequisite they're the same. */
 export function unavailable({id, provider}: Dependency, kind: 'requirementOff' | 'requirementFailed'): OffReason {
@@ -101,7 +100,6 @@ export function resolvePlugins(
     }
 
     // Optional edges are subscriptions, never startup constraints. Only required edges can block or form cycles.
-    const order: string[] = []
     const done = new Set<string>()
     const stack = new Map<string, number>()
     const path: Dependency[] = []
@@ -128,8 +126,7 @@ export function resolvePlugins(
         }
         stack.delete(id)
         done.add(id)
-        if (!off.has(id)) order.push(id)
     }
     for (const m of candidates) visit(m.id)
-    return {order, off, issues, dependencies}
+    return {off, issues, dependencies}
 }

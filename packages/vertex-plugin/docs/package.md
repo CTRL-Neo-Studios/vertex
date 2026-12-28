@@ -8,7 +8,7 @@ A folder named by the plugin's id:
 | --- | --- |
 | `plugin.json` | The manifest. |
 | `main.js` | One ES module with no imports; its default export is `definePlugin({setup})`. |
-| `styles.css` | Optional. Put in the page when the plugin loads, before its code runs. |
+| `styles.css` | Optional. Installed after import, just before `setup`. Removed on failure or teardown. |
 | `locales/<locale>.json` | Optional. The plugin's strings. |
 | `README.md` | Optional. Shown in the plugin's details in Settings and in the install dialog, as Markdown: no HTML; links open in the browser; images in the plugin's folder draw, others only when the reader asks. Say there what the plugin does, how to use it and what it asks for. |
 | anything else | Assets, read through [`ctx.plugin.assetUrl`](context.md#ctxpluginid-ctxpluginversion-ctxpluginsource-ctxpluginasseturl). |
@@ -33,7 +33,7 @@ Unknown keys are errors; the build lists every problem.
 | `minAppVersion` | Optional. The oldest Vertex it runs in (`0.9.2`, or a pre-release, `1.0.0-beta.2`); an older one keeps it off ([Versions](versions.md#minappversion)). |
 | `windows` | Optional. The kinds of window it runs in: `session` (a workspace or a file), `main` (the start page), `settings`. Default `["session"]`. A plugin with a settings page of its own runs in `settings` too. |
 | `provides` | Optional. One service key for the API offered in setup, e.g. `"companion@1"`. The name follows the plugin id rules. The positive integer after `@` is the contract major, independent of the provider's package version. |
-| `requires` | Optional. Plugin ids or exact service keys (`["bases", "companion@1?"]`). A trailing `?` marks an optional integration. A required service gates setup; Settings explains missing, incompatible, failed or cyclic dependencies. |
+| `requires` | Optional. Plugin ids or exact service keys (`["bases", "companion@1?"]`). A trailing `?` marks an optional integration. Required services gate import. Settings explains missing, incompatible, failed or cyclic dependencies. |
 | `permissions` | Optional. `network`, `secrets`, `files-outside-workspace`, `notifications` ([what each grants](config.md#permissions)). |
 | `enabledByDefault` | Optional. Ignored for a plugin someone installs, which the install turns on. |
 | `config` | Optional. Its settings: `schema` (drawn by Settings), `overridable` (what a workspace may change) ([Config](config.md)). |
@@ -126,5 +126,3 @@ language. Where it says "already translated" (a header button's label, a tab's `
   offers (files through the session, the network through `ctx.http`, the keychain through `ctx.secrets`).
 - **Imports at run time**, besides its own files through `ctx.plugin.assetUrl`: `main.js` has none.
 - **A sandbox.** A plugin runs as Vertex does; users are told so ([Trust](trust.md)).
-- **Another community plugin's typed API.** `ctx.provide` works for any plugin, but `ctx.use` is typed for Vertex's own
-  plugins' APIs only ([`ctx.use`](context.md#ctxprovide-ctxuse-ctxwhenplugin)).

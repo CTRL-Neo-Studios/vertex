@@ -298,7 +298,7 @@
 					"settings": "设置窗口"
 				},
 				"reason": {
-					"off": "已在{window}中关闭：{reason}",
+					"waiting": "正在{window}中等待：{reason}",
 					"optional": "可选集成在{window}中不可用：{reason}",
 					"missing": "未安装 {name}",
 					"requirementOff": "{name} 未在此窗口运行",
@@ -654,6 +654,10 @@
 			"drawFailed": "{name} 无法绘制此内容",
 			"updatesWaiting": "有插件更新等待处理（{count}）",
 			"review": "查看",
+			"reloadBlocked": "已推迟重新加载插件",
+			"reloadSaveFailed": "无法保存更改或会话。请检查文件后重试。",
+			"reloadEditing": "请先完成编辑，保存或关闭自定义查看器后再重新加载。",
+			"retryReload": "重试重新加载",
 			"workspaceChanged": "此工作区的插件是新的或已更改（{count}）",
 			"workspaceMissing": "此工作区使用了此设备没有的插件（{count}）",
 			"windowMissing": "此窗口的插件没有在这里运行。"

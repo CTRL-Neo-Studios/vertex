@@ -78,7 +78,12 @@ so a plugin that declares one sets `minAppVersion` to the first Vertex with them
 1.8.0 adds `ctx.views.paneRule` and its types (`PaneRuleDef`, `PaneRuleProps`), for Vertex's own plugins: an
 installed plugin can't use it, so nothing changes for one.
 
-Unreleased: versioned [services](context.md#other-plugins) use a separate contract major. Change the key for an
+Unreleased: the new host keeps `apiVersion: 1`. Existing `definePlugin` bundles need no Cordis import or rebuild.
+A new plugin using [lifetimes](context.md#lifetimes) needs a host with those additions. Set `minAppVersion` to
+the first release containing them before distributing it. Vertex checks the API and minimum version before import;
+an incompatible installed plugin appears in Settings with the reason.
+
+Versioned [services](context.md#other-plugins) use a separate contract major. Change the key for an
 incompatible API; a provider declaring `companion@2` cannot satisfy `companion@1`. A provider must implement
 the whole contract for its key. Make new optional members detectable before calling them. Older presets and
 Vertex builds reject `provides` and service keys in `requires`; use a matching SDK and host.

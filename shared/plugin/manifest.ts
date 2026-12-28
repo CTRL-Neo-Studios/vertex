@@ -139,7 +139,7 @@ const FIELD_KEYS: Record<ConfigField['type'], string[]> = {
 function validateField(f: unknown, at: string, errors: string[]) {
     if (!isObject(f)) return void errors.push(`${at} must be an object`)
     const type = f.type as ConfigField['type']
-    if (!(type in FIELD_KEYS)) return void errors.push(`${at}.type must be one of ${Object.keys(FIELD_KEYS).join(', ')}`)
+    if (!isString(type) || !Object.hasOwn(FIELD_KEYS, type)) return void errors.push(`${at}.type must be one of ${Object.keys(FIELD_KEYS).join(', ')}`)
     for (const key of Object.keys(f)) {
         if (!['key', 'type', 'label', 'description', 'info', 'default', ...FIELD_KEYS[type]].includes(key)) errors.push(`${at} has an unknown key "${key}"`)
     }

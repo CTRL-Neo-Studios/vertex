@@ -19,6 +19,13 @@ describe('validateManifest', () => {
         }
     })
 
+    it('reports malformed field types instead of aborting discovery of unrelated plugins', () => {
+        for (const type of ['constructor', ['text'], {}]) {
+            const result = validateManifest({...valid, config: {schema: [{type, key: 'bad', label: 'Bad', default: ''}]}})
+            expect(result.ok ? [] : result.errors).toEqual([expect.stringContaining('config.schema[0]')])
+        }
+    })
+
     it('refuses an API newer than this build', () => {
         const result = validateManifest({...valid, apiVersion: API_VERSION + 1})
         expect(result.ok).toBe(false)

@@ -42,22 +42,34 @@ export function useAppSessionPersistence(session: ActiveSession) {
         }
     }
 
-    let pending: Promise<void> = Promise.resolve()
-    let lastWritten = ''
+    let pending = Promise.resolve(true)
+    let lastQueued = ''
     // Set once the window starts closing so teardown (clearTabs/clearIndex) cannot overwrite the saved state.
     let frozen = false
 
     function persist() {
         const appSession = $asesh.getCurrentAppSession()
-        if (frozen || !appSession) return pending
+        if (frozen || !appSession) return Promise.resolve(false)
         const context = snapshot()
         const serialized = JSON.stringify(context)
-        if (serialized === lastWritten) return pending
-        lastWritten = serialized
-        pending = pending
+        if (serialized === lastQueued) return pending
+        lastQueued = serialized
+        const request: Promise<boolean> = pending
             .then(() => $asesh.updateAppSession(appSession.uuid, {context}))
-            .catch(e => console.error('[useAppSessionPersistence] failed to persist session', e))
-        return pending
+            .then(() => true, error => {
+                if (pending === request) lastQueued = ''
+                console.error('[useAppSessionPersistence] failed to persist session', error)
+                return false
+            })
+        pending = request
+        return request
+    }
+
+    /** A reload needs a successful write, and the tabs must still match what that write captured. */
+    async function flush() {
+        const request = persist()
+        if (!await request) throw new Error('Could not persist the session before reloading')
+        return !frozen && pending === request && JSON.stringify(snapshot()) === lastQueued
     }
 
     const persistSoon = useDebounceFn(persist, 300)
@@ -88,6 +100,5 @@ export function useAppSessionPersistence(session: ActiveSession) {
         }
     }
 
-    /** Writes the latest state now (a window about to reload). */
-    return {start, registerCloseHandlers, flush: persist}
+    return {start, registerCloseHandlers, flush}
 }

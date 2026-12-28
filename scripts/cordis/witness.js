@@ -2,7 +2,8 @@
 const modules = globalThis.__vertexModules
 export default modules['@type32/vertex-plugin'].definePlugin({
     setup(ctx) {
-        globalThis.r0Witness = {
+        globalThis.cordisWitness = {
+            preview: () => ctx.use('preview@1')?.revision,
             bases: ctx.use('bases'),
             ref: modules.vue.ref,
             EditorView: modules['@codemirror/view'].EditorView,

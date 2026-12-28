@@ -492,8 +492,8 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
 
 export interface PluginDefinition<Config = Record<string, unknown>> {
     /**
-     * Runs once per window. Synchronous: what it registers belongs to the plugin's effect scope, which an `await` would
-     * leave. Async work belongs in what it registers (commands, `onSession`).
+     * Runs synchronously once per activation, after required services are available. Use `ctx.lifetime.task`
+     * or `onSession` for async work. A required service replacement starts a fresh activation.
      */
     setup(ctx: PluginContext<Config>): void
 }

@@ -8,15 +8,9 @@ const resolve = (plugins: PluginManifest[], off: string[] = [], installed: strin
     resolvePlugins(plugins, m => !off.includes(m.id), new Set([...plugins.map(p => p.id), ...installed]))
 
 describe('resolvePlugins', () => {
-    it('orders each plugin after what it requires, keeping the given order otherwise', () => {
-        const {order, off} = resolve([plugin('chat', ['ai']), plugin('git', ['ai?']), plugin('ai'), plugin('canvas')])
-        expect(order).toEqual(['ai', 'chat', 'git', 'canvas'])
-        expect(off.size).toBe(0)
-    })
-
     it('turns off a plugin whose requirement is missing, and what requires it', () => {
-        const {order, off} = resolve([plugin('chat', ['ai']), plugin('assistant', ['chat']), plugin('canvas')])
-        expect(order).toEqual(['canvas'])
+        const {off} = resolve([plugin('chat', ['ai']), plugin('assistant', ['chat']), plugin('canvas')])
+        expect(off.has('canvas')).toBe(false)
         expect(off.get('chat')).toEqual({kind: 'missing', requirement: 'ai'})
         expect(off.get('assistant')).toEqual({kind: 'requirementOff', requirement: 'chat'})
     })
@@ -29,32 +23,30 @@ describe('resolvePlugins', () => {
     })
 
     it('turns off every plugin of a cycle, and what requires them', () => {
-        const {order, off} = resolve([plugin('a', ['b']), plugin('b', ['c']), plugin('c', ['a']), plugin('d', ['a']), plugin('e')])
-        expect(order).toEqual(['e'])
+        const {off} = resolve([plugin('a', ['b']), plugin('b', ['c']), plugin('c', ['a']), plugin('d', ['a']), plugin('e')])
+        expect(off.has('e')).toBe(false)
         for (const id of ['a', 'b', 'c']) expect(off.get(id)).toEqual({kind: 'cycle', cycle: ['a', 'b', 'c']})
         expect(off.get('d')).toEqual({kind: 'requirementOff', requirement: 'a'})
     })
 
     it('ignores an optional requirement that is off, and breaks cycles through optional ones', () => {
-        const {order, off} = resolve([plugin('git', ['ai?']), plugin('ai'), plugin('x', ['y?']), plugin('y', ['x?'])], ['ai'])
-        expect(new Set(order)).toEqual(new Set(['git', 'y', 'x']))
-        expect(off.has('git')).toBe(false)
+        const {off} = resolve([plugin('git', ['ai?']), plugin('ai'), plugin('x', ['y?']), plugin('y', ['x?'])], ['ai'])
+        expect([...off.keys()]).toEqual(['ai'])
     })
 
-    it('never lets an optional return edge invert a chain of prerequisites', () => {
+    it('keeps a chain with an optional return edge eligible in any discovery order', () => {
         const a = plugin('a', ['b?']), b = plugin('b', ['c']), c = plugin('c', ['a'])
         for (const entries of [[a, b, c], [b, a, c], [c, b, a]]) {
-            expect(resolve(entries).order).toEqual(['a', 'c', 'b'])
+            expect(resolve(entries).off.size).toBe(0)
         }
     })
 
     it('names the service keys as well as the plugins in a required cycle', () => {
-        const {order, off} = resolve([
+        const {off} = resolve([
             plugin('a', ['draw@1'], {provides: 'render@2'}),
             plugin('b', ['render@2'], {provides: 'draw@1'}),
             plugin('c', ['render@2']),
         ])
-        expect(order).toEqual([])
         for (const id of ['a', 'b']) expect(off.get(id)).toEqual({
             kind: 'cycle', cycle: ['a', 'b'], services: ['draw@1', 'render@2'],
         })
@@ -74,10 +66,10 @@ describe('resolvePlugins', () => {
         expect(mismatch.issues.get('optional')).toEqual([reason])
         const conflict = resolve([consumer, optional, two, one])
         const duplicate = {kind: 'duplicate', service: 'renderer', providers: ['one', 'two']}
-        expect(conflict.order).toEqual(['optional'])
+        expect(conflict.off.has('optional')).toBe(false)
         for (const id of ['one', 'two', 'consumer']) expect(conflict.off.get(id)).toEqual(duplicate)
         expect(conflict.issues.get('optional')).toEqual([duplicate])
-        expect(resolve([consumer, one, two], ['two']).order).toEqual(['one', 'consumer'])
+        expect([...resolve([consumer, one, two], ['two']).off.keys()]).toEqual(['two'])
     })
 })
 
@@ -87,5 +79,6 @@ describe('pluginEnabled', () => {
         expect(pluginEnabled(plugin('a', [], {enabledByDefault: false}), {})).toBe(false)
         expect(pluginEnabled(plugin('a', [], {enabledByDefault: false}), {a: true})).toBe(true)
         expect(pluginEnabled(plugin('a'), {a: false})).toBe(false)
+        expect(pluginEnabled(plugin('constructor', [], {enabledByDefault: false}), {})).toBe(false)
     })
 })

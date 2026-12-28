@@ -555,16 +555,22 @@ impl AppState {
                 *guard = Some(trust);
             }
             let trust = guard.as_mut().unwrap();
-            let before = persist.then(|| trust.clone());
-            let out = f(trust)?;
-            let saved = before.is_some_and(|b| b != *trust).then(|| trust.clone());
-            if let Some(trust) = &saved {
-                write_json(app, TRUST_FILE, trust)?;
+            if !persist {
+                return f(trust);
             }
-            (out, saved)
+            let mut next = trust.clone();
+            let out = f(&mut next)?;
+            if next == *trust {
+                return Ok(out);
+            }
+            // A failed write must not accept a plugin in memory or lose the old copy's pin.
+            write_json(app, TRUST_FILE, &next)?;
+            *trust = next.clone();
+            (out, next)
         };
-        if let Some(trust) = saved {
-            changed(app, EVENT_TRUST_CHANGED, trust)?;
+        // The pin is durable. A notification failure must not roll back only the plugin files.
+        if let Err(e) = changed(app, EVENT_TRUST_CHANGED, saved) {
+            eprintln!("[trust] couldn't notify windows: {e}");
         }
         Ok(out)
     }

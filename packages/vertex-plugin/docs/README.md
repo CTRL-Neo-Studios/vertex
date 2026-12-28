@@ -5,8 +5,9 @@ loads it at runtime in its windows, where it adds what it registers: panel views
 commands, editor syntax and widgets, settings pages. It's written in TypeScript and Vue against this package,
 `@type32/vertex-plugin`, whose types are the contract and whose Vite preset builds the folder.
 
-Vertex's own features are plugins on the same contract (Files, Canvas, Bases, Git, Chat…), so what they do, a plugin
-can do.
+Vertex's own features (Files, Canvas, Bases, Git, Chat…) use the same contribution points. Some also use native
+code that installed plugins cannot ship. Cordis manages activation inside Vertex; plugins use the SDK, not a
+second copy of Cordis. A plugin can [offer a typed service](context.md#other-plugins) without an SDK release.
 
 | Page | What's in it |
 | --- | --- |

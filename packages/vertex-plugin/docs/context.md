@@ -1,7 +1,9 @@
 # The plugin's context
 
-`main.js` default-exports `definePlugin({setup})`. Vertex calls `setup(ctx)` once in each window the plugin runs in
-(`plugin.json`'s `windows`), with `ctx: PluginContext`.
+`main.js` default-exports `definePlugin({setup})`. Vertex calls `setup(ctx)` once per activation in a window
+(`plugin.json`'s `windows`), with `ctx: PluginContext`. Required services must be ready before Vertex imports the
+entry. Losing one ends that activation; its replacement starts a fresh one. Keep side effects in `setup`, not
+at module scope. Independent plugins can finish loading in either order.
 
 ```ts
 import {definePlugin} from '@type32/vertex-plugin'
@@ -17,8 +19,8 @@ export default definePlugin<Config>({
 })
 ```
 
-- **`setup` is synchronous.** What it registers belongs to the plugin and is removed when the plugin stops; an `await`
-  would leave that. Do async work inside what it registers (a command's `run`, `onSession`). A `setup` that throws, or
+- **`setup` is synchronous.** What it registers belongs to the plugin and is removed when the plugin stops. Start
+  async work with [`ctx.lifetime.task`](#lifetimes) or `onSession`. A `setup` that throws, or
   returns a promise, fails the plugin: it's stopped and the user is told "{name} couldn't start".
 - **Every registration returns what removes it.** Rarely needed: everything goes when the plugin stops, and what's
   registered in an `onSession` callback goes with the session.

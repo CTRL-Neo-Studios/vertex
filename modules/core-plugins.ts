@@ -11,7 +11,7 @@ interface CorePlugin {
 }
 
 /** Every `layers/<id>/` with a `plugin.json`, validated; a bad one stops the build with what's wrong. */
-function findCorePlugins(roots: string[]): CorePlugin[] {
+function findCorePlugins(roots: string[], appVersion: string): CorePlugin[] {
     const found: CorePlugin[] = []
     for (const root of roots) {
         const file = join(root, 'plugin.json')
@@ -23,7 +23,7 @@ function findCorePlugins(roots: string[]): CorePlugin[] {
         } catch (error) {
             throw new Error(`${where}: ${error instanceof Error ? error.message : String(error)}`, {cause: error})
         }
-        const result = validateManifest(raw)
+        const result = validateManifest(raw, appVersion)
         if (!result.ok) throw new Error(`${where}:\n  - ${result.errors.join('\n  - ')}`)
         const folder = basename(root.replace(/\/+$/, ''))
         if (result.manifest.id !== folder) throw new Error(`${where}: "id" is "${result.manifest.id}" but the folder is "${folder}"`)
@@ -43,14 +43,15 @@ export default defineNuxtModule({
         const layersDir = join(nuxt.options.rootDir, 'layers')
         const roots = () => getLayerDirectories(nuxt).map(l => l.root).filter(root => root.startsWith(layersDir))
         // Fail at startup, not at the first page load.
-        findCorePlugins(roots())
+        const {version} = JSON.parse(readFileSync(join(nuxt.options.rootDir, 'src-tauri/tauri.conf.json'), 'utf8'))
+        findCorePlugins(roots(), version)
         // A manifest says which windows a plugin runs in and what it requires: a change restarts Nuxt.
         nuxt.options.watch.push(join(layersDir, '*/plugin.json'))
 
         addTemplate({
             filename: TEMPLATE,
             getContents: () => {
-                const lines = findCorePlugins(roots()).map(({manifest, root}) =>
+                const lines = findCorePlugins(roots(), version).map(({manifest, root}) =>
                     `  {manifest: ${JSON.stringify(manifest)}, source: 'core', load: () => import(${JSON.stringify(join(root, 'app/plugin'))})},`)
                 return `export const corePlugins = [\n${lines.join('\n')}\n]\n`
             },

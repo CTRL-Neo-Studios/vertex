@@ -13,7 +13,8 @@ import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 import {SHOWN_VIEWER, viewerFor} from "~/utils/viewers";
-import {pluginSession} from "~/utils/plugins/runtime";
+import {contributionPlugin, pluginSession} from "~/utils/plugins/runtime";
+import {SESSION_SAVES} from "~/utils/sessionSaves";
 
 /**
  * The editor for one open file, in either session mode. The viewer is the registered one for its extension
@@ -21,7 +22,9 @@ import {pluginSession} from "~/utils/plugins/runtime";
  */
 const $route = useRoute()
 const sessionId = computed(() => $route.params.sessionId as string)
-const tabId = computed(() => $route.params.tabId as string)
+// Keyed by tab. A delayed save still belongs to this file after the route changes.
+const tabId = $route.params.tabId as string
+const saves = inject(SESSION_SAVES)!
 const session = useActiveSessions().getSession(sessionId)
 const mode: SessionMode = session?.workspaceSession ? 'workspace' : 'singlespace'
 
@@ -34,23 +37,28 @@ const $tools = useActiveWorkspaceTools(session)
 const {closeTab, activeTabUuid, getActiveTab, isTabOpened, setTabSavedState, tabs} = useActiveTabs(session)
 const {content} = useActiveEditorContent(session, getActiveTab(tabId))
 
-const file = computed(() => $index.getFileByUuid(tabId.value))
+const file = computed(() => $index.getFileByUuid(tabId))
 const fullFilePath = computed(() => file.value?.fullPath)
 const displayPath = computed(() => (mode === 'workspace' ? file.value?.relativePath : file.value?.fullPath) ?? '')
 const fileExt = computed(() => getFileExtensionFromPath(fullFilePath.value ?? ''))
 const viewer = computed(() => viewerFor(fileExt.value, mode))
 
-const isContentSaved = ref(true)
+const isContentSaved = computed(() => getActiveTab(tabId)?.changesSaved ?? true)
 const isContentLoaded = ref(false)
 const renaming = ref(false)
 const fileName = ref(fileNameFromPath(fullFilePath.value ?? '', true))
 const INVALID_CHARS = /[\\/:*?"<>|]/
 
-watch(isContentSaved, v => setTabSavedState(tabId, v))
+// A plugin viewer can hold edits it hasn't emitted yet. There is no SDK flush hook for those.
+const composing = ref(false)
+let disposed = false
+const blocksReload = () => composing.value || renaming.value || fileName.value !== fileNameFromPath(fullFilePath.value ?? '', true)
+    || !!(viewer.value && contributionPlugin(viewer.value))
+saves.blockers.add(blocksReload)
 // Status items draw once the session is handed to plugins (`pluginSession()`), so they always get it.
 provide(SHOWN_VIEWER, {viewer, status: computed(() => {
     const session = pluginSession()
-    return session && {text: content.value, filePath: displayPath.value, fileId: tabId.value, session}
+    return session && {text: content.value, filePath: displayPath.value, fileId: tabId, session}
 })})
 
 const setText = (value: string) => { content.value = value }
@@ -59,12 +67,14 @@ const viewerProps = computed((): ViewerProps | ViewerMountProps => {
         sessionId: sessionId.value,
         // Drawn only once it's set (the template waits).
         session: pluginSession()!,
-        fileId: tabId.value,
+        fileId: tabId,
         filePath: displayPath.value,
         fileName: fileName.value,
         'onUpdate:fileName': value => { fileName.value = value },
         contentSaved: isContentSaved.value,
-        'onUpdate:contentSaved': value => { isContentSaved.value = value },
+        'onUpdate:contentSaved': value => {
+            if (!value || !saves.dirty(tabId)) setTabSavedState(tabId, value)
+        },
         renaming: renaming.value,
         disabled: !isContentLoaded.value,
         assetUrl: fileUrl(fullFilePath.value ?? ''),
@@ -79,30 +89,41 @@ async function goToTab(uuid?: string | null) {
     await (mode === 'workspace' ? $navi.toWorkspaceTab(sessionId, tab) : tab ? $navi.toSinglespaceTab(sessionId, tab) : $navi.toSinglespaceEmptyTab(sessionId))
 }
 
-// The file's text as this tab last read or wrote it. Loading and reloading set `content` too; only a change is written,
-// so opening a file never rewrites it.
-let diskText: string | undefined
-
-debouncedWatch(content, async () => {
-    if (!isContentLoaded.value || !viewer.value?.loadsText) return
-    if (content.value === diskText) return void (isContentSaved.value = true)
-    isContentSaved.value = false
+async function writeText(text: string) {
     await until(renaming).toBe(false)
+    // saveContent skips files no longer in the index. That is not a successful save for a pending edit.
+    if (!$index.getFileByUuid(tabId)?.fullPath) throw new Error(t('app.editor.ui.saveFailed'))
+    await $tools.saveContent(tabId, text)
+}
+
+async function autosave() {
     try {
-        const text = content.value
-        await $tools.saveContent(tabId.value, text)
-        diskText = text
-        isContentSaved.value = true
+        await saves.save(tabId)
     } catch (error) {
         // Keep the tab marked unsaved so the user knows; previously a failed write was silent.
         console.error('[SessionTab] autosave failed', error)
         $qt.error(t('app.editor.ui.saveFailed'), String(error))
     }
-}, {debounce: 500, maxWait: 1000})
+}
+const saveSoon = useDebounceFn(() => !disposed && autosave(), 500, {maxWait: 1000})
+let revision = 0
+// Register each change immediately. Only the disk write waits for debounce.
+watch(content, text => {
+    if (!isContentLoaded.value || !viewer.value?.loadsText) return
+    revision++
+    saves.edit(tabId, text, writeText)
+    void saveSoon()
+}, {flush: 'sync'})
 
 onMounted(async () => {
-    if (!isTabOpened(tabId.value)) return goToTab()
-    if (viewer.value?.loadsText && fullFilePath.value) content.value = diskText = await readTextFile(fullFilePath.value)
+    if (!isTabOpened(tabId)) return goToTab()
+    // Reopening a tab with a failed or outstanding write must not replace its buffer with the older disk copy.
+    if (viewer.value?.loadsText && fullFilePath.value && !saves.dirty(tabId)) {
+        const text = await readTextFile(fullFilePath.value)
+        if (disposed) return
+        if (!saves.dirty(tabId)) content.value = text
+    }
+    if (saves.dirty(tabId)) setTabSavedState(tabId, false)
     isContentLoaded.value = true
 })
 
@@ -112,14 +133,16 @@ const unsubscribe = $index.on(async (event) => {
         if (mode === 'singlespace') return $win.getCurrentAppWindow().close()
         const removed = event.removedNodes.map(n => n.uuid)
         removed.forEach(uuid => closeTab(uuid))
-        if (removed.includes(tabId.value)) await goToTab(tabs.value.length ? activeTabUuid.value : undefined)
+        if (removed.includes(tabId)) await goToTab(tabs.value.length ? activeTabUuid.value : undefined)
     } else if (event.type === 'modify' && event.path === current) {
         // Changed by another program. Reload only if nothing is unsaved here, so no edits are lost.
-        if (!isContentSaved.value || !viewer.value?.loadsText) return
+        if (!isContentLoaded.value || !isContentSaved.value || !viewer.value?.loadsText) return
+        const before = revision
         const fresh = await readTextFile(event.path)
-        if (fresh === content.value) return
+        if (disposed || !isContentSaved.value || revision !== before || fresh === content.value) return
+        revision++
         isContentLoaded.value = false
-        content.value = diskText = fresh
+        content.value = fresh
         await nextTick()
         isContentLoaded.value = true
     } else if (event.type === 'rename' && event.newPath === current) {
@@ -127,7 +150,12 @@ const unsubscribe = $index.on(async (event) => {
     }
 })
 
-onBeforeUnmount(unsubscribe)
+onBeforeUnmount(() => {
+    disposed = true
+    unsubscribe()
+    saves.blockers.delete(blocksReload)
+    if (saves.dirty(tabId)) void autosave()
+})
 
 async function onRename(oldValue: string) {
     if (!fileName.value || INVALID_CHARS.test(fileName.value) || fileName.value === oldValue) {
@@ -136,7 +164,7 @@ async function onRename(oldValue: string) {
     }
     renaming.value = true
     try {
-        await $tools.renameFile(tabId.value, fileName.value)
+        await $tools.renameFile(tabId, fileName.value)
     } catch (error) {
         console.error('[SessionTab] rename failed', error)
         $qt.error(t('app.generic.ui.renameFailed'), String(error))
@@ -148,7 +176,7 @@ async function onRename(oldValue: string) {
 </script>
 
 <template>
-    <div class="w-full h-full relative">
+    <div class="w-full h-full relative" @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
         <div v-if="!isContentLoaded || !pluginSession()" class="h-full max-h-svh w-full flex items-center justify-center">
             <UIcon name="i-lucide-loader-circle" class="text-muted animate-spin size-6"/>
         </div>

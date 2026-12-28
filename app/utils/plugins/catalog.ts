@@ -43,8 +43,9 @@ export interface Listed extends InstalledOrigin {
     scope: 'global' | 'workspace'
     manifest: unknown
     error: string | null
-    /** A workspace's plugin: the hash of its files now, and the trust path accepting it pins. */
+    /** The bundle read with this manifest, or null when unreadable. */
     hash: string | null
+    /** The trust path accepting a workspace's plugin pins. */
     pinPath: string | null
     /** A workspace's plugin: its folder is trusted and it's pinned with `hash`. */
     accepted: boolean
@@ -74,7 +75,8 @@ interface PluginCode {
 /** A listed plugin checked as at install (`checkPluginFolder`): `errors` is empty when it may load. */
 function checkListed(listed: Listed, appVersion: string, coreIds: ReadonlySet<string>): { manifest?: PluginManifest, errors: string[] } {
     const result = checkPluginFolder(listed.id, listed.manifest, listed.error, appVersion, coreIds)
-    return result.ok ? {manifest: result.manifest, errors: []} : {errors: result.errors}
+    if (!result.ok) return {errors: result.errors}
+    return listed.hash ? {manifest: result.manifest, errors: []} : {errors: ['The plugin bundle could not be read']}
 }
 
 const global = shallowRef<readonly PluginEntry[]>([])
@@ -121,15 +123,22 @@ export function missingPlugins(enabled: Readonly<Record<string, boolean | undefi
     return Object.entries(enabled ?? {}).filter(([id, on]) => on === true && !known.has(id)).map(([id]) => id)
 }
 
-/** CSS belongs to a successful load's activation, not to a fetch or an import that can still fail. */
-async function loadCode(id: string, app: App, inWorkspace: boolean, signal: AbortSignal) {
-    const {code, styles} = await vertexInvoke<PluginCode>('plugin_read', {id, workspace: inWorkspace})
-    signal.throwIfAborted()
-    // Fetched only where a community plugin runs: the shared modules' chunk holds whole packages.
-    const {importPluginCode} = await import('~/utils/plugins/community')
-    signal.throwIfAborted()
-    const module = await importPluginCode(code, app, signal)
-    return {default: module.default as PluginDefinition, styles}
+/** Keep the validated manifest paired with its bundle, even across an update or a new workspace acceptance. */
+function entry(app: App, manifest: PluginManifest, {id, scope, hash}: Listed): PluginEntry {
+    return {
+        manifest: {...manifest, enabledByDefault: false},
+        source: scope,
+        async load(signal) {
+            const bundle = await vertexInvoke<PluginCode>('plugin_read', {id, workspace: scope === 'workspace'})
+            signal.throwIfAborted()
+            if (bundle.hash !== hash) throw new Error(`${id} changed since it was listed`)
+            // Fetched only where a community plugin runs: the shared modules' chunk holds whole packages.
+            const {importPluginCode} = await import('~/utils/plugins/community')
+            signal.throwIfAborted()
+            const module = await importPluginCode(bundle.code, app, signal)
+            return {default: module.default as PluginDefinition, styles: bundle.styles}
+        },
+    }
 }
 
 /**
@@ -144,10 +153,12 @@ export async function loadInstalledPlugins(app: App, i18n: StringsTarget, root: 
     const entries: PluginEntry[] = []
     const failed: BrokenPlugin[] = []
     const own: WorkspacePlugin[] = []
+    const trusted: PluginEntry[] = []
     for (const item of listed) {
         const {manifest, errors} = checkListed(item, appVersion, coreIds)
         if (item.scope === 'workspace') {
             own.push({listed: item, manifest, errors})
+            if (manifest && item.accepted) trusted.push(entry(app, manifest, item))
             continue
         }
         if (!manifest) {
@@ -155,17 +166,13 @@ export async function loadInstalledPlugins(app: App, i18n: StringsTarget, root: 
             failed.push({id: item.id, name: typeof name === 'string' ? name : undefined, errors})
             continue
         }
-        entries.push({manifest: {...manifest, enabledByDefault: false}, source: 'global', load: signal => loadCode(item.id, app, false, signal)})
+        entries.push(entry(app, manifest, item))
     }
     runsWorkspace.value = runs
     global.value = entries
     broken.value = failed
     workspace.value = own
-    accepted.value = own.filter(p => p.manifest && p.listed.accepted).map(p => ({
-        manifest: {...p.manifest!, enabledByDefault: false},
-        source: 'workspace',
-        load: (signal: AbortSignal) => loadCode(p.listed.id, app, true, signal),
-    }))
+    accepted.value = trusted
     origins.value = Object.fromEntries(listed.filter(i => i.scope === 'global').map(({id, record, claimed}) => [id, {record, claimed}]))
     const loadable = new Set([...entries, ...accepted.value].map(e => `${e.source}:${e.manifest.id}`))
     for (const item of listed.filter(i => loadable.has(`${i.scope}:${i.id}`))) {

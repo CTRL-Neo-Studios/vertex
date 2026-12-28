@@ -215,6 +215,27 @@ mod tests {
     }
 
     #[test]
+    fn switching_service_providers_does_not_transfer_file_grants() {
+        let catalog = [
+            manifest(json!({"id": "wide", "windows": ["main"], "provides": "reader@1", "permissions": ["files-outside-workspace"]})),
+            manifest(json!({"id": "limited", "windows": ["main"], "provides": "reader@1", "permissions": ["network"]})),
+            manifest(json!({"id": "consumer", "windows": ["main"], "requires": ["reader@1"]})),
+        ];
+        // Main has no base file root: any file content grant here must come from the selected plugin.
+        let mut wide = Granted::new(&catalog, json!({"plugins":{"enabled":{"limited":false}}}));
+        let mut limited = Granted::new(&catalog, json!({"plugins":{"enabled":{"wide":false}}}));
+        let mut off = Granted::new(&catalog, json!({"plugins":{"enabled":{"wide":false,"limited":false}}}));
+        for command in ["plugin:fs|read_text_file", "plugin:fs|write_text_file"] {
+            assert!(wide.allows(command, "main"));
+            assert!(!limited.allows(command, "main"));
+            assert!(!off.allows(command, "main"));
+        }
+        assert!(limited.allows("plugin:vertex|http_fetch", "main"));
+        assert!(!wide.allows("plugin:vertex|http_fetch", "main"));
+        assert!(!off.allows("plugin:vertex|http_fetch", "main"));
+    }
+
+    #[test]
     fn a_plugins_permissions_reach_the_windows_it_runs_in() {
         let fetcher = |permissions: Value| [manifest(json!({"id": "fetcher", "windows": ["main"], "permissions": permissions}))];
         let mut without = Granted::new(&fetcher(json!([])), json!({}));

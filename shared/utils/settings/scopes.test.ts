@@ -48,6 +48,12 @@ describe('plugins in a workspace', () => {
         expect(effectiveSettings(withPlugins, local, true, allowlist).plugins.enabled).toEqual({git: true, ai: false})
     })
 
+    it('does not mistake an inherited property for a workspace plugin switch', () => {
+        const path = 'plugins.enabled.constructor'
+        expect(isOverridden({plugins: {enabled: {}}}, path)).toBe(false)
+        expect(isOverridden(withAt({}, path, false), path)).toBe(true)
+    })
+
     it('overrides only the config keys the manifest declares, the trusted-only ones in a trusted workspace', () => {
         const local = {plugins: {config: {graph: {depth: 5, physics: 'fast', colors: {tags: 'blue'}}}}} as never
         expect(effectiveSettings(withPlugins, local, false, allowlist).plugins.config).toEqual({graph: {depth: 5, physics: 'slow', colors: {tags: 'red'}}})

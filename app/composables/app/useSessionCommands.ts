@@ -1,7 +1,6 @@
 import type {ActiveSession} from "#shared/types/active/sessions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
-import {useActiveWorkspaceTools} from "~/composables/active/useActiveWorkspaceTools";
-import {useActiveEditorContent} from "~/composables/active/editor/useActiveEditorContent";
+import type {SessionSaves} from "~/utils/sessionSaves";
 import {useCommands} from "~/composables/app/useAppWindowMenu";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import NewFileModal from "~/components/Modals/NewFileModal.vue";
@@ -14,13 +13,12 @@ import {usePanels} from "~/composables/active/usePanels";
  * Commands that act on the open session (tabs, save, new folder, New for each file type that offers it). Registered
  * by the session layout, so they are enabled exactly while a session window shows a session.
  */
-export function useSessionCommands(session?: ActiveSession) {
+export function useSessionCommands(session: ActiveSession | undefined, saveTab: SessionSaves['save']) {
     const route = useRoute()
     const {t} = useI18n()
     const $navi = useAppNavigator()
-    const $tools = useActiveWorkspaceTools(session)
     const $qt = useQuickToasts()
-    const {tabs, activeTabUuid, closeTab, clearTabs, getActiveTab, setTabSavedState} = useActiveTabs(session)
+    const {tabs, activeTabUuid, closeTab, clearTabs, getActiveTab} = useActiveTabs(session)
     const newFileModal = useOverlay().create(NewFileModal)
     const isWorkspace = !!session?.workspaceSession
     const tabId = () => route.params.tabId as string | undefined
@@ -37,10 +35,8 @@ export function useSessionCommands(session?: ActiveSession) {
     async function save() {
         const id = tabId()
         if (!id) return
-        const {content} = useActiveEditorContent(session, getActiveTab(id))
         try {
-            await $tools.saveContent(id, content.value)
-            setTabSavedState(id, true)
+            await saveTab(id)
         } catch (error) {
             $qt.error(t('app.editor.ui.saveFailed'), String(error))
         }

@@ -70,6 +70,14 @@ describe('createPluginHost', () => {
         expect(host.states.get('chat')).toEqual({status: 'active'})
     })
 
+    it('uses the installed id even when Cordis elides the component display name', async () => {
+        const {host, log} = setup({apply: {setup: ctx => ctx.provide({})}, consumer: {manifest: {requires: ['apply']}}})
+        await host.apply(allOn)
+        expect(log).toEqual(['apply', 'consumer'])
+        expect(host.states.get('apply')?.status).toBe('active')
+        await host.stop()
+    })
+
     it('only starts plugins made for its window', async () => {
         const {host, log} = setup({main: {manifest: {windows: ['main']}}, both: {manifest: {windows: ['main', 'session']}}})
         await host.apply(allOn)
@@ -85,7 +93,7 @@ describe('createPluginHost', () => {
         })
         await host.apply(allOn)
         expect(host.states.get('broken')).toEqual({status: 'failed', error: 'boom'})
-        expect(host.states.get('dependent')).toEqual({status: 'off', reason: {kind: 'requirementFailed', requirement: 'broken'}})
+        expect(host.states.get('dependent')).toEqual({status: 'waiting', reason: {kind: 'requirementFailed', requirement: 'broken'}})
         expect(host.states.get('fine')).toEqual({status: 'active'})
         expect([...commands.keys()]).toEqual(['fine:y'])
         expect(onFailed).toHaveBeenCalledOnce()
@@ -342,6 +350,65 @@ describe('createPluginHost', () => {
         await host.stop()
     })
 
+    it('starts independent entries while a required provider loads, never importing a switched-off waiter', async () => {
+        const {host, onFailed} = setup({})
+        const entered = Promise.withResolvers<undefined>()
+        const gate = Promise.withResolvers<undefined>()
+        const read = vi.fn(async () => ({default: {setup() {}}}))
+        const manifest = (id: string) => ({id, name: id, version: '1', apiVersion: 1})
+        host.setEntries([
+            {manifest: {...manifest('reader'), requires: ['store@1']}, source: 'global', load: read},
+            {manifest: {...manifest('storage'), provides: 'store@1'}, source: 'workspace', async load() {
+                await gate.promise
+                return {default: {setup: ctx => ctx.provide({})}}
+            }},
+            {manifest: manifest('editor'), source: 'core', load: async () => ({default: {setup() { entered.resolve(undefined) }}})},
+        ])
+        const first = host.apply(allOn)
+        await entered.promise
+        expect(host.states.get('reader')?.status).toBe('waiting')
+        const second = host.apply(m => m.id !== 'reader')
+        gate.resolve(undefined)
+        await Promise.all([first, second])
+        expect(host.states.get('reader')?.status).toBe('off')
+        expect(read).not.toHaveBeenCalled()
+        await host.apply(allOn)
+        expect(read).toHaveBeenCalledOnce()
+        expect(onFailed).not.toHaveBeenCalled()
+        await host.stop()
+    })
+
+    it('cancels a dependent import on withdrawal without failing its replacement', async () => {
+        const {host, onFailed} = setup({})
+        const entered = Promise.withResolvers<AbortSignal>()
+        const setupConsumer = vi.fn()
+        let first = true
+        const base = {name: 'Service', version: '1', apiVersion: 1}
+        host.setEntries([
+            {manifest: {...base, id: 'reader', requires: ['disk']}, source: 'global', async load(signal) {
+                if (first) {
+                    first = false
+                    entered.resolve(signal)
+                    await new Promise(resolve => signal.addEventListener('abort', resolve, {once: true}))
+                    signal.throwIfAborted()
+                }
+                return {default: {setup: setupConsumer}}
+            }},
+            {manifest: {...base, id: 'disk'}, source: 'core', load: async () => ({default: {setup() {}}})},
+        ])
+        const opening = host.apply(allOn)
+        const signal = await entered.promise
+        await host.stopPlugin('disk')
+        await opening
+        expect(signal.aborted).toBe(true)
+        expect(setupConsumer).not.toHaveBeenCalled()
+        expect(host.states.get('reader')?.status).toBe('waiting')
+        await host.apply(allOn)
+        expect(setupConsumer).toHaveBeenCalledOnce()
+        expect(onFailed).not.toHaveBeenCalled()
+        await host.stop()
+    })
+
     it('reports a non-cooperating task without releasing its dependency early', async () => {
         vi.useFakeTimers()
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -394,7 +461,9 @@ describe('createPluginHost', () => {
         expect(seen).toEqual(['painting'])
         await host.stopPlugin('tools')
         expect(seen).toEqual(['painting', 'detached'])
-        expect(host.states.get('client')).toMatchObject({status: 'off', reason: {requirement: 'paint@1', provider: 'tools'}})
+        expect(host.states.get('client')).toMatchObject({status: 'waiting', reason: {requirement: 'paint@1', provider: 'tools'}})
+        await host.apply(allOn)
+        expect(seen).toEqual(['painting', 'detached', 'painting'])
         await host.stop()
     })
 
@@ -438,7 +507,7 @@ describe('createPluginHost', () => {
     it('withholds a missing or failed API from required and optional consumers', async () => {
         for (const throws of [false, true]) {
             const bind = vi.fn()
-            const {host, log} = setup({
+            const {host, loaded} = setup({
                 required: {manifest: {requires: ['store@1']}},
                 optional: {manifest: {requires: ['store@1?']}, setup: ctx => ctx.whenPlugin('store@1' as never, bind)},
                 disk: {manifest: {provides: 'store@1'}, setup(ctx) {
@@ -451,9 +520,9 @@ describe('createPluginHost', () => {
             await host.apply(allOn)
             const reason = {kind: 'requirementFailed', requirement: 'store@1', provider: 'disk'}
             expect(host.states.get('disk')).toMatchObject({status: 'failed', error: expect.stringMatching(/store/)})
-            expect(host.states.get('required')).toEqual({status: 'off', reason})
+            expect(host.states.get('required')).toEqual({status: 'waiting', reason})
             expect(host.states.get('optional')).toEqual({status: 'active', issues: [reason]})
-            expect(log).not.toContain('required')
+            expect(loaded).not.toContain('required')
             expect(bind).not.toHaveBeenCalled()
             await host.stop()
         }
