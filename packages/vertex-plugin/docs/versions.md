@@ -83,6 +83,8 @@ The session adds conditional document edits and viewer buffers, index change bat
 `/vault` adds `parseNoteMeta(text, properties)` for body tags, links and embeds from a live snapshot.
 [Code block renderers](context.md#ctxeditorcodeblock) now get `CodeBlockProps.source` to focus or replace a
 live fence. Existing renderers that only read `codeContent` and `host` need no changes.
+[Shared stores](config.md#data) add `update` for conflict-aware edits. Plugin windows add typed messages,
+readiness and cancellation. Existing JSON files and window ids stay the same.
 A new plugin using [lifetimes](context.md#lifetimes) needs a host with those additions. Set `minAppVersion` to
 the first release containing them before distributing it. Vertex checks the API and minimum version before import;
 an incompatible installed plugin appears in Settings with the reason.

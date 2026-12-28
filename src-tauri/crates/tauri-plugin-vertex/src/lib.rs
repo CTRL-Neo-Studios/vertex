@@ -320,6 +320,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .setup(|app, _api| {
             app.manage(AppState::default());
             app.manage(grants::WindowGrants::default());
+            app.manage(windows::PluginWindows::default());
             app.manage(reach::Reaches::default());
             app.manage(plugins::Watches::default());
             app.manage(plugins::Updates::default());

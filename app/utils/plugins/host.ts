@@ -212,7 +212,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             index: {linkExtractor: def => add('linkExtractor', def)},
             windows: {
                 define: def => add('pluginWindow', {...def, plugin: id}),
-                ...ownWindows(id, own),
+                ...ownWindows(id, own, owner.signal),
             },
             onSession(fn) {
                 owner.bind(SESSION, (session, lifetime) => fn(session as SessionContext, lifetime))

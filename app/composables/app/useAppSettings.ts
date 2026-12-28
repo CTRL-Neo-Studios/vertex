@@ -19,6 +19,7 @@ export const SETTINGS_ROUTE_EVENT = 'vertex://settings-route'
 export function useAppSettings() {
     const config = useState<AppSettings | null>(StateKey.settings, () => null)
     const isLoaded = useState<boolean>(StateKey.settingsLoaded, () => false)
+    const beforeDraft = useState<AppSettings | null>('settings.beforeDraft', () => null)
     const $win = useAppWebviewWindows()
 
     async function load() {
@@ -26,14 +27,15 @@ export function useAppSettings() {
         try {
             const stored = await stateClient.getSettings()
             config.value = defaultAppSettings(stored ?? undefined)
-            // First launch, or a file that still needs migrating to the current shape. Rust reads plugins' config
-            // (AI requests are checked against `plugins.config.ai.providers`), so moved settings must reach the file too.
-            if (!stored || !('recoverSessions' in stored) || movedPathsIn(stored).length) await stateClient.setSettings(config.value)
+            isLoaded.value = true
+            // First launch or migration. A failed write must not discard values we successfully read.
+            if (!stored || !('recoverSessions' in stored) || movedPathsIn(stored).length) {
+                await stateClient.setSettings(config.value).catch(error => console.error("[useAppSettings] failed to save migration:", error))
+            }
         } catch (error) {
             console.error("[useAppSettings] failed to load settings:", error)
-            config.value = defaultAppSettings()
-        } finally {
-            isLoaded.value = true
+            // For drawing the window only. A later load or an authoritative broadcast can recover.
+            config.value ??= defaultAppSettings()
         }
         return unref(config)
     }
@@ -46,29 +48,40 @@ export function useAppSettings() {
         return stateClient.onSettingsChanged(s => {
             const next = defaultAppSettings(s)
             if (JSON.stringify(next) !== JSON.stringify(config.value)) config.value = next
+            beforeDraft.value = null
+            isLoaded.value = true
         })
     }
 
     /** Update in memory only; call `save()` to persist and broadcast. */
     function set(data: DeepPartial<AppSettings>) {
-        if (config.value) config.value = defaultAppSettings({...unref(config), ...data})
+        if (!isLoaded.value || !config.value) return
+        beforeDraft.value ??= config.value
+        config.value = defaultAppSettings({...config.value, ...data})
     }
 
     /** Persists and broadcasts; `false` when Rust refused it, the window's copy then back as it was. */
     async function save(data?: DeepPartial<AppSettings>): Promise<boolean> {
-        if (!config.value) {
-            console.warn("[useAppSettings] save() before load(); skipped")
+        if (!isLoaded.value || !config.value) {
+            // Retry the read, never the edit: it can contain an entire snapshot of fallback defaults.
+            if (config.value) await load()
             return false
         }
         const before = config.value
-        if (data) set(data)
+        const next = data ? defaultAppSettings({...before, ...data}) : before
         try {
-            await stateClient.setSettings(config.value)
+            await stateClient.setSettings(next)
+            if (config.value === before) {
+                config.value = next
+                beforeDraft.value = null
+            }
             return true
         } catch (error) {
             console.error("[useAppSettings] failed to save settings:", error)
-            // Kept, a refused value (a program path not picked in a dialog) would go out again with every later save.
-            config.value = before
+            if (config.value === before && beforeDraft.value) {
+                config.value = beforeDraft.value
+                beforeDraft.value = null
+            }
             return false
         }
     }

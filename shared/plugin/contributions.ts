@@ -427,18 +427,20 @@ export interface LinkExtractorDef {
 export type WindowMessage = null | boolean | number | string | WindowMessage[] | { [key: string]: WindowMessage }
 
 /** Messages one way and the other: `post` sends one, `on` hears them (and returns what stops it). */
-export interface WindowChannel {
-    post(message: WindowMessage): Promise<void>
-    on(fn: (message: WindowMessage) => void): () => void
+export interface WindowChannel<Outgoing = WindowMessage, Incoming = WindowMessage> {
+    /** Aborted on close or cancellation. Use this to end any work started for the channel. */
+    readonly signal: AbortSignal
+    post(message: Outgoing): Promise<void>
+    on(fn: (message: Incoming) => void): () => void
 }
 
 /**
  * What a plugin's window is drawn with: the `params` it was opened with, its `channel` to the plugin in the session
  * window that opened it (the only way to the workspace: there's none in the window), and the window itself.
  */
-export interface WindowProps {
+export interface WindowProps<ToWindow = WindowMessage, ToSession = WindowMessage> {
     params: Record<string, WindowMessage>
-    channel: WindowChannel
+    channel: WindowChannel<ToSession, ToWindow>
     window: {
         setTitle(title: string): Promise<void>
         /** Its inner size, in logical pixels. */
@@ -462,7 +464,9 @@ export interface PluginWindowDef extends UiSlot<WindowProps> {
 }
 
 /** A window of the plugin's, as the session window that opened it holds it: its channel, and its life. */
-export interface PluginWindowHandle extends WindowChannel {
+export interface PluginWindowHandle<ToWindow = WindowMessage, ToSession = WindowMessage> extends WindowChannel<ToWindow, ToSession> {
+    /** `post` waits for the child's first listener. False when closed or cancelled before then. */
+    readonly ready: Promise<boolean>
     focus(): Promise<void>
     close(): Promise<void>
     /** Resolves on window close or when the opening scope releases this channel. */

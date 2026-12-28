@@ -28,8 +28,22 @@ export const withFeedback = (list: FeedbackEntry[] | undefined, entry: FeedbackE
 
 /** Keeps `entry` in chat's global document (this computer only; nothing is sent). */
 export async function recordFeedback(store: Store<unknown>, entry: FeedbackEntry) {
-    const data = (await store.get() ?? {}) as ChatGlobalData
-    await store.set({...data, feedback: withFeedback(data.feedback, entry)})
+    await store.update(current => {
+        const data = (current ?? {}) as ChatGlobalData
+        return {...data, feedback: withFeedback(data.feedback, entry)}
+    })
+}
+
+/** Remove only the reports the user saw, not a new one received in another window during confirmation. */
+export async function removeFeedback(store: Store<unknown>, gone: FeedbackEntry[]) {
+    const key = (entry: FeedbackEntry) => JSON.stringify([entry.at, entry.chatId, entry.model, entry.kind, entry.tool, entry.summary, entry.details])
+    const removed = new Set(gone.map(key))
+    await store.update(current => {
+        const data = current as ChatGlobalData | undefined
+        if (!data?.feedback) return
+        const feedback = data.feedback.filter(entry => !removed.has(key(entry)))
+        if (feedback.length !== data.feedback.length) return {...data, feedback}
+    })
 }
 
 /** An entry as a GitHub issue: a title line and a Markdown body, for the user to paste. */

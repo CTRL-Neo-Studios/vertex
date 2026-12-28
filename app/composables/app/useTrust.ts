@@ -65,9 +65,18 @@ export function useTrust() {
     /** Loads once per window and subscribes to changes; later calls wait for the first. */
     function load() {
         return (loading.value ??= (async () => {
-            await stateClient.onTrustChanged(raw => records.value = defaultTrustRecords(raw))
-            records.value = defaultTrustRecords(await stateClient.getTrust())
-        })())
+            const unlisten = await stateClient.onTrustChanged(raw => records.value = defaultTrustRecords(raw))
+            try {
+                records.value = defaultTrustRecords(await stateClient.getTrust())
+            } catch (error) {
+                unlisten()
+                records.value = defaultTrustRecords()
+                throw error
+            }
+        })().catch(error => {
+            loading.value = null
+            throw error
+        }))
     }
 
     /**

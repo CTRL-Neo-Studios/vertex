@@ -81,20 +81,38 @@ Settings is editing ([a settings page](ui.md#vertexs-components)).
 
 ### `ctx.data.global`, `ctx.data.workspace`
 
-A JSON document of the plugin's: `global` in Vertex's data folder, `workspace` in the window's workspace
-(`.vertex/plugins-data/<id>.json`, which travels with it; `undefined` outside a workspace window).
+Keep preferences in `ctx.config`. For records, each store is one small JSON document, read and written whole.
+
+- `global` is on this device, in Vertex's data folder. Use it for recents and reminder history. Include the workspace
+  identity in a key when two workspaces may have the same item. It isn't encrypted; use the keychain for secrets.
+- `workspace` is portable (`.vertex/plugins-data/<id>.json`; `undefined` outside a workspace). Store only records
+  intended to travel with this folder, like pins. Git or a sync tool may already track it.
+- Keep disposable indexes and previews in session memory. Rebuild them from the original records when needed.
+
+`get()` returns `undefined` when absent. Locked, unreadable or malformed JSON rejects; never treat a failed read as
+an empty document. `set(value)` atomically replaces the document for single-writer data. After a failed read,
+read successfully before calling `set`. `onChange` observes the latest committed value across windows, not a log
+of every intermediate write. Its listener is removed with the calling scope or by the returned function.
+
+For shared data, `update` reads the current record and asks Rust to commit only if its revision still matches:
 
 ```ts
 const store = ctx.data.workspace
 if (store) {
-    const colours = (await store.get() ?? {}) as Record<string, string>
-    await store.set({...colours, projects: 'red'})
-    store.onChange(value => console.log(value))
+    const result = await store.update(current => {
+        const colours = (current ?? {}) as Record<string, string>
+        if (colours.projects === 'red') return undefined
+        return {...colours, projects: 'red'}
+    }, {signal: ctx.lifetime.signal})
+    if (result.changed) console.log('Saved', result.value)
 }
 ```
 
-`get()` is `undefined` until something is set; `set(value)` replaces the document, atomically; `onChange` runs after
-every write from any window. Keep it small: it's read and written whole.
+Pass a synchronous, pure function: it may run again after a concurrent write. Don't modify its argument or perform
+side effects. Returning `undefined` skips the write. The result is `{changed, previous, value}` for the successful
+attempt. I/O failures, invalid JSON, cancellation before submission and persistent contention reject; they don't
+cause an unconditional write. Cancellation can't retract an already submitted write. This coordinates Vertex
+windows in one process, not a sync protocol or a lock against arbitrary external editors.
 
 ## Secrets
 

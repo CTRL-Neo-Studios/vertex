@@ -573,9 +573,20 @@ fn on_for<R: Runtime>(app: &AppHandle<R>, label: &str, kind: WindowKind, catalog
         return on;
     }
     let state = app.state::<AppState>();
-    let global = state.read_settings(app, Value::clone);
-    let workspace = workspace_of(app, label).map(|root| (crate::state::workspace_settings(&root), state.folder_trusted(app, &root)));
-    plugins_on(kind, catalog, &global, workspace.as_ref().map(|(local, trusted)| (local, *trusted)))
+    // A failed read isn't permission to grant a plugin enabled by default (or disabled only here).
+    let unavailable = || {
+        state.grants_pending.store(true, Ordering::Relaxed);
+        BTreeSet::new()
+    };
+    let workspace = if let Some(root) = workspace_of(app, label) {
+        let Ok(local) = crate::state::workspace_settings(&root) else { return unavailable() };
+        Some((local, state.folder_trusted(app, &root)))
+    } else {
+        None
+    };
+    state.try_read_settings(app, |global| {
+        plugins_on(kind, catalog, global, workspace.as_ref().map(|(local, trusted)| (local, *trusted)))
+    }).unwrap_or_else(|_| unavailable())
 }
 
 /// A lazy read can outlive the setting, workspace or own window declaration that made it eligible.

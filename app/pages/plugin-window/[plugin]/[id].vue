@@ -15,13 +15,14 @@ const window = getCurrentWebviewWindow()
 const target = pluginWindowFromLabel(window.label)
 const def = computed(() => target && pluginWindowDefs.get(`${target.plugin}:${target.id}`))
 /** Its manifest's `bare`, which the kernel put in the URL: no bar, nothing behind the plugin's UI. */
-const bare = new URL(location.href).searchParams.get('bare') === '1'
+const query = new URL(location.href).searchParams
+const bare = query.get('bare') === '1'
 if (bare) document.documentElement.style.background = document.body.style.background = 'transparent'
 
 /** What it was opened with: a JSON object the kernel put in the URL. */
 function params(): Record<string, WindowMessage> {
     try {
-        const value: unknown = JSON.parse(new URL(location.href).searchParams.get('params') ?? '{}')
+        const value: unknown = JSON.parse(query.get('params') ?? '{}')
         return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, WindowMessage> : {}
     } catch {
         return {}
@@ -30,9 +31,21 @@ function params(): Record<string, WindowMessage> {
 
 const title = ref('')
 const props = shallowRef<WindowProps>()
+const lifetime = new AbortController()
+const stop = () => lifetime.abort()
+onBeforeUnmount(stop)
 onMounted(async () => {
-    title.value = await window.title()
-    props.value = await windowProps(params(), next => (title.value = next))
+    globalThis.addEventListener('pagehide', stop, {once: true, signal: lifetime.signal})
+    try {
+        title.value = await window.title()
+        if (lifetime.signal.aborted) return
+        props.value = await windowProps(params(), next => (title.value = next), query.get('instance') ?? '', lifetime)
+    } catch (error) {
+        if (lifetime.signal.aborted) return
+        stop()
+        console.error('[plugins] window startup:', error)
+        await window.close().catch(error => console.error('[plugins] window close:', error))
+    }
 })
 </script>
 

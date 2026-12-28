@@ -576,19 +576,27 @@ window where the plugin is on, and refuses any other.
 ctx.windows.define({id: 'list', component: () => import('./ListWindow.vue')})
 
 ctx.commands.register({id: 'open-list', label: 'plugins.hello.openList', palette: true, run: async () => {
-    const list = await ctx.windows.open('list', {params: {filter: 'today'}})
-    list.on(message => console.log('from the window', message))
-    await list.post({items: ['a', 'b']})
+    type Items = {type: 'items', items: string[]}
+    type Request = {type: 'open', id: string}
+    const list = await ctx.windows.open<Items, Request>('list', {params: {filter: 'today'}, signal: ctx.lifetime.signal})
+    list.on(message => {
+        if (message?.type === 'open' && typeof message.id === 'string') console.log('requested', message.id)
+    })
+    if (await list.ready) await list.post({type: 'items', items: ['a', 'b']})
 }})
 ```
 
 - **`define`** says what the window draws: a `component` or `mount` with `WindowProps`. Call it in `setup`, which runs
   in the window too, so the window finds it.
-- **`open(id, {params})`** opens the window, or brings it forward when this session window has it open already, and
-  returns its handle: `post(message)` and `on(fn)` (JSON both ways), `focus()`, `close()`, and `closed`, a promise
-  that resolves when the window closes or the opening scope ends. Releasing a handle disconnects its listeners,
-  not other handles. The window closes with its session window. `params`, a JSON object, are what
-  it starts from (16 KB at most).
+- **`open(id, {params, signal})`** opens the window or brings the existing one forward. `params` is initial JSON
+  (16 KB at most), not a message queue. Use `focus()` and `close()` on the handle. `isOpen` isn't a readiness check.
+- Install `on(fn)` first. `ready` resolves `true` when the child has a listener or `false` if the handle ends first.
+  `post(message)` waits for readiness. The handle's `signal` aborts and `closed` resolves on native close,
+  cancellation or scope disposal. Stop watchers and pending work there. Releasing a handle does not close other
+  handles. The native window closes with its session window.
+- `open<ToWindow, ToSession>` and `WindowProps<ToWindow, ToSession>` take the same two JSON message types.
+  Validate incoming messages at runtime too. Have the session own the data and actions: send a fresh snapshot
+  when ready, never replay an old request on reopen.
 - **`isOpen(id)`**: whether this session window has it open.
 
 In the window, only the plugin runs (`ctx.window.kind` is `plugin`), with the app's settings, theme and language, and
@@ -597,8 +605,8 @@ from the plugin in the session window, and what it wants done there it asks for 
 window does to the workspace goes through the plugin and the contract. The plugin's `permissions` hold there too
 (`ctx.http` with `network`). A plugin it `requires` isn't running in the window.
 
-The component gets `WindowProps`: `params`, `channel` (`post`, `on`: to and from the plugin in the session window
-that opened it, and nothing else), and `window` (`setTitle`, `setSize`, `setAlwaysOnTop`, `position`, `setPosition`,
+The component gets `WindowProps`: `params`, `channel` (`post`, `on`, `signal`: to and from the plugin in the session
+window that opened it, and nothing else), and `window` (`setTitle`, `setSize`, `setAlwaysOnTop`, `position`, `setPosition`,
 `workArea`, `close`; positions and the work area, the screen without the menu bar, Dock or taskbar, in logical
 pixels). Vertex draws a bar at its top with its title, to drag it by.
 

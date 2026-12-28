@@ -24,6 +24,7 @@ const vault = join(lab, 'vault')
 const plain = join(vault, 'Plain.md')
 const outside = join(lab, 'Outside.md')
 const workspace = join(vault, '.vertex/plugins')
+const navigatorFile = join(vault, '.vertex/plugins-data/navigator.json')
 const plugins = join(data, 'plugins')
 const development = join(lab, 'preview')
 const files = join(site, '.output/public')
@@ -113,6 +114,13 @@ function buildViews() {
     Object.assign(globalThis, {navigatorProbe: () => ({state, chosen: chosen.value})})`)
     buildPlugin(graph, 'graph')
     buildPlugin(navigator, 'navigator')
+    const sample = join(lab, 'settings-sample')
+    snapshot(join(root, '../vertex-plugin-settings-sample'), sample, sources)
+    // Exercise the real milestones UI without enabling the unrelated OS-keychain example in the lab.
+    patch(join(sample, 'src/SettingsPage.vue'), 'onMounted(() => attempt(async () => (saved.value = (await props.ctx.secrets.get(TOKEN)) !== undefined)))', '')
+    const manifest = join(sample, 'plugin.json')
+    save(manifest, {...json(manifest), windows: ['settings'], permissions: []})
+    buildPlugin(sample, 'settings-sample')
 }
 
 function bundle(dir, id, fields, code) {
@@ -158,9 +166,10 @@ function fixtures(timing = false) {
 export default {setup(ctx) { globalThis.dependentRevision = ctx.use('preview@1').revision }}`)
     bundle(development, 'preview', {provides: 'preview@1'}, provider(1))
     cpSync(development, join(plugins, 'preview'), {recursive: true})
-    Object.assign(enabled, {preview: true, dependent: true, panel: true, reader: true, altered: true, future: true, graph: true, navigator: false})
+    Object.assign(enabled, {preview: true, dependent: true, panel: true, reader: true, altered: true, future: true, graph: true, navigator: false, 'settings-sample': true})
     settings.plugins.sources = {preview: development}
     settings.plugins.config.graph = {showTags: false, groups: ['tag:idea green']}
+    settings.plugins.config.tasks.timeZone = 'UTC'
     save(join(data, 'settings.json'), {settings})
     writeFileSync(outside, 'Not part of the workspace\n')
     writeFileSync(plain, 'Ordinary note\n')
@@ -188,7 +197,24 @@ function prepare() {
     bundle(join(plugins, 'witness'), 'witness', {name: 'Witness', requires: ['bases']}, read(join(import.meta.dirname, 'witness.js')))
     const probes = join(site, 'app/cordis-trial')
     mkdirSync(probes)
-    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    const invoke = 'invoke<T>(`plugin:${plugin}|${command}`, args)'
+    patch(join(site, 'app/utils/vertexInvoke.ts'), invoke, `command === 'data_set' && globalThis.cordisCommit
+        ? globalThis.cordisCommit(args, () => ${invoke}) : ${invoke}`)
+    const windows = join(site, 'app/utils/plugins/windows.ts')
+    patch(windows, 'import {listen,', 'import {listen as nativeListen,')
+    writeFileSync(windows, `
+const listen: typeof nativeListen = async (event, handler, options) => {
+    const off = await nativeListen(event, handler, options)
+    const listeners = globalThis.cordisListeners
+    if (!listeners) return off
+    listeners.add(off)
+    return () => { listeners.delete(off); off() }
+}
+`, {flag: 'a'})
+    // Do not even query/request OS permission from a due reminder. Count sends at the host boundary.
+    patch(join(site, 'app/utils/plugins/services.ts'), 'notifications: pluginNotifications(manifest),',
+        'notifications: {async send({title}) { (globalThis.cordisAlerts ??= []).push({plugin, title}); return true }},')
     const draw = 'draw({codeContent, host, source})'
     patch(join(site, 'app/composables/active/editor/useNoteEditor.ts'), draw, `globalThis.cordisBlock?.(el, {codeContent, host, source}); ${draw}`)
     cpSync(join(import.meta.dirname, 'boot.client.js'), join(site, 'app/plugins/cordis-trial.client.js'))
@@ -229,6 +255,31 @@ function startup() {
 
 const mime = {'.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png'}
 let trial
+let lock
+async function storeFault(fault) {
+    if (fault === 'lock') {
+        // macOS has flock(2) but no flock command. Hold the scratch JSON until the session finishes its read.
+        lock = spawn('/usr/bin/perl', ['-MFcntl=:flock', '-e', `
+            open(my $file, '+<', $ARGV[0]) or die $!;
+            flock($file, LOCK_EX) or die $!;
+            $| = 1; print 'locked'; <STDIN>;
+        `, navigatorFile], {stdio: ['pipe', 'pipe', 'inherit']})
+        const [ready] = await Promise.race([once(lock.stdout, 'data'), once(lock, 'exit')])
+        assert.equal(String(ready), 'locked', 'could not lock scratch Navigator store')
+    } else if (fault === 'readOnly') {
+        // Atomic replacement needs the directory, not the destination file, writable.
+        chmodSync(dirname(navigatorFile), 0o555)
+    } else {
+        assert.equal(fault, 'restore')
+        if (lock) {
+            const released = once(lock, 'exit')
+            lock.stdin.end()
+            const [code] = await released
+            lock = undefined
+            assert.equal(code, 0)
+        } else chmodSync(dirname(navigatorFile), 0o755)
+    }
+}
 const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname
     if (path === '/trial' && req.method === 'POST' && req.headers['content-type'] === 'application/json') {
@@ -242,6 +293,15 @@ const server = createServer(async (req, res) => {
         if (info.r4) trial.r4 = info.r4
         if (info.r5Editor) trial.r5Editor = info.r5Editor
         if (info.r5Navigator) trial.r5Navigator = info.r5Navigator
+        if (info.storeFault) await storeFault(info.storeFault)
+        if (info.repairSample) save(join(data, 'plugins-data/settings-sample.json'), {milestones: [{id: 'keep', at: 25, note: 'Recovered milestone'}]})
+        if (info.r6Settings) trial.r6Settings = info.r6Settings
+        if (info.r6Desk) trial.r6Desk = info.r6Desk
+        if (info.r6Store) trial.r6Store = info.r6Store
+        if (info.r6Agenda) trial.r6Agenda = info.r6Agenda
+        if (info.r6Reminder) trial.r6Reminder = info.r6Reminder
+        if (info.agendaStarting) trial.agendaStarts++
+        if (info.agenda === 'Revised' && info.source === 'workspace') trial.agendas++
         if (info.external) writeFileSync(join(vault, 'External.md'), 'Changed outside Vertex: [[Missing]]\n')
         if (info.done) trial.done = true
         if (info.diagnostic) trial.diagnostic = info.diagnostic
@@ -253,7 +313,7 @@ const server = createServer(async (req, res) => {
             writeFileSync(join(development, 'main.js'), provider(trial.revision))
         }
         if (info.retry) chmodSync(plain, 0o600)
-        res.end(JSON.stringify({vault, outside, launch: trial.name, revision: trial.revision}))
+        res.end(JSON.stringify({vault, outside, launch: trial.name, revision: trial.revision, agendaStarts: trial.agendaStarts}))
         return
     }
     const file = resolve(files, '.' + (extname(path) ? path : '/index.html'))
@@ -265,7 +325,7 @@ const server = createServer(async (req, res) => {
 })
 
 async function launch(name, revision) {
-    trial = {name, revision, start: performance.now()}
+    trial = {name, revision, start: performance.now(), agendaStarts: 0, agendas: 0}
     const app = spawn(join(lab, 'Vertex'), {cwd: lab, stdio: 'inherit', timeout: 25000, killSignal: 'SIGKILL'})
     const [status, signal] = await once(app, 'exit')
     assert(!trial.error && trial.done && status === 0, `${name}: ${trial.error ?? signal ?? status}`)
@@ -275,6 +335,11 @@ async function launch(name, revision) {
         assert(trial.active, 'live plugin checks did not finish')
         assert(trial.diagnostic, 'Settings did not display the optional service mismatch')
         assert(trial.r4, 'workspace document checks did not finish')
+        assert(trial.r6Store, 'concurrent Navigator changes and store recovery did not finish')
+        assert(trial.r6Settings, 'settings store recovery did not finish')
+        assert.equal(trial.r6Desk, 'Revised', 'Furball failed to receive the current agenda')
+        assert(trial.r6Agenda && trial.agendaStarts === 3 && trial.agendas === 2, 'early close and two fresh Tasks agendas did not finish')
+        assert(trial.r6Reminder, 'reminder claim and session restart did not finish')
     }
     return trial.active
 }
@@ -301,11 +366,16 @@ try {
         // Repair only the failed provider while Vertex is stopped. Reuse the actual settings, pins, notes and tabs.
         writeFileSync(join(development, 'main.js'), provider(4))
         cpSync(join(development, 'main.js'), join(plugins, 'preview/main.js'))
+        patch(join(vault, 'Task.md'), 'due: "2020-01-01"', `due: "${new Date().toISOString().slice(0, 16)}"`)
+        mkdirSync(join(data, 'plugins-data'), {recursive: true})
+        writeFileSync(join(data, 'plugins-data/settings-sample.json'), '{')
         await launch('restart', 4)
     } finally {
         rmSync(data, {recursive: true, force: true})
     }
 } finally {
+    lock?.stdin.end()
+    if (existsSync(dirname(navigatorFile))) chmodSync(dirname(navigatorFile), 0o755)
     server.close()
     rmSync(lab, {recursive: true, force: true})
 }

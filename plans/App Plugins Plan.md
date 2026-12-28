@@ -51,6 +51,13 @@ Nothing here is built. Each part starts with a spike, because each rests on some
 
 # Part A: App-level windows
 
+
+**Coordination with [Vertex-Cordis R6](Vertex-Cordis%20Architecture%20Plan.md#r6-persistence-and-application-wide-work)
+(28 Dec 2026):** R6 keeps the session responsible for its own agenda and companion requests. Rust owns window
+identity, routing and conditional record commits. Workspace-specific reminder claims stay on this device. The
+hidden start window is not a scheduler. A0 is still required before choosing a new app-wide owner; no new window
+permission, app-level window or broadcast channel is implied by the typed session channels.
+
 ## A0: Spike, the hidden start window
 A plugin in `main` is what would own the kitty's window, and `main` is hidden most of the time.
 

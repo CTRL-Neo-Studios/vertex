@@ -26,10 +26,17 @@ export default defineNuxtPlugin({
         $theme.apply()
         // Window lifetime == listener lifetime; Tauri drops webview listeners when the window is destroyed.
         await $settings.listen()
+        let sessionsLoaded = false
         // A plugin's own window knows no sessions (the kernel grants it none): the global settings draw it.
         if (!pluginWindowFromLabel($win.getCurrentAppWindow().label)) {
             await $asesh.listen()
-            const session = await $asesh.initializeCurrentAppSession()
+            let session
+            try {
+                session = await $asesh.initializeCurrentAppSession()
+                sessionsLoaded = true
+            } catch (error) {
+                console.error('[initialize] sessions unavailable:', error)
+            }
             // A workspace window uses its workspace's overrides; a broken `.vertex/settings.json` leaves the global ones.
             if (session?.sessionType === 'workspace' && session.rootFileOrFolderAbsolutePath) {
                 await $scope.open(session.rootFileOrFolderAbsolutePath).catch(e => console.error('[initialize] workspace settings:', e))
@@ -56,6 +63,8 @@ export default defineNuxtPlugin({
 
         if (!$win.isCurrentAppWindowMain()) return
 
-        if (cfg) useState<AppSession[]>(StateKey.recoveryMissing).value = await $asesh.recoverSavedAppSessions(cfg.recoverSessions)
+        if (sessionsLoaded && cfg && $settings.isLoaded.value) {
+            useState<AppSession[]>(StateKey.recoveryMissing).value = await $asesh.recoverSavedAppSessions(cfg.recoverSessions)
+        }
     }
 })

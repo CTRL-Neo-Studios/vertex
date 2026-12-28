@@ -107,6 +107,8 @@ export async function desktop(app, report, until) {
     const {navigatorChecks} = await import('./r5-navigator')
     await navigatorChecks(pluginSession(), report, until, launch === 'restart')
     if (launch === 'restart') {
+        const {persistence} = await import('./r6')
+        await persistence(report, until)
         const session = pluginSession()
         await session.tabs.open(session.index.files().find(f => f.relativePath === 'Note.md').uuid)
         await exercise(app, report, until)

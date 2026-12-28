@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R4 built (27 Dec 2026), R5 next.** One production runtime. No registry or app release.
+Status: **R6 built (28 Dec 2026), R7 next.** One production runtime. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -365,9 +365,34 @@ Structural watcher events retain the existing self-write window. No Windows, Lin
   rather than making Stat Block and Bases find the editor through CSS selectors.
 
 ### Acceptance
-- [ ] Remove and restore Stat Block in an open note without remounting the editor, changing text or losing undo. Verify
+- [x] Remove and restore Stat Block in an open note without remounting the editor, changing text or losing undo. Verify
   dice, fences, slash insertion, callouts, table cells and canvas cards. A stale or read-only block cannot write a copy.
-- [ ] Switching Files to Navigator leaves navigation and file commands usable in a narrow pane and after restart.
+- [x] Switching Files to Navigator leaves navigation and file commands usable in a narrow pane and after restart.
+
+### Results (28 Dec 2026)
+
+Editor, commands and views own their registrations. Scope shutdown and explicit removal release each contribution
+once, including when a component outlives its plugin. Panel and tab ids are unchanged. Stat Block and Bases use
+[the source handle](../packages/vertex-plugin/docs/context.md#ctxeditorcodeblock) on the existing editor 0.5.0.
+It follows the mounted widget, checks the current parsed fence and refuses stale or read-only actions.
+
+`node scripts/cordis/run.mjs` passed all five isolated macOS launches. Build the SDK and install it in the five
+sibling projects (Tasks, Furball, Graph, Navigator and Stat Block) first. The probe builds the plugins in scratch
+copies. Checks included:
+
+- The same note editor, text, focus and selection survived Stat Block removal and restoration. Undo and redo of
+  the slash insertion still worked. A failing installed renderer showed its own named error inside the editor.
+- Dice rolled in the note, a callout, a table cell and a canvas card. Focus and replacement targeted the second
+  of two identical blocks after text shifted. Stale handles, a callout and a display card refused edits. The
+  editable card saved its changed block and returned to read-only display.
+- At 192 px, Navigator opened a folder by keyboard, created a note and ran Open, Rename and Cmd+Z. After restart
+  with Files off, the pane and selected folder returned. Back restored focus to the folder. Open, Rename and
+  Cmd+Z worked again without changing the original note. The earlier lifecycle and workspace probes also passed.
+
+93 focused Vertex tests, six Stat Block tests and 16 Navigator tests passed. SDK and plugin builds and typechecks
+passed. ESLint reported the existing `RichText` prop warning, no errors. App typecheck remains blocked by the seven
+existing `latex2vue` diagnostics. No Windows, Linux or signed release check. Test-only detach does not change the
+restart policy for disabling an installed plugin.
 
 ## R6: Persistence and application-wide work
 
@@ -379,10 +404,46 @@ Structural watcher events retain the existing self-write window. No Windows, Lin
   Keep privileged operations in Rust. Do not make private history travel by default.
 
 ### Acceptance
-- [ ] Concurrent Navigator updates survive. Two workspaces don't suppress or duplicate each other's reminders. Closing a
+- [x] Concurrent Navigator updates survive. Two workspaces don't suppress or duplicate each other's reminders. Closing a
   secondary window during startup leaves no listener or task behind. Reopening doesn't replay an old request.
-- [ ] Prove recovery from a failed write and a locked store. Review selective Git inclusion separately with
+- [x] Prove recovery from a failed write and a locked store. Review selective Git inclusion separately with
   [Creative Writing](Creative%20Writing%20Plan.md): ignoring a tracked file doesn't remove its history or encrypt it.
+
+### Results (28 Dec 2026)
+
+[Store updates](../packages/vertex-plugin/docs/config.md#data) use a content revision and one Rust compare/write
+step across webviews. Only a stale revision retries the transform. Existing JSON layouts stay intact. Simple
+preferences still use config or whole-value replacement. Failed reads don't authorize writes from defaults;
+settings, trust and session state publish only after a successful save. Navigator shares portable pins and
+presentation, keeps device state local and rebuilds previews in memory. Feedback and reminder claims stay outside
+the workspace. No history was moved.
+
+[Secondary windows](../packages/vertex-plugin/docs/context.md#ctxwindowsdefine-ctxwindowsopen-ctxwindowsisopen)
+have a native instance id, typed channels, readiness and cancellation. The workspace session owns the agenda
+and companion actions; Rust routes messages and rejects obsolete targets. No hidden-window scheduler, new grant
+or new native command. The [App Plugins Plan](App%20Plugins%20Plan.md) still requires A0 before changing ownership.
+
+`node scripts/cordis/run.mjs` passed five isolated macOS launches. In addition to R5's siblings, install the local
+SDK in the settings sample. The trial built scratch copies of all six plugins.
+
+- Forced stale Navigator writes from two clients: both pins and both device changes survived. An exclusive lock
+  and then a non-writable parent directory left the original records intact. Both recovered in the same window.
+- Settings showed a malformed milestone file, retained the recovered milestone when adding another, and kept the
+  other feedback entry when one of two concurrent reports was removed. No real keychain access or model calls.
+- Closing Tasks before readiness cancelled a pending post, released both listeners and left no stale send.
+  Two fresh openings each received one current agenda. Furball's desktop received the current task.
+- Tasks tests raced observers with identical task ids and due times across workspace roots. The desktop probe
+  separately counted one notification across two sessions of the same workspace, intercepted before OS delivery.
+  Reminder claims precede delivery: a crash or delivery failure after a claim can skip that reminder. Legacy
+  unscoped claims are retained but not applied to arbitrary workspaces.
+- [Creative Writing CW2](Creative%20Writing%20Plan.md#cw2-directions-alternatives-and-durable-history) records
+  the separate Git review. A disposable repository confirmed that a new ignore rule excludes untracked records
+  but leaves previously tracked contents intact. No changes to workspace Git policy or encryption.
+
+173 focused Vertex tests, 51 Rust tests and 51 plugin tests passed. Two additional recurrence tests passed with
+their 18 Nov 2026 fixture clock. SDK and affected plugin typechecks and builds passed. ESLint had no errors and
+four existing Chat template warnings. App typecheck still reports the seven existing `latex2vue` diagnostics.
+File locks are advisory, not distributed synchronization. No Windows, Linux or signed release checks.
 
 ## R7: Consumer migration and release checks
 

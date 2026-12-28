@@ -102,6 +102,12 @@ preview of what will travel. Resolve encryption, export, recovery and conflictin
 respect existing rules, show already tracked paths and never silently untrack files. Ignoring a file doesn't erase Git
 history, encrypt it or stop other sync tools. Check both a new repository and one already tracking private records.
 
+**R6 storage review (28 Dec 2026):** Git setup currently offers a choice for `.vertex/chats/`, not per-plugin
+records. It appends missing patterns and preserves existing rules. `.vertex/plugins-data/` can therefore travel
+even when chat sync is off. Keep private writing history out of that directory by default. A future inclusion
+preview must distinguish untracked, ignored and already tracked paths, show the exact records affected and ask
+separately before any tracking change. Keep disposable indexes out of the selection. No Git policy changed in R6.
+
 **Check:** retry repeatedly, edit, cancel mid-stream, close, reopen and restore any take. A failed retry leaves the prior
 text intact. Rejected alternatives don't enter later prompts. An ordinary Markdown export contains no private directions.
 

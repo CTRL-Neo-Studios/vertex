@@ -107,7 +107,7 @@ export function useAppSessionActions() {
                     label: t('app.home.removeRecent'),
                     color: 'neutral' as const,
                     variant: 'outline' as const,
-                    onClick: () => void $sessions.removeAppSession(session.uuid),
+                    onClick: () => void $sessions.removeAppSession(session.uuid).catch(e => $qt.error(String(e))),
                 }],
             }),
         })
@@ -116,12 +116,16 @@ export function useAppSessionActions() {
     /** Opens `path` in its own window, or brings that window forward (unminimized) when it's open already. */
     async function openFromPath(path: string | undefined, sessionType: AppSession['sessionType']) {
         if (!path) return
-        await $sessions.load()
-        const existing = $sessions.getAppSessionFromAbsolutePath(path)
-        if (!(await exists(path))) return notFound(path, existing)
-        if (existing && await $win.showWindowWithLabel(sessionWindowLabel(existing.uuid))) return
-        const session = existing ?? await $sessions.addAppSession(defaultAppSession({rootFileOrFolderAbsolutePath: path, sessionType}))
-        await $sessions.createWindowFromAppSession(session)
+        try {
+            await $sessions.load()
+            const existing = $sessions.getAppSessionFromAbsolutePath(path)
+            if (!(await exists(path))) return notFound(path, existing)
+            if (existing && await $win.showWindowWithLabel(sessionWindowLabel(existing.uuid))) return
+            const session = existing ?? await $sessions.addAppSession(defaultAppSession({rootFileOrFolderAbsolutePath: path, sessionType}))
+            await $sessions.createWindowFromAppSession(session)
+        } catch (error) {
+            $qt.error(String(error), path)
+        }
     }
 
     /** Open a folder as a workspace (e.g. "Open Recent"). */

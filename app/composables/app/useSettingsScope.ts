@@ -25,7 +25,8 @@ export function useSettingsScope() {
     /** The workspace's overrides, moved settings read at their new paths (`LEGACY_PATHS`). */
     const local = useState<DeepPartial<AppSettings>>('settingsScopeLocal', () => ({}))
     /** The same as stored, so the next write can move what's still at an old path. */
-    const localRaw = useState<unknown>('settingsScopeLocalRaw', () => ({}))
+    const localRaw = useState<unknown>('settingsScopeLocalRaw', () => null)
+    const loaded = computed(() => root.value === null || localRaw.value !== null)
     const listening = useState<Promise<unknown> | null>('settingsScopeListening', () => null)
 
     function receive(raw: unknown) {
@@ -35,12 +36,13 @@ export function useSettingsScope() {
 
     async function open(next: string | null) {
         root.value = next
-        receive({})
+        localRaw.value = null
+        local.value = {}
         await (listening.value ??= stateClient.onWorkspaceSettingsChanged(change => {
             if (change.root === root.value) receive(change.settings)
         }))
         if (!next) return
-        await trust.load()
+        await trust.load().catch(e => console.error('[settings] workspace trust unavailable:', e))
         const settings = await stateClient.getWorkspaceSettings(next)
         if (root.value === next) receive(settings)
     }
@@ -62,6 +64,10 @@ export function useSettingsScope() {
     async function set(patch: Partial<Record<AppSettingPath, unknown>>) {
         const entries = Object.entries(patch) as [AppSettingPath, unknown][]
         if (root.value) {
+            if (!loaded.value) {
+                await open(root.value)
+                return false
+            }
             // Settings still at an old path move to their new one with this write.
             const moves = movedPathsIn(localRaw.value)
             const updates: [string, unknown][] = [
@@ -85,5 +91,5 @@ export function useSettingsScope() {
     /** Who may override `path` from a workspace; `undefined` = global only. */
     const levelOf = (path: AppSettingPath) => overridableAs(path, allowlist.value)
 
-    return {root, local, trusted, effective, open, value, overridable, overridden, levelOf, set, isDirty, reset}
+    return {root, local, loaded, trusted, effective, open, value, overridable, overridden, levelOf, set, isDirty, reset}
 }

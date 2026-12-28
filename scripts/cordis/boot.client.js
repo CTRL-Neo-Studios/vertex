@@ -1,5 +1,6 @@
 import {defineNuxtPlugin} from '#app'
 import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
+import {listen} from '@tauri-apps/api/event'
 import {stateClient} from '~/utils/stateClient'
 import {vertexInvoke} from '~/utils/vertexInvoke'
 import {brokenPlugins, listWorkspacePlugins, pluginEntries} from '~/utils/plugins/catalog'
@@ -7,6 +8,10 @@ import {pluginStates} from '~/utils/plugins/runtime'
 
 const label = getCurrentWebviewWindow().label
 const timing = document.documentElement.hasAttribute('data-timing')
+const agenda = label === 'plugin:tasks:list:cordis'
+const desk = label === 'plugin:furball:desk:cordis'
+let deskTitle
+let agendaMessages = 0
 const report = info => fetch('/trial', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({label, ...info})}).then(r => r.json())
 const fail = error => report({error: `${error}\n${error?.stack ?? ''}`})
 window.addEventListener('error', event => fail(event.error ?? event.message))
@@ -23,7 +28,7 @@ async function until(test, message) {
 const row = (name, message) => [...document.querySelectorAll('[data-plugin-open]')].find(button =>
     button.innerText.includes(name) && button.innerText.includes(message))
 
-async function settings() {
+async function settings(app) {
     if (timing) {
         await until(() => document.body.innerText.includes('Furball') && document.body.innerText.includes('Tasks'), 'Settings → Plugins')
         await stateClient.pluginsWaitingRestart()
@@ -53,6 +58,8 @@ async function settings() {
         const warning = () => row('Witness', 'Furball provides companion@1 instead of companion@2')
         await until(warning, 'optional service diagnostic')
         await report({diagnostic: warning().innerText})
+        const {settingsStores} = await import('~/cordis-trial/r6-settings')
+        await settingsStores(app, report, until)
     }
 }
 
@@ -63,14 +70,19 @@ async function run(app) {
         if ((label === 'settings' ? id === 'panel' : id === 'preview') && state.error === 'preview update failed') continue
         throw new Error(`${id}: ${state.error}`)
     }
-    if (label === 'plugin:tasks:list:cordis') {
+    if (desk) {
+        await until(() => document.querySelector('[data-furball-pet] canvas') && deskTitle === 'Revised', 'Furball desktop and current task')
+        await report({r6Desk: deskTitle})
+        await getCurrentWebviewWindow().close()
+    } else if (agenda) {
         if (pluginStates().size !== 1 || pluginStates().get('tasks')?.status !== 'active' || globalThis.taskLoads?.join() !== 'workspace') throw new Error('own window did not run the workspace Tasks alone')
         await until(() => document.querySelector('[data-tasks-window]')?.innerText.includes('Revised'), 'Tasks window agenda')
+        if (agendaMessages !== 1) throw new Error(`expected one fresh agenda, received ${agendaMessages} messages`)
         await report({agenda: 'Revised', source: 'workspace'})
         await getCurrentWebviewWindow().close()
     } else if (label === 'main') {
         const installed = pluginEntries().filter(e => e.source === 'global').map(e => e.manifest.id).sort()
-        const expected = timing ? 'furball,stat-block,tasks,witness' : 'dependent,furball,graph,navigator,panel,preview,reader,stat-block,tasks,witness'
+        const expected = timing ? 'furball,stat-block,tasks,witness' : 'dependent,furball,graph,navigator,panel,preview,reader,settings-sample,stat-block,tasks,witness'
         if (installed.join() !== expected) throw new Error(`unexpected catalog: ${installed}`)
         await until(() => document.querySelector('img[alt="vertex icon"]') && document.querySelector('button:enabled'), 'home')
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -82,7 +94,7 @@ async function run(app) {
         }
         await vertexInvoke('window_open', {request: {kind: 'settings', path: '/settings/plugins'}})
     } else if (label === 'settings') {
-        await settings()
+        await settings(app)
     } else if (label === 'session-cordis') {
         if (timing) {
             const {exercise} = await import('~/cordis-trial/session')
@@ -95,6 +107,22 @@ async function run(app) {
     } else throw new Error(`unexpected window ${label}`)
 }
 
-export default defineNuxtPlugin(app => {
+export default defineNuxtPlugin(async app => {
+    if (desk) {
+        const off = await listen('vertex://plugin-window-message', ({payload}) => {
+            if (payload.kind !== 'message' || payload.message?.type !== 'things') return
+            deskTitle = payload.message.things[0]?.title
+            off()
+        })
+    }
+    if (agenda) {
+        // Close the first real child before the page can mount a listener or announce readiness.
+        const {agendaStarts} = await report({agendaStarting: true})
+        if (agendaStarts === 1) return getCurrentWebviewWindow().close()
+        await listen('vertex://plugin-window-message', ({payload}) => {
+            if (payload.message?.type === 'retired') return fail('replayed a request from the closed window')
+            if (payload.kind === 'message') agendaMessages++
+        })
+    }
     app.hook('app:mounted', () => { void run(app).catch(fail) })
 })

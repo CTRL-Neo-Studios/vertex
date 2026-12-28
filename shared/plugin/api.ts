@@ -359,12 +359,22 @@ export interface PluginConfigAccess<Config> {
     overridden(path: string): boolean
 }
 
+/** Only a successfully committed change has `changed: true`. A skipped update returns the current value. */
+export interface StoreUpdate<T> {
+    changed: boolean
+    previous: T | undefined
+    value: T | undefined
+}
+
 /** A plugin's JSON document in one scope (`ctx.data`), kept by the kernel; writes are atomic. */
 export interface Store<T> {
-    /** `undefined` until something is set. */
+    /** `undefined` when absent. An unreadable or locked document rejects instead. */
     get(): Promise<T | undefined>
+    /** Whole-value replacement for a single writer. Retry a failed read before setting. */
     set(value: T): Promise<void>
-    /** Runs after every write to this document, from any window, with the new value; removed like a registration. */
+    /** Synchronous, pure transform. Recomputed on a conflicting write; `undefined` skips the write. */
+    update(change: (current: T | undefined) => T | undefined, options?: {signal?: AbortSignal}): Promise<StoreUpdate<T>>
+    /** Observes the latest committed value after writes from any window; removed like a registration. */
     onChange(fn: (value: T | undefined) => void): () => void
 }
 
@@ -384,7 +394,7 @@ export interface HostServices {
         delete(name: string): Promise<void>
     }
     data: {
-        /** The plugin's document in the app's data folder. */
+        /** Device-local records in the app's data folder. Keep private history here, not in the workspace. */
         global: Store<unknown>
         /** The plugin's document in the window's workspace (`.vertex/plugins-data/`); `undefined` outside a workspace window. */
         workspace: Store<unknown> | undefined
@@ -533,7 +543,10 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
      */
     windows: {
         define(def: PluginWindowDef): () => void
-        open(id: string, options?: { params?: Record<string, WindowMessage> }): Promise<PluginWindowHandle>
+        open<ToWindow = WindowMessage, ToSession = WindowMessage>(id: string, options?: {
+            params?: Record<string, WindowMessage>
+            signal?: AbortSignal
+        }): Promise<PluginWindowHandle<ToWindow, ToSession>>
         isOpen(id: string): Promise<boolean>
     }
     /** Runs for each ready session. A returned promise is supervised by the session lifetime. */

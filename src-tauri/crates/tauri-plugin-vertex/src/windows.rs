@@ -9,15 +9,51 @@ use crate::grants::OwnWindow;
 use crate::state::AppState;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// A plugin's own windows are labelled `plugin:{plugin}:{window id}:{session uuid}`: one per id and session window.
 pub const PLUGIN_WINDOW_PREFIX: &str = "plugin:";
-/// To a plugin's window, from its session window (`{message}`); to a session window, from a plugin's window
-/// (`{plugin, id, message}`): the kernel names the sender, from its label.
+/// A message or readiness handshake. The kernel names the sender from its label, and tags both directions with
+/// the native instance: the label alone is reused across close and reopen.
 pub const PLUGIN_WINDOW_MESSAGE: &str = "vertex://plugin-window-message";
-/// To a session window, when one of its plugins' windows is gone (`{plugin, id}`).
+/// To a session window, when one of its plugins' windows is gone (`{plugin, id, instance}`).
 pub const PLUGIN_WINDOW_CLOSED: &str = "vertex://plugin-window-closed";
+
+#[derive(Default)]
+pub(crate) struct PluginWindows {
+    // Serialize discovery + creation, but never hold the instances lock across a call into the UI thread:
+    // Destroyed may run even before build returns.
+    opening: tokio::sync::Mutex<()>,
+    instances: Mutex<HashMap<String, String>>,
+}
+
+impl PluginWindows {
+    fn begin(&self, plan: &mut WindowPlan) -> Result<String, String> {
+        let mut instances = self.instances.lock().unwrap_or_else(PoisonError::into_inner);
+        if instances.contains_key(&plan.label) {
+            return Err("plugin window is still closing".into());
+        }
+        let instance = uuid::Uuid::new_v4().to_string();
+        plan.route.push_str("&instance=");
+        plan.route.push_str(&instance);
+        instances.insert(plan.label.clone(), instance.clone());
+        Ok(instance)
+    }
+
+    fn current(&self, label: &str) -> Option<String> {
+        self.instances.lock().unwrap_or_else(PoisonError::into_inner).get(label).cloned()
+    }
+
+    fn matches(&self, label: &str, instance: &str) -> bool {
+        self.instances.lock().unwrap_or_else(PoisonError::into_inner).get(label).is_some_and(|current| current == instance)
+    }
+
+    fn end(&self, label: &str) -> Option<String> {
+        self.instances.lock().unwrap_or_else(PoisonError::into_inner).remove(label)
+    }
+}
 
 /// A plugin window's label: its plugin, its window id and its session's uuid.
 pub fn plugin_window_label(plugin: &str, id: &str, session: &str) -> String {
@@ -163,16 +199,38 @@ pub fn plan(
 /// Tauri runs a synchronous command on the main thread, and building a window there waits on that same thread, so the
 /// app froze (seen in W1's first run).
 #[tauri::command]
-pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, request: WindowRequest) -> Result<(), String> {
+pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, request: WindowRequest) -> Result<Option<String>, String> {
     let caller = webview.label().to_owned();
-    let plan = plan(request, &caller, |uuid| app.state::<AppState>().has_session(&app, uuid), |caller, plugin, id| crate::grants::own_window(&app, caller, plugin, id))?;
+    let mut plan = plan(request, &caller, |uuid| app.state::<AppState>().has_session(&app, uuid), |caller, plugin, id| crate::grants::own_window(&app, caller, plugin, id))?;
+    let plugin = plugin_window_parts(&plan.label).is_some();
+    let windows = app.state::<PluginWindows>();
+    let _opening = if plugin { Some(windows.opening.lock().await) } else { None };
     if let Some(window) = app.get_webview_window(&plan.label) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
-        return Ok(());
+        let instance = windows.current(&plan.label);
+        if let Some(instance) = &instance {
+            // An existing child may have announced readiness before any of today's handles existed.
+            app.emit_to(plan.label.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"instance": instance, "kind": "probe"})).map_err(|e| e.to_string())?;
+        }
+        return Ok(instance);
     }
-    build(&app, &plan)
+    if !plugin {
+        return build(&app, &plan).map(|()| None);
+    }
+    let instance = windows.begin(&mut plan)?;
+    if let Err(error) = build(&app, &plan) {
+        windows.end(&plan.label);
+        return Err(error);
+    }
+    // The session's Destroyed event may have enumerated its children before this one was visible.
+    if app.get_webview_window(&caller).is_none() {
+        if let Some(window) = app.get_webview_window(&plan.label) {
+            let _ = window.destroy();
+        }
+    }
+    Ok(Some(instance))
 }
 
 /// Where a message goes from a session window: one of its plugins' windows.
@@ -182,23 +240,59 @@ pub struct MessageTarget {
     id: String,
 }
 
-/// A message between a plugin's window and its session window, the only two that talk: from the plugin's window to its
-/// session window (`to` ignored, the sender named from its label), or from the session window to one of its plugins'
-/// windows (`to`). Any other caller is refused.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WindowFrame {
+    Ready,
+    Message { message: Value },
+    Focus,
+    Close,
+}
+
+impl WindowFrame {
+    /// Name the plugin endpoint from the real caller, never from a supplied session id or sender.
+    fn endpoint(&self, caller: &str, to: Option<MessageTarget>) -> Result<String, String> {
+        if plugin_window_parts(caller).is_some() {
+            if !matches!(self, Self::Ready | Self::Message { .. }) {
+                return Err("a plugin window can only send messages or announce readiness".into());
+            }
+            return Ok(caller.into());
+        }
+        let session = caller.strip_prefix(SESSION_WINDOW_PREFIX).ok_or("only a session window and its plugins' windows message each other")?;
+        let MessageTarget { plugin, id } = to.ok_or("a message from a session window names its plugin's window")?;
+        if matches!(self, Self::Ready) || plugin.contains(':') || id.contains(':') {
+            return Err("invalid plugin window request".into());
+        }
+        Ok(plugin_window_label(&plugin, &id, session))
+    }
+}
+
+/// Bind control operations as well as data to a native instance. A late close must not close a new window by label.
 #[tauri::command]
-pub async fn window_message<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, to: Option<MessageTarget>, message: Value) -> Result<(), String> {
+pub async fn window_message<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, to: Option<MessageTarget>, instance: String, frame: WindowFrame) -> Result<(), String> {
     let caller = webview.label();
+    let endpoint = frame.endpoint(caller, to)?;
+    let window = app.get_webview_window(&endpoint).ok_or("plugin window is closed")?;
+    if !app.state::<PluginWindows>().matches(&endpoint, &instance) {
+        return Err("plugin window instance is closed".into());
+    }
     if let Some((plugin, id, session)) = plugin_window_parts(caller) {
         let target = format!("{SESSION_WINDOW_PREFIX}{session}");
-        return app.emit_to(target.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"plugin": plugin, "id": id, "message": message})).map_err(|e| e.to_string());
+        let mut event = json!({"plugin": plugin, "id": id, "instance": instance});
+        if let WindowFrame::Message { message } = frame {
+            event["kind"] = json!("message");
+            event["message"] = message;
+        } else {
+            event["kind"] = json!("ready");
+        }
+        return app.emit_to(target.as_str(), PLUGIN_WINDOW_MESSAGE, event).map_err(|e| e.to_string());
     }
-    let session = caller.strip_prefix(SESSION_WINDOW_PREFIX).ok_or("only a session window and its plugins' windows message each other")?;
-    let MessageTarget { plugin, id } = to.ok_or("a message from a session window names its plugin's window")?;
-    let target = plugin_window_label(&plugin, &id, session);
-    if app.get_webview_window(&target).is_none() {
-        return Err(format!("{plugin:?}'s window {id:?} isn't open"));
-    }
-    app.emit_to(target.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"message": message})).map_err(|e| e.to_string())
+    match frame {
+        WindowFrame::Message { message } => app.emit_to(endpoint.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"instance": instance, "kind": "message", "message": message})),
+        WindowFrame::Focus => window.unminimize().and_then(|()| window.set_focus()),
+        WindowFrame::Close => window.close(),
+        WindowFrame::Ready => unreachable!("only plugin windows can announce readiness"),
+    }.map_err(|e| e.to_string())
 }
 
 /// Builds the window `plan` describes, after granting what it may call.
@@ -314,7 +408,9 @@ pub(crate) fn destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
             }
         }
     } else if let Some((plugin, id, session)) = plugin_window_parts(label) {
-        let _ = app.emit_to(format!("{SESSION_WINDOW_PREFIX}{session}").as_str(), PLUGIN_WINDOW_CLOSED, json!({"plugin": plugin, "id": id}));
+        if let Some(instance) = app.state::<PluginWindows>().end(label) {
+            let _ = app.emit_to(format!("{SESSION_WINDOW_PREFIX}{session}").as_str(), PLUGIN_WINDOW_CLOSED, json!({"plugin": plugin, "id": id, "instance": instance}));
+        }
     }
 }
 
@@ -381,6 +477,39 @@ mod tests {
         let opened = plan(WindowRequest::Plugin { plugin: "furball".into(), id: "desk".into(), params: None }, "session-abc", |_| true, own).unwrap();
         assert!(opened.bare);
         assert_eq!(opened.route, "/plugin-window/furball/desk?params=%7B%7D&bare=1");
+    }
+
+    #[test]
+    fn a_reopened_label_has_a_fresh_instance_even_after_startup_failure() {
+        let windows = PluginWindows::default();
+        let make_plan = || {
+            let window = OwnWindow { id: "list".into(), width: 360.0, height: 560.0, min_width: None, min_height: None, resizable: true, bare: false };
+            plan(WindowRequest::Plugin { plugin: "tasks".into(), id: "list".into(), params: None }, "session-abc", |_| true,
+                |_, _, _| Some(PluginWindowInfo { window: window.clone(), name: "Tasks".into(), root: None })).unwrap()
+        };
+        let mut first = make_plan();
+        let old = windows.begin(&mut first).unwrap();
+        assert!(first.route.ends_with(&format!("&instance={old}")));
+        assert_eq!(windows.current(&first.label), Some(old.clone()));
+        assert!(windows.begin(&mut make_plan()).is_err());
+        assert_eq!(windows.end(&first.label), Some(old.clone()));
+        let new = windows.begin(&mut make_plan()).unwrap();
+        assert!(!windows.matches(&first.label, &old));
+        assert!(windows.matches(&first.label, &new));
+    }
+
+    #[test]
+    fn only_the_real_child_can_announce_readiness_and_only_its_session_can_control_it() {
+        let child = "plugin:tasks:list:abc";
+        let target = || Some(MessageTarget { plugin: "notes".into(), id: "desk".into() });
+        assert_eq!(WindowFrame::Ready.endpoint(child, target()).unwrap(), child);
+        assert!(WindowFrame::Ready.endpoint("session-abc", target()).is_err());
+        assert!(WindowFrame::Close.endpoint(child, target()).is_err());
+        assert!(WindowFrame::Focus.endpoint("settings", target()).is_err());
+        assert_eq!(WindowFrame::Close.endpoint("session-xyz", target()).unwrap(), "plugin:notes:desk:xyz");
+        let injected = Some(MessageTarget { plugin: "notes:desk".into(), id: "other".into() });
+        assert!(WindowFrame::Close.endpoint("session-xyz", injected).is_err());
+        assert!(serde_json::from_value::<WindowFrame>(json!({"kind": "message"})).is_err());
     }
 
     #[test]

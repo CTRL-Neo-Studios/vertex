@@ -124,8 +124,10 @@ the kernel grants each window just before it builds it (`grants.rs`, Window Perm
   `window_message`: no `exists`/`stat`, no files, no sessions, no data. Its plugin is the only one on there, while it's
   on in the session window. `window_message` carries JSON between it and its session window only, the kernel naming
   the sender from its label (`vertex://plugin-window-message`); it closes with its session window, which hears
-  `vertex://plugin-window-closed`. The frontend runs that plugin alone there (`startPlugins`, kind `plugin`) and draws
-  its `ctx.windows.define` at `/plugin-window/{plugin}/{id}`.
+  `vertex://plugin-window-closed`. Each native opening has its own identity, so a late close or request can't address
+  the next window with that label. The frontend runs that plugin alone there (`startPlugins`, kind `plugin`) and draws
+  its `ctx.windows.define` at `/plugin-window/{plugin}/{id}`. The session keeps authority. Wait for the child's
+  listener (`ready`) before sending fresh state and stop pending work on the channel's abort signal.
 
 A label keeps its grants once given (a reopened window isn't granted twice). The app crate's tests resolve each kind's
 grant, and a core crate's commands with its plugin on and off, against the real ACL.
@@ -155,8 +157,10 @@ first grant, so a link out of the workspace, or a session whose root changes lat
   outside CORS, refusing local addresses), `search_notes` (`session.index.search(query, {regex, caseSensitive, folder, context, limit})`: a hit per matching path and per matching line, with its number, 20 by default, `more` counting the rest; Rust's `regex`), `secret_get` / `secret_set` / `secret_delete` (`ctx.secrets`:
   the keychain, account `plugin:<id>:<name>`), and `data_get` / `data_set` (`ctx.data.global` / `.workspace`: one JSON
   document per plugin, in `<app data>/plugins-data/<id>.json` or `<root>/.vertex/plugins-data/<id>.json`, written
-  atomically and announced as `vertex://plugin-data-changed`; `set` waits for the store's `onChange` listeners to
-  register, so a window hears its own write). A plugin id is checked against the manifest's rule. `ctx.dialogs.open` /
+  atomically and announced as `vertex://plugin-data-changed`). `set` is for single-writer values. `update` replays
+  a pure transform only on revision mismatch; Rust serializes the compare and replacement. A read error isn't an
+  empty file. Recents, reminder claims and feedback stay on this device. Navigator pins and presentation belong
+  to the workspace; indexes and previews are rebuilt in memory. A plugin id is checked against the manifest's rule. `ctx.dialogs.open` /
   `.save` are the kernel's `dialog_open` / `dialog_save` (`app/utils/dialogs.ts`): what's picked is the window's to read
   or write. `ctx.i18n` is the app's `t` and `locale`; `ctx.ui.theme` (`app/utils/plugins/theme.ts`) is `dark` and
   `value(property)`, a CSS custom property as the page resolves it, re-read when `<html>`'s class or style or

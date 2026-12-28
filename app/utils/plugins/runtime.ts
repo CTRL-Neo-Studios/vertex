@@ -94,7 +94,7 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
         },
     }
     // The main window and a plugin's own window have no workspace, and no trust to read.
-    if (kind !== 'main' && kind !== 'plugin') await trust.load()
+    if (kind !== 'main' && kind !== 'plugin') await trust.load().catch(e => console.error('[plugins] trust unavailable:', e))
     await listInstalled()
     const entries = () => (owner ? pluginEntries().filter(e => e.manifest.id === owner) : pluginEntries())
 
@@ -120,7 +120,7 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
                         if (!workspace()) throw new Error(`${id}: this window has no workspace to write to`)
                         const refused = entries.filter(([path]) => !scope.overridable(path)).map(([path]) => path)
                         if (refused.length) throw new Error(`${id}: a workspace can't override ${refused.join(', ')}`)
-                        await scope.set(Object.fromEntries(entries))
+                        if (await scope.set(Object.fromEntries(entries)) === false) throw new Error(`${id}: workspace settings unavailable; retry the edit`)
                         return
                     }
                     const next = entries.reduce((s, [path, v]) => (v === null ? withoutAt(s, path) : withAt(s, path, v)), appSettings.config.value!)
@@ -137,11 +137,13 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
             toasts.error(t('app.plugins.failed', {name: manifest.name}), error instanceof Error ? error.message : String(error))
         },
     })
-    const apply = () => host!.apply(manifest => pluginEnabled(manifest, enabled()))
+    // A failed read must not run a plugin the user might have disabled.
+    const ready = computed(() => appSettings.isLoaded.value && (kind !== 'session' || scope.loaded.value))
+    const apply = () => host!.apply(manifest => ready.value && pluginEnabled(manifest, enabled()))
     await apply()
     // A plugin's window doesn't follow on and off, installs or updates: it closes with its session window.
     if (kind === 'plugin') return
-    watch(() => JSON.stringify(enabled()), () => void apply())
+    watch([ready, () => JSON.stringify(enabled())], apply)
     const running = (id: string) => ['active', 'failed'].includes(host!.states.get(id)?.status ?? '')
     const copies = () => new Map(pluginEntries().map(e => [e.manifest.id, e.source]))
     let started = copies()
