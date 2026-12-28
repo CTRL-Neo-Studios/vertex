@@ -223,6 +223,7 @@
 			"newCommand": "新建数据库…",
 			"newDescription": "在工作区根目录新建数据库。",
 			"saveFailed": "无法保存文件。",
+			"changed": "文件已更改，请重新打开后再编辑。",
 			"createFailed": "无法创建文件。",
 			"propertyTypes": {
 				"menu": "属性类型",

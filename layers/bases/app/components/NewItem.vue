@@ -3,6 +3,7 @@ import {toFilterGroup} from "@type32/obsidian-bases-parser";
 import {NoteEditor} from "~/plugin/ui";
 import {useBaseContext} from "../lib/useBaseContext";
 import {newItemFolder, newItemFrontmatter} from "../lib/basesNewItem";
+import {baseWriter} from "../lib/baseWriter";
 
 /**
  * Obsidian's toolbar New: creates "Untitled.md" with frontmatter matching the simple filters and the view's properties
@@ -11,14 +12,14 @@ import {newItemFolder, newItemFrontmatter} from "../lib/basesNewItem";
  */
 const {t} = useI18n()
 const ctx = useBaseContext()
-const {index, files} = ctx.session
+const {index, files, documents} = ctx.session
 const toast = useToast()
 
 const open = computed({
     get: () => ctx.open.value === 'new',
     set: value => ctx.open.value = value ? 'new' : null,
 })
-const note = ref<{ uuid: string, path: string, title: string, text: string }>()
+const note = ref<{ path: string, title: string, text: string, write: ReturnType<typeof baseWriter> }>()
 
 async function create() {
     const root = ctx.session.session.rootPath
@@ -39,8 +40,11 @@ async function create() {
         for (let i = 1; index.byPath(`${root}/${dir ? `${dir}/` : ''}${title}.md`); i++) title = `${untitled} ${i}`
         const entry = await files.create(dir, `${title}.md`)
         if (!entry) return
-        if (text) await files.write(entry.uuid, text)
-        note.value = {uuid: entry.uuid, path: entry.relativePath, title, text}
+        const snapshot = await documents.read(entry.uuid)
+        if (snapshot.text) throw new Error(t('plugins.bases.changed'))
+        const write = baseWriter(documents, snapshot, t('plugins.bases.editStep', {name: title}, 1), t('plugins.bases.changed'))
+        if (text) await write(text)
+        note.value = {path: entry.relativePath, title, text, write}
     } catch (error) {
         open.value = false
         toast.add({title: t('plugins.bases.createFailed'), description: String(error), color: 'error', icon: 'lucide:circle-alert'})
@@ -50,7 +54,9 @@ async function create() {
 // Edits are written once typing pauses, and right away when the popover closes.
 let pending: string | undefined
 function flush() {
-    if (note.value && pending !== undefined) void files.write(note.value.uuid, pending)
+    if (note.value && pending !== undefined) void note.value.write(pending).catch(error => {
+        toast.add({title: t('plugins.bases.saveFailed'), description: String(error), color: 'error', icon: 'lucide:circle-alert'})
+    })
     pending = undefined
 }
 const saveSoon = useDebounceFn(flush, 500)

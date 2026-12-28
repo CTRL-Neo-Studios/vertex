@@ -12,7 +12,7 @@ import {ChatError, chatClient} from "./client";
 import {createChatTransport, dataUrl, generateChatTitle, type ChatSendSetup} from "./transport";
 import {ASK_USER, chatTools, inScope, modeError, scopeText, todayText, toolsPrompt, usedToolNames, type AskUserOutput, type NamedNotes} from "./tools";
 import {branchAt, fork, pruneForks, switchBranch} from "./forks";
-import {changesSummary, chatChangeTabId, newNotePath, textChange} from "./changes";
+import {applyReviewedEdit, changesSummary, chatChangeTabId, newNotePath} from "./changes";
 import {createSandbox, runCommand, sandboxWrites, WORKSPACE, type Sandbox} from "./bash";
 import {recordFeedback} from "./feedback";
 
@@ -79,7 +79,7 @@ export function useChats(session: SessionContext) {
     /** The AI plugin's API: chat requires AI, so it's there while chat runs. */
     const ai = () => chatContext().use('ai')
     const config = () => chatContext().config.value
-    const {index: $index, tabs: $tabs, editor: $editor} = session
+    const {index: $index, tabs: $tabs, editor: $editor, documents} = session
 
     const root = computed(() => session.session.workspaceSession && session.session.rootPath ? session.session.rootPath : null)
     const storage = computed<ChatStorage>(() => config().storage)
@@ -240,20 +240,24 @@ export function useChats(session: SessionContext) {
     const noteFiles = () => $index.files().filter(f => !f.isFolder && isPlainTextFile(f.fileExt))
     const notesVault = () => session.files.vault()
 
+    const noteText = (uuid: string, path: string) => documents.read(uuid)
+        .then(snapshot => slashed(snapshot.path) === slashed(path) ? snapshot.text : null, () => null)
+
     /** The active tab's note (live buffer), then every note attached in the conversation. */
     async function notesFor(messages: VertexChatMessage[]) {
-        const notes: {path: string, content: string}[] = []
         const tab = activeTab()
         const file = tab && tab.kind !== 'chat' ? $index.byUuid(tab.id) : undefined
         const open = file && isPlainTextFile(file.fileExt) ? file : undefined
-        const content = open && $editor.content(open.uuid)
-        if (open && content !== undefined) notes.push({path: open.relativePath, content})
         const attached = new Set(messages.flatMap(m => m.metadata?.notes ?? []))
         if (open) attached.delete(open.relativePath)
         // Images go to the model as images (`imagesFor`), not as text; a note that's gone is skipped.
         const files = $index.files().filter(f => !f.isFolder && !isImage(f.fileExt) && attached.has(f.relativePath))
-        const read = await Promise.all(files.map(f => notesVault().read(slashed(f.relativePath)).then(text => ({path: f.relativePath, content: text}), () => undefined)))
-        return [...notes, ...read.filter(r => r !== undefined)]
+        if (open) files.unshift(open)
+        const read = await Promise.all(files.map(async ({uuid, relativePath: path}) => {
+            const content = await noteText(uuid, path)
+            return content === null ? undefined : {path, content}
+        }))
+        return read.filter(r => r !== undefined)
     }
 
     /**
@@ -305,10 +309,7 @@ export function useChats(session: SessionContext) {
     /** A note's text for `readNote` (see `findNote`): its mounted editor's buffer, else the file. */
     async function readNote(path: string) {
         const file = findNote(path)
-        if (!file) return null
-        const view = $editor.viewOf(file.uuid)
-        if (view) return view.state.doc.toString()
-        return notesVault().read(slashed(file.relativePath)).catch(() => null)
+        return file ? noteText(file.uuid, file.relativePath) : null
     }
 
     /** `openInEditorTab`: the note (see `findNote`) shown in its tab, with the chat beside it. Worded for the model. */
@@ -411,15 +412,10 @@ export function useChats(session: SessionContext) {
 
     /** The note at exactly `path` (workspace-relative), if the index has it. */
     const noteAt = (path: string) => noteFiles().find(f => slashed(f.relativePath) === path)
-    /** The note's text now (its mounted editor's buffer first); `null` when there's no note at `path`. */
-    const textAt = async (path: string) => noteAt(path) ? readNote(path) : null
-
-    /** Writes a note's text: into its mounted editor (so unsaved typing isn't lost and ⌘Z undoes it), else the file. */
-    async function writeAt(path: string, text: string) {
+    async function editReviewed(path: string, expected: string, text: string) {
         const file = noteAt(path)
-        const view = file && $editor.viewOf(file.uuid)
-        if (view) view.dispatch({changes: textChange(view.state.doc.toString(), text), userEvent: 'input.ai'})
-        else await notesVault().write(path, text)
+        if (!file) return false
+        return applyReviewedEdit(documents, file.uuid, path, expected, text, `${nuxtApp.$i18n.t('plugins.chat.chat')}: ${path}`)
     }
 
     /** Creates a note, and the folders it needs, top down (the index places a node under an indexed parent only). */
@@ -448,14 +444,16 @@ export function useChats(session: SessionContext) {
     }
 
     /** Stages `markdown` as a note's new text (`create`: a new note). Results and errors are worded for the model. */
-    async function stage(entry: LiveChat, path: string, markdown: string, create: boolean): Promise<{ error: string } | { status: 'staged', path: string }> {
+    async function stage(entry: LiveChat, path: string, markdown: string, create: boolean, expected?: string): Promise<{ error: string } | { status: 'staged', path: string }> {
         const staged = entry.staging ??= new Map()
         const known = stagedKey(entry, path)
         let at: string
         let before: string | null
         if (known) {
             at = known
-            before = staged.get(known)!.before
+            const previous = staged.get(known)!
+            if (expected !== undefined && expected !== previous.after) return {error: `"${at}" changed. Read it again before editing.`}
+            before = previous.before
         } else if (create) {
             try {
                 at = newNotePath(path)
@@ -468,7 +466,8 @@ export function useChats(session: SessionContext) {
             const file = findNote(path)
             if (!file) return {error: `There's no note at "${path}". Use searchNotes or findFiles for its path, or createNote for a new note.`}
             at = slashed(file.relativePath)
-            before = await readNote(at)
+            // editNote already read its input. A second read could make an intervening edit look approved.
+            before = expected ?? await noteText(file.uuid, at)
             if (before === null) return {error: `"${at}" couldn't be read.`}
         }
         const named = namedNotes(entry.chat.messages, staged)
@@ -530,9 +529,10 @@ export function useChats(session: SessionContext) {
 
     /** Applies a reply's changes at `paths`; a note that changed since it was staged is left alone (`conflict`). */
     const applyChanges = (id: string, messageId: string, paths: string[]) => settleChanges(id, messageId, paths, async c => {
-        if (await textAt(c.path) !== c.before) return 'conflict'
-        if (c.before === null) await createAt(c.path, c.after)
-        else await writeAt(c.path, c.after)
+        if (c.before === null) {
+            if (noteAt(c.path)) return 'conflict'
+            await createAt(c.path, c.after)
+        } else if (!await editReviewed(c.path, c.before, c.after)) return 'conflict'
         return 'applied'
     })
 
@@ -552,12 +552,17 @@ export function useChats(session: SessionContext) {
     async function undoChanges(chatId: string, changes: ChatChange[]) {
         const undone: string[] = [], skipped: string[] = []
         for (const c of changes) {
-            if (await textAt(c.path) !== c.after) {
+            if (c.before === null) {
+                const file = noteAt(c.path)
+                if (!file || await noteText(file.uuid, c.path) !== c.after) {
+                    skipped.push(c.path)
+                    continue
+                }
+                await notesVault().move(c.path, `${TRASH_DIR}/chat-${chatId}/${Date.now()}/${c.path}`)
+            } else if (!await editReviewed(c.path, c.after, c.before)) {
                 skipped.push(c.path)
                 continue
             }
-            if (c.before === null) await notesVault().move(c.path, `${TRASH_DIR}/chat-${chatId}/${Date.now()}/${c.path}`)
-            else await writeAt(c.path, c.before)
             undone.push(c.path)
         }
         return {undone, skipped}
@@ -622,8 +627,8 @@ export function useChats(session: SessionContext) {
             },
             feedback: input => recordFeedback(chatContext().data.global, {...input, at: Date.now(), model: profile.modelId, chatId: entry.meta.id}),
             mode,
-            stage: async (path, markdown, create) => {
-                const done = await stage(entry, path, markdown, create)
+            stage: async (path, markdown, create, expected) => {
+                const done = await stage(entry, path, markdown, create, expected)
                 // A file the sandbox already read would otherwise give `bash` the text from before this change.
                 if ('path' in done) await (await entry.sandbox)?.fs.writeFile(`${WORKSPACE}/${done.path}`, markdown)
                 return done

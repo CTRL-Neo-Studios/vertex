@@ -4,7 +4,9 @@ import {dirname, join} from "@tauri-apps/api/path"
 import {linkExtractorFor, useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {ActiveWorkspaceFileIndex} from "#shared/types/active/workspace";
-import type {FileOpSkip} from "#shared/plugin/api";
+import type {DocumentEdit, FileOpSkip, SessionContext} from "#shared/plugin/api";
+import {createDocuments, type WrittenNote} from "~/utils/documents";
+import {editorViewOf} from "~/composables/active/editor/useActiveEditorExtensions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {renameTargets, rewriteLinks} from "#shared/utils/index/rewriteLinks";
 import {parentPathOf} from "#shared/utils/index/parse";
@@ -25,7 +27,9 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
     const scope = useSettingsScope()
     const updateLinksModal = useOverlay().create(UpdateLinksModal)
     const conflictModal = useOverlay().create(FileConflictModal)
-    const {getFileByUuid, getFileByPath, getFilteredFiles, addFileToIndex, addPaths, moveFileInIndex, removeFileFromIndex, getRenameImpact, markSelfWrite, updateIndex, notifyModified} = useActiveWorkspaceIndex(session)
+    const index = useActiveWorkspaceIndex(session)
+    const {getFileByUuid, getFileByPath, getFilteredFiles, addFileToIndex, addPaths, moveFileInIndex, removeFileFromIndex, getRenameImpact, markSelfWrite, updateIndex} = index
+    const {read, registerBuffer, content, commit, replacement} = createDocuments(index, uuid => editorViewOf(session, uuid))
     const history = useFilesHistory(session?.uuid)
     const deletedFiles = () => scope.effective.value?.fileConfig.deletedFiles ?? 'trash'
 
@@ -39,8 +43,8 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
     interface Change {
         /** Items moved or renamed; what's inside a folder went along. */
         moves: { uuid: string, from: string, to: string }[]
-        /** Notes whose links were rewritten. */
-        notes: { uuid: string, before: string, after: string }[]
+        /** Document edits and links rewritten during moves. */
+        notes: WrittenNote[]
         /** Folders removed once a merge emptied them. */
         merged: { path: string, uuid: string }[]
         /** Items deleted, or replaced in a clash, into a trash. */
@@ -112,12 +116,10 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
 
     /** Writes `text` into the note `uuid` if it still reads `expected`; false otherwise. */
     async function rewrite(uuid: string, expected: string, text: string) {
-        const note = getFileByUuid(uuid)
-        if (!note || await readTextFile(note.fullPath) !== expected) return false
-        markSelfWrite(note.fullPath)
-        await writeTextFile(note.fullPath, text)
-        await updateIndex(note.fullPath, text)
-        notifyModified(note.fullPath)
+        if (!getFileByUuid(uuid)) return false
+        const snapshot = await read(uuid)
+        if (snapshot.text !== expected) return false
+        await commit([{snapshot, text}], [])
     }
 
     const sizeAndTime = async (path: string) => {
@@ -518,14 +520,10 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
             const rewrite = isPlainTextFile(ext) ? rewriteLinks : linkExtractorFor(ext)?.rewrite
             if (!rewrite) continue
             try {
-                const before = await readTextFile(ref.fullPath)
-                const result = rewrite(before, targets)
+                const snapshot = await read(id)
+                const result = rewrite(snapshot.text, targets)
                 if (result.count === 0) continue
-                markSelfWrite(ref.fullPath)
-                await writeTextFile(ref.fullPath, result.text)
-                await updateIndex(ref.fullPath, result.text)
-                notifyModified(ref.fullPath)
-                change.notes.push({uuid: id, before, after: result.text})
+                await commit([{snapshot, text: result.text}], change.notes)
                 rewritten += result.count
             } catch (error) {
                 console.error(`[relocateFiles] could not update links in ${ref.fullPath}`, error)
@@ -569,30 +567,32 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
     /** Writes a document the user edited and re-indexes it, without the watcher treating it as an external edit. */
     async function saveContent(uuid: string, content: string) {
         const path = getFileByUuid(uuid)?.fullPath
-        if (!path) return
+        const base = index.saves.base(uuid)
+        if (!path || (base !== undefined && await readTextFile(path) !== base) || getFileByUuid(uuid)?.fullPath !== path) {
+            throw new Error(`Document changed or unavailable: ${uuid}`)
+        }
         markSelfWrite(path)
         await writeTextFile(path, content)
         await updateIndex(path, content)
     }
 
-    /**
-     * Writes new text into notes (a base's property edits) as one undo step named `label`; open tabs of those notes
-     * reload. Unchanged notes are skipped.
-     */
-    async function editNotes(edits: { uuid: string, text: string }[], label: string) {
+    async function apply(edits: readonly DocumentEdit[], label: string, undo?: 'files') {
         const change = newChange()
-        for (const {uuid, text} of edits) {
-            const note = getFileByUuid(uuid)
-            if (!note) continue
-            const before = await readTextFile(note.fullPath)
-            if (before === text) continue
-            markSelfWrite(note.fullPath)
-            await writeTextFile(note.fullPath, text)
-            await updateIndex(note.fullPath, text)
-            notifyModified(note.fullPath)
-            change.notes.push({uuid, before, after: text})
+        try {
+            await commit(edits, change.notes, undo !== 'files')
+        } catch (error) {
+            if (change.notes.length && error instanceof Error) error.message += ' Use Files undo to revert the applied changes.'
+            throw error
+        } finally {
+            remember(change, label)
         }
-        remember(change, label)
+    }
+
+    const documents: SessionContext['documents'] = {read, apply, registerBuffer}
+    const writeDocument = async (uuid: string, text: string) => commit([await replacement(uuid, text)], [])
+    async function editNotes(edits: { uuid: string, text: string }[], label: string) {
+        const changes = await Promise.all(edits.map(({uuid, text}) => replacement(uuid, text)))
+        await apply(changes, label, 'files')
     }
 
     /** The workspace folder at `relative` (`''`: the top level), created and indexed if missing. Returns its full path. */
@@ -711,5 +711,5 @@ export function useActiveWorkspaceTools(session?: ActiveSession) {
         return {done, skipped}
     }
 
-    return {createFile, renameFile, moveFiles, relocateTo, duplicateTo, importItems, importAttachments, indexedMatch, ensureFolder, deleteFiles, deletedFiles, saveContent, editNotes, undo: history.undo, redo: history.redo, undoLabel: history.undoLabel, redoLabel: history.redoLabel}
+    return {createFile, renameFile, moveFiles, relocateTo, duplicateTo, importItems, importAttachments, indexedMatch, ensureFolder, deleteFiles, deletedFiles, saveContent, documents, content, writeDocument, editNotes, undo: history.undo, redo: history.redo, undoLabel: history.undoLabel, redoLabel: history.redoLabel}
 }

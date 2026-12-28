@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R3 built (27 Dec 2026), R4 next.** One production runtime. No registry or app release.
+Status: **R4 built (27 Dec 2026), R5 next.** One production runtime. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -313,10 +313,49 @@ leave it; R4 owns the viewer buffer contract. No Windows, Linux, release signing
   distinct. Let consumers discover text-backed and link-bearing formats without hardcoding `.md` and `.txt`.
 
 ### Acceptance
-- [ ] Race a pending task rename with completion from Furball. Keep both changes or report a conflict without overwriting.
+- [x] Race a pending task rename with completion from Furball. Keep both changes or report a conflict without overwriting.
   Repeat with an unsaved note and a tag edit. Fail the second write of a group; the first remains recoverable.
-- [ ] Navigator follows a moved folder without comparing the whole workspace. Graph updates a tag colour with tag nodes
+- [x] Navigator follows a moved folder without comparing the whole workspace. Graph updates a tag colour with tag nodes
   hidden, sees a `.task` link where enabled and doesn't rebuild topology for a prose-only save. Measure against R0.
+
+### Results (27 Dec 2026)
+
+`useSessionContext` assembles the [session services](../packages/vertex-plugin/docs/session.md). Tasks, Navigator,
+Bases and Chat use current snapshots and conditional edits. One mounted Markdown edit uses editor undo unless the
+caller requests Files undo. A group checks all targets first, reports the failing uuid and applied subset, and keeps
+one Files undo step even after a later failure. `index.onChange` publishes ordered committed changes separately from
+raw paths. Capabilities follow the viewer and registered link extractors.
+
+All five isolated macOS launches passed (`node scripts/cordis/run.mjs`, with the local SDK built and installed in
+Tasks, Furball, Navigator and Graph). The real task viewer's pending title, completion and link survived closing the
+tab. Navigator's tag on unsaved Markdown undid and redid independently of typing. Graph showed the `.task` edge,
+updated the hidden-tag colour and kept the same graph on a prose save. An external edit invalidated a group before
+its first write. A read-only second file then failed after the first write; Files undo restored the first. Navigator's
+selection and pin followed the moved folder. The probe saw ten ordered batches, including the folder and its two
+children in one. The earlier reload, ACL, trust, provider replacement and workspace reopen checks also passed.
+
+The first two launches use R0's two notes and 21 active plugins. One cold/warm pair per build, not a distribution.
+Cold launch took longer; the session checkpoint was lower than the R0 candidate. Instrumentation and host versions
+differ, so neither difference isolates the cost of the document changes.
+
+| Checkpoint (ms) | R0 base cold | R0 candidate cold | R4 cold | R0 base warm | R0 candidate warm | R4 warm |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Process launch to Home ready report | 1,185 | 1,187 | 1,406 | 504 | 527 | 506 |
+| Home from navigation | 237 | 239 | 222 | 222 | 231 | 190 |
+| Settings → Plugins from navigation | 241 | 249 | 274 | 239 | 248 | 262 |
+| Session to restored note with localized block | 559 | 599 | 562 | 544 | 584 | 560 |
+
+Entry and transitive static JS: 759,463 bytes, 256,243 gzip (R0 candidate: 744,276 and 251,009). Separately,
+`bun run bench` in Graph compared 20 prose saves over 1,000 entries on Bun 1.5.0. Graph `84b0cfb` took 20.292 ms
+with 20 scans and rebuilds; the current handler took 0.025 ms with neither. This measures the plugin's data path,
+not drawing, disk I/O or an R0 desktop Graph benchmark.
+
+196 focused Vertex tests and 48 plugin tests passed. SDK and four plugin typechecks/builds, changed-file ESLint
+and Nuxt generation passed. App typecheck still reports the seven existing `latex2vue` diagnostics.
+
+Limits: conditional edits aren't an OS-level compare-and-swap. An external program can race the final read and
+write. A viewer with private state must register its buffer; reload still defers for unregistered plugin viewers.
+Structural watcher events retain the existing self-write window. No Windows, Linux or packaged release test.
 
 ## R5: Editor, commands and views
 

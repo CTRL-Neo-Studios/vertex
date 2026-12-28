@@ -12,11 +12,12 @@ function check(ok, message) {
     if (!ok) throw new Error(message)
 }
 
-export async function exercise(app, report, until) {
+export async function exercise(app, report, until, timing = false) {
     const host = trialHost()
     const editor = () => pluginSession()?.editor.viewOf(pluginSession().tabs.active())
     const block = () => document.querySelector('[data-stat-block]')?.innerText.includes('Armor Class')
     await until(() => editor() && block(), 'loaded note with localized Stat Block')
+    if (timing) await report({session: Math.round(performance.now())})
     const {basesApi} = await import('#layers/bases-map/app/plugin')
     const peer = globalThis.cordisWitness
     check(peer.bases && peer.bases === basesApi(), 'installed witness and bundled Bases Map disagree')
@@ -25,7 +26,7 @@ export async function exercise(app, report, until) {
     const task = session.index.files().find(f => f.relativePath === 'Task.md')
     check(task && pluginStates().get('tasks').status === 'active' && !feeds.size && pluginStates().get('furball').status === 'off', 'Tasks before Furball')
     r1.contributions('tasks', true)
-    await r1.live(1, until)
+    if (!timing) await r1.live(1, until)
     const settings = await stateClient.getSettings()
     settings.plugins.enabled.furball = true
     await stateClient.setSettings(settings)
@@ -39,6 +40,7 @@ export async function exercise(app, report, until) {
     await until(() => title() === 'Revised', 'reactive task update')
     const active = [...pluginStates()].filter(([, s]) => s.status === 'active').map(([id]) => id).sort()
     await report({active, modules: 'shared', title: title()})
+    if (timing) return
     const state = pluginStates().get('witness')
     check(state?.status === 'active' && state.issues?.some(issue => issue.kind === 'incompatible'), 'optional mismatch blocked witness or went undiagnosed')
     await r1.checkAgenda()
@@ -78,6 +80,9 @@ export async function exercise(app, report, until) {
     await until(() => block() && dice() && style(), 'editor reactivation')
     check(codeBlocks.get('statblock') && slashItems.get('stat-block'), 'missing contributions on reactivation')
     check(editor() === view && view.state.doc.toString() === saved, 'editor changed on reactivation')
+
+    const {workspace} = await import('./r4')
+    await workspace(session, feed(), report, until)
 
     const previous = feed()
     const added = bindings.added

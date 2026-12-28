@@ -183,15 +183,15 @@ describe('chatTools', () => {
     })
 
     it('Write mode: editNote stages the note with its one matching passage replaced, and refuses missing or repeated ones', async () => {
-        const staged: [string, string, boolean][] = []
+        const staged: [string, string, boolean, string?][] = []
         const tools = chatTools(deps({
             mode: 'write',
             read: async path => path === 'A.md' ? 'one two one three' : null,
-            stage: async (path, markdown, create) => { staged.push([path, markdown, create]); return {status: 'staged'} },
+            stage: async (path, markdown, create, expected) => { staged.push([path, markdown, create, expected]); return {status: 'staged'} },
         }), new Set())
         expect(Object.keys(tools)).toEqual(expect.arrayContaining(['createNote', 'writeNote', 'editNote']))
         expect(await run(tools.editNote, {path: 'A.md', find: 'two', replace: '2'})).toEqual({status: 'staged'})
-        expect(staged).toEqual([['A.md', 'one 2 one three', false]])
+        expect(staged).toEqual([['A.md', 'one 2 one three', false, 'one two one three']])
         expect(await run(tools.editNote, {path: 'A.md', find: 'one', replace: '1'})).toEqual({error: expect.stringContaining('more than once')})
         expect(await run(tools.editNote, {path: 'A.md', find: 'four', replace: '4'})).toEqual({error: expect.stringContaining('not found')})
         expect(await run(tools.editNote, {path: 'B.md', find: 'x', replace: 'y'})).toEqual({error: expect.stringContaining('"B.md"')})

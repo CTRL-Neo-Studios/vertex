@@ -46,6 +46,29 @@ The file a link target finds (`resolveLink('Some note')` for `[[Some note]]`), a
 A file's backlinks and forelinks (uuids), every resolved link as `{from, to}` uuids (a graph's edges), and a file's
 link targets that find no file.
 
+### `session.index.capabilities`, `session.index.revision`
+
+`capabilities(uuid)` tells you if the file's viewer loads `text` and if the index extracts `links` from that
+format. A plugin can add a link extractor for another format. Don't infer either answer from a fixed extension list.
+`revision(uuid)` is the committed index revision (zero if absent). A backlink can change it without a text edit.
+
+### `session.index.onChange`
+
+```ts
+const off = session.index.onChange(changes => {
+    for (const change of changes) {
+        if (change.type === 'rename') console.log(change.uuid, change.oldPath, change.path)
+    }
+})
+```
+
+Ordered batches after the index changes, including editor saves, plugin writes, undo, redo and external changes.
+Each `WorkspaceChange` names the `uuid`, `revision`, `isFolder`, `type` (`create`, `remove`, `rename` or `modify`)
+and workspace-relative `path` (last path on removal; `oldPath` too on rename). A folder move includes descendants.
+Use `text`, `properties`, `tags`, `links` and `unresolved` to decide what needs refreshing. A prose save needn't
+rebuild a graph. One file operation can produce several batches; a batch isn't an undo group. Subscribe after
+reading the initial index. Call `off()` to stop early. Raw watcher paths aren't document changes.
+
 ### `session.index.on`
 
 ```ts
@@ -75,6 +98,37 @@ Notes (Markdown and text files) whose path or text matches, in path order, read 
 `path`, and for a line, its `line` and `snippet`. Plain text and case-insensitive unless `regex` or `caseSensitive`;
 dot folders are skipped.
 
+## Documents
+
+### `session.documents.read`, `session.documents.apply`
+
+```ts
+const snapshot = await session.documents.read(uuid)
+await session.documents.apply([{snapshot, text: snapshot.text + '\\nReviewed\\n'}], 'Review note')
+```
+
+`read` returns a `DocumentSnapshot` (`uuid`, relative `path`, `text`, opaque `revision`, `source`: `editor`,
+`viewer` or `disk`). It includes unsaved edits and registered viewer buffers. Use this text, not cached index
+properties, as the basis for changes. Pass the snapshot back unchanged; don't persist it or substitute an index revision.
+
+`apply` checks every target before writing, rejecting duplicates, moved or missing files and stale snapshots.
+One mounted Markdown edit goes into editor undo and autosave. Pass `'files'` as the third argument for Files
+undo instead. Other edits, including groups, write through to disk as one Files undo step. Undo restores the
+previous **live** text and skips files changed since. A no-op doesn't create a step.
+
+This isn't an atomic filesystem transaction. Catch `DocumentEditError`: `code` is `conflict` or `write`, `uuid`
+identifies the failing target, and `applied` lists the writes already made, still undoable as one step. On a
+conflict, re-read and recompute or ask the user; don't re-submit stale text. An outside program can still race
+the last disk check and the write.
+
+### `session.documents.registerBuffer`
+
+A `loadsText` viewer that delays `v-model` updates registers during setup of the **file tab**, not embeds:
+`session.documents.registerBuffer(fileId, {read, replace})`. `read()` synchronously returns the current text,
+including any private edits. `replace(text)` cancels delayed emission, updates the viewer and publishes that text
+to the tab synchronously. Save and development reload can then include pending edits. The returned function
+unregisters the buffer; the component's scope also unregisters it on disposal.
+
 ## Commands
 
 ### `session.commands.list`, `session.commands.paletteGroups`
@@ -92,7 +146,8 @@ A URL the webview can load an absolute path from (images, media).
 
 ### `session.files.write`
 
-Writes a file's text, by uuid, and updates the index: a plugin's save.
+Replaces a saved file by uuid and updates the index, without Files undo. Rejects unsaved changes. For a change
+based on earlier text, use `session.documents.read` and `apply`.
 
 ### `session.files.create`
 
@@ -101,7 +156,8 @@ exists.
 
 ### `session.files.edit`
 
-New text for notes (`[{uuid, text}]`) as one step of Files' undo history named `label`; open tabs of them reload.
+Replaces saved files (`[{uuid, text}]`) as one step of Files' undo history named `label`. Rejects dirty buffers;
+use `session.documents.apply` to edit unsaved work.
 
 ### `session.files.move`, `session.files.relocate`, `session.files.duplicate`
 
@@ -151,11 +207,12 @@ key taken out, the block with it when it was the last) take the YAML tools `obsi
 
 ```ts
 import {frontmatterRange} from '@type32/codemirror-rich-obsidian-editor'
-import {obsidianYaml, retag, setFrontmatterProperty} from '@type32/vertex-plugin/vault'
+import {obsidianYaml, setFrontmatterProperty} from '@type32/vertex-plugin/vault'
 
 const yaml = obsidianYaml(frontmatterRange)
-const change = retag(file.properties, 'draft', true) // undefined when the note has the tag
-if (change) await session.files.edit([{uuid: file.uuid, text: setFrontmatterProperty(text, change.key, change.tags, yaml)}], 'Tag as draft')
+const snapshot = await session.documents.read(file.uuid)
+const text = setFrontmatterProperty(snapshot.text, 'status', 'draft', yaml)
+await session.documents.apply([{snapshot, text}], 'Mark as draft')
 ```
 
 ### `session.files.iconFor`
@@ -206,7 +263,8 @@ dispatch a change.
 
 ### `session.editor.content`
 
-A text tab's buffer as it is now, saved or not.
+A mounted or pending text buffer, or `undefined` when there isn't one. Use `session.documents.read` to include
+unmounted files on disk.
 
 ### `session.editor.lastShownNote`
 

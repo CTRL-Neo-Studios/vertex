@@ -168,6 +168,9 @@ title; draw the header, title and status bar with `ViewerLayout` ([UI](ui.md#ver
 `on-rename` to `onRename`. `modes` limits it to `workspace` or `singlespace` windows; the highest `priority` wins when
 several viewers match (default 0; Vertex's code editor, the fallback, is -100).
 
+If the viewer buffers edits before publishing `modelValue`, [register its buffer](session.md#sessiondocumentsregisterbuffer)
+so other plugins, Save and reload see the pending text.
+
 ### `ctx.views.statusItem`
 
 Something a viewer shows besides its content: in its status bar (a counter), or over its right edge (`placement:

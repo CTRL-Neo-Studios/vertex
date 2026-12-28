@@ -1,9 +1,11 @@
-import {nextTick, onScopeDispose, ref} from 'vue'
+import {onScopeDispose} from 'vue'
 import {registeredCommands} from '~/utils/commands'
 import {fileTypes} from '~/utils/contributions'
 import {observe as observeFeeds} from './observe'
 
-const stores = []
+let stores = 0
+let subscriptions = 0
+const polls = new Set()
 let ended = 0
 let checks = 0
 const period = 25
@@ -20,28 +22,35 @@ export async function checkAgenda() {
 }
 
 function observeSession(fn, session, ...args) {
+    if (document.documentElement.hasAttribute('data-timing')) return fn(session, ...args)
+    stores++
     onScopeDispose(() => ended++)
-    // Invalidate just Tasks' index dependency, even after the real workspace index has been cleared.
-    const revision = ref(0)
-    let reads = 0
-    const index = {...session.index, files() {
-        void revision.value
-        reads++
-        return session.index.files()
-    }}
-    stores.push(async () => {
-        const before = reads
-        revision.value++
-        await nextTick()
-        return reads - before
-    })
-    // Accelerate only the timers started synchronously by Tasks. Keep browser handles and real cancellation.
-    const {setTimeout, setInterval} = window
+    // The store and mounted viewer must receive the same session object. Observe only synchronous setup.
+    const {onChange} = session.index
+    session.index.onChange = listener => {
+        const stop = onChange(listener)
+        subscriptions++
+        return () => {
+            subscriptions--
+            stop()
+        }
+    }
+    // Keep real browser handles and verify cancellation itself, not a quiet period after disposal.
+    const {setTimeout, setInterval, clearInterval} = window
     window.setTimeout = (fn, ms, ...args) => setTimeout(fn, Math.min(ms, period), ...args)
-    window.setInterval = (fn, ms, ...args) => setInterval(fn, Math.min(ms, period), ...args)
+    window.setInterval = (fn, ms, ...args) => {
+        const handle = setInterval(fn, Math.min(ms, period), ...args)
+        polls.add(handle)
+        return handle
+    }
+    window.clearInterval = handle => {
+        if (polls.delete(handle) && !polls.size) window.clearInterval = clearInterval
+        clearInterval(handle)
+    }
     try {
-        return fn({...session, index}, ...args)
+        return fn(session, ...args)
     } finally {
+        session.index.onChange = onChange
         window.setTimeout = setTimeout
         window.setInterval = setInterval
     }
@@ -68,17 +77,15 @@ export function observe(entries) {
 }
 
 export async function live(number, until) {
-    if (stores.length !== number || !await stores.at(-1)()) throw new Error(`inactive Tasks store in session ${number}`)
+    if (stores !== number || subscriptions !== 1 || polls.size !== 1) throw new Error(`inactive or duplicate Tasks store in session ${number}`)
     const before = checks
     await until(() => checks >= before + 2, `reminder polling in session ${number}`)
 }
 
 export async function idle(until) {
-    await until(() => ended === stores.length, 'Tasks session scope disposal')
-    const before = checks
-    await new Promise(resolve => setTimeout(resolve, 3 * period))
-    if (checks !== before) throw new Error('stale Tasks reminder poll')
-    for (const pulse of stores) if (await pulse()) throw new Error('stale Tasks index watcher')
+    await until(() => ended === stores, 'Tasks session scope disposal')
+    if (polls.size) throw new Error('stale Tasks reminder poll')
+    if (subscriptions) throw new Error('stale Tasks index subscription')
 }
 
 export function contributions(id, active) {

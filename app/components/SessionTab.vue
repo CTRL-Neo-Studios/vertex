@@ -49,11 +49,11 @@ const renaming = ref(false)
 const fileName = ref(fileNameFromPath(fullFilePath.value ?? '', true))
 const INVALID_CHARS = /[\\/:*?"<>|]/
 
-// A plugin viewer can hold edits it hasn't emitted yet. There is no SDK flush hook for those.
+// A viewer without a buffer hook may still hold edits it hasn't emitted.
 const composing = ref(false)
 let disposed = false
-const blocksReload = () => composing.value || renaming.value || fileName.value !== fileNameFromPath(fullFilePath.value ?? '', true)
-    || !!(viewer.value && contributionPlugin(viewer.value))
+const busy = () => composing.value || renaming.value || fileName.value !== fileNameFromPath(fullFilePath.value ?? '', true)
+const blocksReload = () => busy() || !!(viewer.value && contributionPlugin(viewer.value) && !saves.buffers.has(tabId))
 saves.blockers.add(blocksReload)
 // Status items draw once the session is handed to plugins (`pluginSession()`), so they always get it.
 provide(SHOWN_VIEWER, {viewer, status: computed(() => {
@@ -89,12 +89,7 @@ async function goToTab(uuid?: string | null) {
     await (mode === 'workspace' ? $navi.toWorkspaceTab(sessionId, tab) : tab ? $navi.toSinglespaceTab(sessionId, tab) : $navi.toSinglespaceEmptyTab(sessionId))
 }
 
-async function writeText(text: string) {
-    await until(renaming).toBe(false)
-    // saveContent skips files no longer in the index. That is not a successful save for a pending edit.
-    if (!$index.getFileByUuid(tabId)?.fullPath) throw new Error(t('app.editor.ui.saveFailed'))
-    await $tools.saveContent(tabId, text)
-}
+const writeText = (text: string) => $tools.saveContent(tabId, text)
 
 async function autosave() {
     try {
@@ -124,6 +119,12 @@ onMounted(async () => {
         if (!saves.dirty(tabId)) content.value = text
     }
     if (saves.dirty(tabId)) setTabSavedState(tabId, false)
+    if (viewer.value?.loadsText) saves.tabs.set(tabId, {
+        disk: saves.base(tabId) ?? content.value,
+        read: () => content.value,
+        replace: setText,
+        blocked: busy,
+    })
     isContentLoaded.value = true
 })
 
@@ -136,13 +137,14 @@ const unsubscribe = $index.on(async (event) => {
         if (removed.includes(tabId)) await goToTab(tabs.value.length ? activeTabUuid.value : undefined)
     } else if (event.type === 'modify' && event.path === current) {
         // Changed by another program. Reload only if nothing is unsaved here, so no edits are lost.
-        if (!isContentLoaded.value || !isContentSaved.value || !viewer.value?.loadsText) return
+        if (!isContentLoaded.value || !isContentSaved.value || saves.dirty(tabId) || !viewer.value?.loadsText) return
         const before = revision
         const fresh = await readTextFile(event.path)
-        if (disposed || !isContentSaved.value || revision !== before || fresh === content.value) return
+        if (disposed || !isContentSaved.value || saves.dirty(tabId) || revision !== before || fresh === content.value) return
         revision++
         isContentLoaded.value = false
         content.value = fresh
+        saves.adopted(tabId, fresh)
         await nextTick()
         isContentLoaded.value = true
     } else if (event.type === 'rename' && event.newPath === current) {
@@ -155,6 +157,7 @@ onBeforeUnmount(() => {
     unsubscribe()
     saves.blockers.delete(blocksReload)
     if (saves.dirty(tabId)) void autosave()
+    saves.tabs.delete(tabId)
 })
 
 async function onRename(oldValue: string) {
@@ -164,6 +167,8 @@ async function onRename(oldValue: string) {
     }
     renaming.value = true
     try {
+        // Drain before the path changes. Waiting on rename inside the writer would deadlock link rewrites.
+        await saves.save(tabId)
         await $tools.renameFile(tabId, fileName.value)
     } catch (error) {
         console.error('[SessionTab] rename failed', error)

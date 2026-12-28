@@ -59,9 +59,59 @@ export interface DialogOptions {
     filters?: { name: string, extensions: string[] }[]
 }
 
+/** Committed changes to one indexed item. Paths are workspace-relative, including the old path of a move. */
+export interface WorkspaceChange {
+    readonly uuid: string
+    readonly type: 'create' | 'remove' | 'rename' | 'modify'
+    readonly path: string
+    readonly oldPath?: string
+    readonly isFolder: boolean
+    readonly revision: number
+    readonly text: boolean
+    readonly properties: boolean
+    readonly tags: boolean
+    readonly links: boolean
+    readonly unresolved: boolean
+}
+
+export interface DocumentSnapshot {
+    readonly uuid: string
+    readonly path: string
+    readonly revision: string
+    readonly text: string
+    readonly source: 'editor' | 'viewer' | 'disk'
+}
+
+export interface DocumentEdit {
+    snapshot: DocumentSnapshot
+    text: string
+}
+
+export interface DocumentEditError extends Error {
+    code: 'conflict' | 'write'
+    uuid: string
+    /** Uuids already committed, in order. A partial group remains one Files undo step. */
+    applied: string[]
+}
+
+/** A text viewer that holds edits before emitting its model. Both methods must be synchronous. */
+export interface DocumentBuffer {
+    read(): string
+    /** Cancel any pending emission, adopt this text and publish it to the tab. */
+    replace(text: string): void
+}
+
 /** What `onSession` callbacks get: the window's session once its index is built. */
 export interface SessionContext {
     session: ActiveSession
+    documents: {
+        /** A fresh snapshot, including pending edits. Pass this same snapshot to `apply`. */
+        read(uuid: string): Promise<DocumentSnapshot>
+        /** A single mounted Markdown edit uses editor undo unless `files` is requested. Throws `DocumentEditError`. */
+        apply(edits: readonly DocumentEdit[], label: string, undo?: 'files'): Promise<void>
+        /** Register from the file viewer's setup, never an embed. Removed with the component or by the returned function. */
+        registerBuffer(uuid: string, buffer: DocumentBuffer): () => void
+    }
     views: {
         /** Shows a panel view in its pane (out of Hidden, the area expanded); `false` when no pane can show it. */
         show(id: PanelViewId): boolean
@@ -88,6 +138,12 @@ export interface SessionContext {
         links(): { from: string, to: string }[]
         /** A file's link targets that find no file, as they are now. */
         unresolved(uuid: string): string[]
+        /** Committed index revision; zero for a missing item. Not a document write token. */
+        revision(uuid: string): number
+        /** Text-backed by its viewer, and able to originate links through the index. */
+        capabilities(uuid: string): {text: boolean, links: boolean}
+        /** Ordered batches after index mutations, including editor saves. Not raw filesystem notifications. */
+        onChange(listener: (changes: readonly WorkspaceChange[]) => void): () => void
         /**
          * Files created, removed and renamed (a move is a rename), whoever did it: Vertex (Files' New, Delete, Rename,
          * moves, their undo) or another program. A folder is one event, for the folder: `remove` lists every entry
@@ -114,14 +170,14 @@ export interface SessionContext {
     files: {
         /** A URL the webview can load an absolute path from (images, media). */
         assetUrl(path: string): string
-        /** Writes a workspace file's text, by uuid, and updates the index. */
+        /** Replaces a saved file's text, rejecting dirty buffers. Use documents.apply for read-modify-write. */
         write(uuid: string, text: string): Promise<void>
         /**
          * Creates an empty file named `name` in `folder` (workspace-relative, `''` for the top level; created when
          * missing) and indexes it. Throws when the path exists.
          */
         create(folder: string, name: string): Promise<ActiveWorkspaceFileIndex | undefined>
-        /** New text for notes, by uuid, as one step of Files' undo history named `label`; open tabs of them reload. */
+        /** Replaces saved files as one Files undo step; rejects dirty buffers. Use documents.apply for conditional edits. */
         edit(edits: { uuid: string, text: string }[], label: string): Promise<void>
         /** Moves files into `folder` (workspace-relative, `''` for the top level), with Files' clash prompts and undo. */
         move(uuids: string[], folder: string): Promise<unknown>
@@ -213,7 +269,7 @@ export interface SessionContext {
         viewOf(tabId: string): EditorView | undefined
         /** The embed a plugin registered for files of `extension` (lowercase, no dot): how `![[file]]` draws one. */
         embedFor(extension: string): EmbedDef | undefined
-        /** A text tab's buffer as it is now, saved or not; `undefined` for a tab that holds no text. */
+        /** A mounted or pending buffer, without reading disk. Use documents.read for any text file. */
         content(tabId: string): string | undefined
         /** The note tab shown last (a chat's edits go to it while a chat tab is shown). */
         lastShownNote(): string | undefined

@@ -41,6 +41,9 @@ export class LinkGraph {
     private forward = new Map<string, Set<string>>()
     private backward = new Map<string, Set<string>>()
 
+    /** The index compares these candidates once after the whole mutation, including any new owner of a key. */
+    constructor(private readonly touch?: (id: string) => void) {}
+
     /** Register a linkable file (no-op if already present under the same path). */
     addFile(file: LinkGraphFile) {
         if (this.fileKeys.has(file.id)) this.removeFile(file.id)
@@ -60,6 +63,7 @@ export class LinkGraph {
     removeFile(id: string) {
         this.setLinks(id, [])
         this.rawLinks.delete(id)
+        this.forward.delete(id)
         const keys = this.fileKeys.get(id) ?? []
         this.fileKeys.delete(id)
         const changed: string[] = []
@@ -88,8 +92,15 @@ export class LinkGraph {
 
     /** Replace a file's outgoing raw link targets (e.g. after its content changed). */
     setLinks(id: string, targets: string[]) {
-        for (const key of new Set(this.rawLinks.get(id) ?? [])) this.referrers.get(key)?.delete(id)
+        const previous = this.rawLinks.get(id)
+        if (!targets.length && !previous?.length) return
         const unique = [...new Set(targets)]
+        if (previous?.length === unique.length && previous.every((key, i) => key === unique[i])) return
+        for (const key of previous ?? []) {
+            const refs = this.referrers.get(key)
+            refs?.delete(id)
+            if (!refs?.size) this.referrers.delete(key)
+        }
         this.rawLinks.set(id, unique)
         for (const key of unique) {
             const set = this.referrers.get(key) ?? new Set<string>()
@@ -135,14 +146,20 @@ export class LinkGraph {
     }
 
     private resolve(id: string) {
+        this.touch?.(id) // Unresolved targets can change without a single edge changing.
         const next = new Set<string>()
         for (const target of this.rawLinks.get(id) ?? []) {
             const to = this.resolveTarget(target)
             if (to && to !== id) next.add(to)
         }
         const prev = this.forward.get(id) ?? new Set<string>()
-        for (const to of prev) if (!next.has(to)) this.backward.get(to)?.delete(id)
+        for (const to of prev) if (!next.has(to)) {
+            this.backward.get(to)?.delete(id)
+            this.touch?.(to)
+        }
         for (const to of next) {
+            if (prev.has(to)) continue
+            this.touch?.(to)
             const set = this.backward.get(to) ?? new Set<string>()
             set.add(id)
             this.backward.set(to, set)

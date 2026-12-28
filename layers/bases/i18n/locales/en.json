@@ -223,6 +223,7 @@
 			"newCommand": "New Base…",
 			"newDescription": "Creates a new base in the workspace root.",
 			"saveFailed": "Could not save the file.",
+			"changed": "The file changed. Reopen it before editing again.",
 			"createFailed": "Unable to create the file.",
 			"propertyTypes": {
 				"menu": "Property type",

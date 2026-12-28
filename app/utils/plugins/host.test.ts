@@ -6,9 +6,11 @@ import {createPluginHost} from './host'
 
 const SESSION = {
     session: {uuid: 's1', workspaceSession: true, rootPath: '/vault'},
+    documents: {read: async () => { throw new Error('no file') }, apply: async () => {}, registerBuffer: () => () => {}},
     views: {show: () => false, openInTab: () => {}},
     index: {
         files: () => [], tree: () => [], byPath: () => undefined, byUuid: () => undefined, resolveLink: () => undefined,
+        revision: () => 0, capabilities: () => ({text: false, links: false}), onChange: () => () => {},
         backlinks: () => [], forelinks: () => [], links: () => [], unresolved: () => [], on: () => () => {}, search: async () => ({hits: [], more: 0}),
     },
     commands: {list: () => [], paletteGroups: () => []},

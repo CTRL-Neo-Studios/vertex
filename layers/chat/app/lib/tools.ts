@@ -45,7 +45,7 @@ export interface NoteToolDeps {
      * Write mode: stages `markdown` as the note's new text (`create`: a new note at `path`). Checks the path and the
      * scope; returns what the model gets back.
      */
-    stage?: (path: string, markdown: string, create: boolean) => Promise<object>
+    stage?: (path: string, markdown: string, create: boolean, expected?: string) => Promise<object>
     /** Runs the workflow at `path` (or by name) on `note`, for real or `dry`; returns what the model gets back. Absent: no `runWorkflow` tool (the workflows plugin isn't running). */
     runWorkflow?: (path: string, note: string | undefined, dry: boolean) => Promise<object>
     /**
@@ -508,7 +508,7 @@ const writeTools = (deps: NoteToolDeps): ToolSet => {
                 const at = find ? text.indexOf(find) : -1
                 if (at < 0) return {error: 'Passage not found. Copy it exactly as it appears in the note (see readNote).'}
                 if (text.indexOf(find, at + 1) >= 0) return {error: 'Passage occurs more than once. Include more surrounding words so it matches exactly once.'}
-                return stage(path, text.slice(0, at) + replace + text.slice(at + find.length), false)
+                return stage(path, text.slice(0, at) + replace + text.slice(at + find.length), false, text)
             },
         }),
     }

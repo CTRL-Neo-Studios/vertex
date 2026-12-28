@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {EditorView} from "@codemirror/view";
-import {readTextFile} from "@tauri-apps/plugin-fs";
 import type {InternalLink} from "@type32/codemirror-rich-obsidian-editor";
 import type {EditorHost} from "#shared/plugin/api";
+import {baseWriter} from "../lib/baseWriter";
 
 /**
  * A base embedded where Obsidian embeds one, each host passing its own props:
@@ -27,6 +27,7 @@ const props = defineProps<{
 }>()
 
 const {t} = useI18n()
+const toast = useToast()
 // Outside a workspace there's nothing to query.
 const session = props.host.session.session.workspaceSession ? props.host.session : null
 const root = useTemplateRef<HTMLElement>('root')
@@ -39,19 +40,43 @@ const file = computed(() => {
 })
 
 const texts = useState<Record<string, string>>('bases-embed-texts', () => ({}))
-const text = ref<string | null>(inBlock ? props.codeContent! : texts.value[file.value?.fullPath ?? ''] ?? null)
+const text = ref<string | null>(props.codeContent ?? null)
+const writeFile = shallowRef<ReturnType<typeof baseWriter>>()
+let saving: Promise<void> | undefined
+let request = 0
 
-// A file's text, read again when it changes on disk or in its tab.
+// A cached preview is read-only until we have its snapshot. Never let a slow reload replace a newer edit.
 async function load() {
-    const path = file.value?.fullPath
-    if (path) text.value = texts.value[path] = await readTextFile(path)
+    const target = file.value
+    if (!target || !session) return
+    const id = ++request
+    if (saving) await saving.catch(() => undefined) // save reports failures
+    if (id !== request) return
+    try {
+        const snapshot = await session.documents.read(target.uuid)
+        if (id !== request) return
+        text.value = texts.value[target.fullPath] = snapshot.text
+        writeFile.value = baseWriter(session.documents, snapshot, t('plugins.bases.editStep', {name: target.fileName}, 1), t('plugins.bases.changed'))
+    } catch (error) {
+        if (id !== request) return
+        writeFile.value = undefined
+        toast.add({title: String(error), color: 'error', icon: 'lucide:circle-alert'})
+    }
 }
-if (!inBlock) {
-    watch(() => file.value?.fullPath, load, {immediate: true})
-    const unsubscribe = session?.index.on((event) => {
-        if (event.type === 'modify' && event.path === file.value?.fullPath) void load()
+if (!inBlock && session) {
+    watch([() => file.value?.uuid, () => file.value?.fullPath], () => {
+        request++
+        writeFile.value = undefined
+        text.value = texts.value[file.value?.fullPath ?? ''] ?? null
+        void load()
+    }, {immediate: true})
+    const unsubscribe = session.index.onChange(changes => {
+        if (changes.some(c => c.uuid === file.value?.uuid && c.text)) void load()
     })
-    onBeforeUnmount(() => unsubscribe?.())
+    onBeforeUnmount(() => {
+        request++
+        unsubscribe()
+    })
 }
 
 // The shown view, by embed: a link or a card by its file and subpath, a block by its text (moved to the new text when
@@ -109,7 +134,18 @@ async function save(next: string) {
         pending = next
         return
     }
-    if (file.value && session) await session.files.edit([{uuid: file.value.uuid, text: next}], t('plugins.bases.editStep', {name: file.value.fileName}, 1))
+    if (!writeFile.value) return
+    request++
+    const task = saving = writeFile.value(next)
+    try {
+        await task
+    } catch (error) {
+        if (saving !== task) return
+        toast.add({title: t('plugins.bases.saveFailed'), description: String(error), color: 'error', icon: 'lucide:circle-alert'})
+        void load()
+    } finally {
+        if (saving === task) saving = undefined
+    }
 }
 </script>
 
@@ -127,7 +163,7 @@ async function save(next: string) {
             :session="session"
             :this-path="host.notePath"
             :embed="card ? 'card' : 'note'"
-            :readonly="readonly"
+            :readonly="readonly || (!inBlock && !writeFile)"
             @update:model-value="save"
         />
     </div>

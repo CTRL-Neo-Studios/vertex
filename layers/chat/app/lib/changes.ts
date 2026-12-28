@@ -1,4 +1,5 @@
 import type {ChatChange, VertexChatMessage} from "../../shared/types";
+import type {SessionContext} from "#shared/plugin/api";
 import {vaultPath} from "#shared/plugin/vault";
 
 /** UTF-8 text as URL-safe base64 without padding. */
@@ -45,13 +46,17 @@ export function newNotePath(path: string): string {
     return /\.md$/i.test(relative) ? relative : `${relative}.md`
 }
 
-/** The one change that turns `from` into `to`: what lies between their common start and end (CodeMirror's shape). */
-export function textChange(from: string, to: string) {
-    let start = 0
-    while (start < from.length && start < to.length && from[start] === to[start]) start++
-    let end = 0
-    while (end < from.length - start && end < to.length - start && from[from.length - 1 - end] === to[to.length - 1 - end]) end++
-    return {from: start, to: from.length - end, insert: to.slice(start, to.length - end)}
+/** A review can outlive the session. Check its path and text, then guard the write with the current revision. */
+export async function applyReviewedEdit(documents: Pick<SessionContext['documents'], 'read' | 'apply'>, uuid: string, path: string, expected: string, text: string, label: string) {
+    try {
+        const snapshot = await documents.read(uuid)
+        if (snapshot.path.replace(/\\/g, '/') !== path || snapshot.text !== expected) return false
+        await documents.apply([{snapshot, text}], label)
+        return true
+    } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'conflict') return false
+        throw error
+    }
 }
 
 const OUTCOMES: Record<ChatChange['state'], string> = {

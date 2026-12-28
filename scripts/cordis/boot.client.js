@@ -6,6 +6,7 @@ import {brokenPlugins, listWorkspacePlugins, pluginEntries} from '~/utils/plugin
 import {pluginStates} from '~/utils/plugins/runtime'
 
 const label = getCurrentWebviewWindow().label
+const timing = document.documentElement.hasAttribute('data-timing')
 const report = info => fetch('/trial', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({label, ...info})}).then(r => r.json())
 const fail = error => report({error: `${error}\n${error?.stack ?? ''}`})
 window.addEventListener('error', event => fail(event.error ?? event.message))
@@ -23,6 +24,12 @@ const row = (name, message) => [...document.querySelectorAll('[data-plugin-open]
     button.innerText.includes(name) && button.innerText.includes(message))
 
 async function settings() {
+    if (timing) {
+        await until(() => document.body.innerText.includes('Furball') && document.body.innerText.includes('Tasks'), 'Settings → Plugins')
+        await stateClient.pluginsWaitingRestart()
+        await report({settings: Math.round(performance.now())})
+        return vertexInvoke('window_open', {request: {kind: 'session', uuid: 'cordis', title: 'Cordis'}})
+    }
     await until(() => row('Panel', 'Failed: preview update failed') && row('Dependent', 'Waiting in Settings: Panel (preview@1) failed to start')
         && row('Reader', 'Optional integration unavailable in Settings: Panel (preview@1) failed to start') && row('future', 'apiVersion'), 'Settings failure diagnostics')
     if (!globalThis.readerReady || pluginStates().get('reader')?.status !== 'active' || globalThis.dependentLoaded) throw new Error('Settings provider failure leaked or blocked its optional reader')
@@ -50,7 +57,7 @@ async function settings() {
 }
 
 async function run(app) {
-    if (globalThis.forbiddenEntry || !brokenPlugins().some(p => p.id === 'future' && p.errors.some(error => error.includes('apiVersion')))) throw new Error('incompatible entry not rejected')
+    if (!timing && (globalThis.forbiddenEntry || !brokenPlugins().some(p => p.id === 'future' && p.errors.some(error => error.includes('apiVersion'))))) throw new Error('incompatible entry not rejected')
     for (const [id, state] of pluginStates()) {
         if (state.status !== 'failed') continue
         if ((label === 'settings' ? id === 'panel' : id === 'preview') && state.error === 'preview update failed') continue
@@ -63,18 +70,26 @@ async function run(app) {
         await getCurrentWebviewWindow().close()
     } else if (label === 'main') {
         const installed = pluginEntries().filter(e => e.source === 'global').map(e => e.manifest.id).sort()
-        if (installed.join() !== 'dependent,furball,panel,preview,reader,stat-block,tasks,witness') throw new Error(`unexpected catalog: ${installed}`)
+        const expected = timing ? 'furball,stat-block,tasks,witness' : 'dependent,furball,graph,navigator,panel,preview,reader,stat-block,tasks,witness'
+        if (installed.join() !== expected) throw new Error(`unexpected catalog: ${installed}`)
         await until(() => document.querySelector('img[alt="vertex icon"]') && document.querySelector('button:enabled'), 'home')
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         const {vault, launch} = await report({main: Math.round(performance.now()), installed})
-        if (launch === 'untrusted') {
+        if (timing || launch === 'untrusted') {
+            const note = timing ? 'Note.md' : 'Plain.md'
             await stateClient.upsertSession({uuid: 'cordis', sessionType: 'workspace', rootFileOrFolderAbsolutePath: vault,
-                context: {openedFilePaths: ['Plain.md'], lastFocusedFilePath: 'Plain.md'}})
+                context: {openedFilePaths: [note], lastFocusedFilePath: note}})
         }
         await vertexInvoke('window_open', {request: {kind: 'settings', path: '/settings/plugins'}})
     } else if (label === 'settings') {
         await settings()
     } else if (label === 'session-cordis') {
+        if (timing) {
+            const {exercise} = await import('~/cordis-trial/session')
+            await exercise(app, report, until, true)
+            await report({done: true})
+            return stateClient.quit()
+        }
         const {desktop} = await import('~/cordis-trial/r3')
         await desktop(app, report, until)
     } else throw new Error(`unexpected window ${label}`)
