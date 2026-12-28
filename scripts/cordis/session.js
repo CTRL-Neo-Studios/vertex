@@ -4,7 +4,8 @@ import {EditorState} from '@codemirror/state'
 import {syntaxTree} from '@codemirror/language'
 import {stateClient} from '~/utils/stateClient'
 import {pluginSession, pluginStates, trialHost} from '~/utils/plugins/runtime'
-import {slashItems, codeBlocks} from '~/utils/contributions'
+import {redo, undo} from '@codemirror/commands'
+import {slashItems, codeBlocks} from '~/utils/editor'
 import {bindings, feeds} from './observe'
 import * as r1 from './r1'
 
@@ -69,6 +70,8 @@ export async function exercise(app, report, until, timing = false) {
     const before = view.state.doc.toString()
     slashItems.get('stat-block').run(view)
     const saved = view.state.doc.toString()
+    view.focus()
+    const selection = view.state.selection
     check(saved.length > before.length && saved.split('```statblock').length === 3, 'slash insertion')
     const style = () => document.querySelector('style[data-plugin="stat-block"]')
     check(style(), 'missing stylesheet')
@@ -80,6 +83,19 @@ export async function exercise(app, report, until, timing = false) {
     await until(() => block() && dice() && style(), 'editor reactivation')
     check(codeBlocks.get('statblock') && slashItems.get('stat-block'), 'missing contributions on reactivation')
     check(editor() === view && view.state.doc.toString() === saved, 'editor changed on reactivation')
+    check(view.hasFocus && view.state.selection.eq(selection), 'focus or selection lost during reconfiguration')
+    check(undo(view) && view.state.doc.toString() === before && redo(view) && view.state.doc.toString() === saved, 'slash undo or redo lost across reconfiguration')
+    // A bad installed renderer must be contained and attributed; the rest of this editor still works.
+    const unregister = peer.brokenBlock()
+    const failure = '\n\n```witness-error\nbody\n```\n'
+    view.dispatch({changes: {from: 0, insert: failure}, selection: {anchor: 0}, scrollIntoView: true})
+    await until(() => view.dom.innerText.includes('intentional block failure') && view.dom.innerText.includes('Witness'), 'named plugin error boundary')
+    unregister()
+    await until(() => !view.dom.innerText.includes('intentional block failure'), 'disposed failing renderer')
+    check(editor() === view && undo(view) && view.state.doc.toString() === saved, 'renderer failure damaged editor history')
+    await report({r5Lifecycle: 'same view, focus, selection, undo/redo and isolated renderer failure'})
+    const {editorChecks} = await import('./r5-editor')
+    await editorChecks(session, report, until)
 
     const {workspace} = await import('./r4')
     await workspace(session, feed(), report, until)

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {isPlainTextFile} from '#shared/utils/fs/filenames'
-import {fileViewers} from './contributions'
+import {fileViewers} from './views'
 import {viewerFor} from './viewers'
 
 // The plugins' viewers as they register them (`layers/`); the kernel's (markdown, code) come with `viewers.ts`.

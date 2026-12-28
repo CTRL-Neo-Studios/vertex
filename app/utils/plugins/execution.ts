@@ -55,6 +55,28 @@ export class Execution implements PluginLifetime {
         else this.scope.run(() => this.own(dispose))
     }
 
+    /** A component can outlive its plugin. Release once when either owner stops, or on explicit removal. */
+    register(add: () => () => void): () => void {
+        const scope = getCurrentScope()
+        const caller = scope && executions.get(scope)
+        if (!this.live || scope?.active === false || caller?.live === false) return () => {}
+        const remove = add()
+        let active = true
+        let forget: (() => void) | undefined
+        let forgetPlugin: (() => void) | undefined
+        const dispose = () => {
+            if (!active) return
+            active = false
+            forget?.()
+            forgetPlugin?.()
+            forget = forgetPlugin = undefined
+            remove()
+        }
+        forget = this.own(dispose)
+        if (active && scope && caller?.id !== this.id) forgetPlugin = this.scope.run(() => this.own(dispose))
+        return dispose
+    }
+
     /** Preserve component ownership as well as registrations made inside session and integration callbacks. */
     own(dispose: () => void) {
         const scope = getCurrentScope() ?? this.scope

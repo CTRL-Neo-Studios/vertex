@@ -4,6 +4,10 @@ import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, P
 import {Execution, reportSlowStop} from './execution'
 import {pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
 import {resolvePlugins, unavailable, type OffReason, type Resolution} from '#shared/plugin/resolve'
+import {pluginCommands} from '~/utils/commands'
+import {pluginEditor} from '~/utils/editor'
+import type {AddContribution} from '~/utils/registry'
+import {pluginViews} from '~/utils/views'
 import {pluginWindows as ownWindows} from '~/utils/plugins/windows'
 
 export type PluginState =
@@ -189,57 +193,22 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             }
             return key
         }
-        /** Registers `def` at `point` for this plugin; the removal belongs to the current scope (see `own`) and runs once. */
-        const add = <P extends keyof ContributionPoints>(point: P, def: ContributionPoints[P]) => {
-            const remove = options.contribute(point, id, def)
-            let removed = false
-            const once = () => {
-                if (removed) return
-                removed = true
-                remove()
-            }
-            const forget = own(once)
-            return () => {
-                forget?.()
-                once()
-            }
-        }
+        const add: AddContribution = (point, def) => owner.register(() => options.contribute(point, id, def))
         return {
             lifetime: owner,
             plugin: {id, name: manifest.name, version: manifest.version, source, assetUrl: path => options.assetUrl(id, path)},
             config: options.config(manifest),
             ...options.services(manifest, own),
             window: {...options.window},
-            commands: {
-                register: command => add('command', {...command, id: `${id}:${command.id}`, plugin: id}),
-                paletteGroup: def => add('paletteGroup', def),
-            },
-            views: {
-                panel: def => add('panel', def),
-                tabKind: def => add('tabKind', def),
-                fileViewer: def => add('viewer', def),
-                statusItem: def => add('statusItem', def),
-                overlay: def => add('overlay', def),
-                paneRule: def => {
-                    if (source !== 'core') throw new Error('ctx.views.paneRule is for Vertex\'s own plugins')
-                    return add('paneRule', def)
-                },
-            },
+            commands: pluginCommands(id, add),
+            views: pluginViews(source, add),
             files: {
                 type: def => add('fileType', def),
                 menuItem: def => add('fileMenuItem', def),
             },
             settings: {page: def => add('settingsPage', def), open: path => options.openSettings(path)},
             home: {action: def => add('homeAction', def)},
-            editor: {
-                extension: (extension, options) => add('editorExtension', {extension, nested: options?.nested}),
-                codeBlock: def => add('codeBlock', def),
-                embed: def => add('embed', def),
-                markdown: syntax => add('markdownSyntax', syntax),
-                slashItem: def => add('slashItem', def),
-                toolbarItem: def => add('toolbarItem', def),
-                noteMenuItem: def => add('noteMenuItem', def),
-            },
+            editor: pluginEditor(add),
             index: {linkExtractor: def => add('linkExtractor', def)},
             windows: {
                 define: def => add('pluginWindow', {...def, plugin: id}),

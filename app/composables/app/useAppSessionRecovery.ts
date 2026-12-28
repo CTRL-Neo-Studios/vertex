@@ -7,7 +7,7 @@ import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveLayouts} from "~/composables/active/useActiveLayouts";
-import {tabKinds} from "~/utils/contributions";
+import {tabKinds} from "~/utils/views";
 
 /**
  * Brings a freshly created session window back to its persisted state:

@@ -292,14 +292,27 @@ A fenced code block drawn as a widget, in notes, callouts, table cells and canva
 ````ts
 ctx.editor.codeBlock({
     language: 'statblock',
-    mount(el, {codeContent, host}) {
-        el.textContent = `${host.notePath}: ${codeContent.length} characters`
-        return () => el.replaceChildren()
+    mount(el, {codeContent, host, source}) {
+        const button = document.createElement('button')
+        button.textContent = `${host.notePath}: ${codeContent.length} characters`
+        button.disabled = !source.editable
+        button.onclick = () => source.focus()
+        el.append(button)
+        return () => button.remove()
     },
 })
 ````
 
-It gets `codeContent` (the fence's text) and `host`.
+`CodeBlockProps` contains `codeContent` (the body without its final separator), `host` and `source`. The source
+follows this widget when text above it changes, even when another block has identical contents.
+
+- `source.editable` is false for a detached block, a read-only preview or a callout or table copy.
+- `source.focus()` reveals the source and places the cursor on its first body line.
+- `source.replace(text)` edits only the body, keeping both fences, as a separate editor undo step. Vertex supplies
+  the line break before the closing fence. Use `text` ending in a newline for a blank line before it.
+
+Both actions check again when called and return `false` if unavailable. Don't fall back to writing a copy.
+A replacement can unmount the widget. Use the handle from the new mount for the next edit.
 
 ### `ctx.editor.embed`
 

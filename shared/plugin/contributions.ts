@@ -330,8 +330,23 @@ export interface EditorHost {
     notePath: string
 }
 
+/** A live, mapped fence. Methods return false for a stale widget, a read-only editor or a nested copy. */
+export interface SourceBlock {
+    readonly editable: boolean
+    /** Reveal the source and place the cursor at the start of the body. */
+    focus(): boolean
+    /** Replace only the body as one editor edit. The separator before the closing fence is supplied by Vertex. */
+    replace(codeContent: string): boolean
+}
+
+export interface CodeBlockProps {
+    codeContent: string
+    host: EditorHost
+    source: SourceBlock
+}
+
 /** A fenced code block a plugin draws (` ```mermaid `), in notes, callouts, table cells and canvas cards. */
-export interface CodeBlockDef extends UiSlot<{ codeContent: string, host: EditorHost }> {
+export interface CodeBlockDef extends UiSlot<CodeBlockProps> {
     /** The fence's info string. */
     language: string
 }

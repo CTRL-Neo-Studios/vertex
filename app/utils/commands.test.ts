@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {MENU_LAYOUT, menuSections, registerCommand, registeredCommands, resolveMenu, type RegisteredCommand} from './commands'
+import {commandHandlers, MENU_LAYOUT, menuSections, registerCommand, registerCommandHandlers, registeredCommands, resolveMenu, type RegisteredCommand} from './commands'
 
 describe('resolveMenu', () => {
     it('disables items with no registered handler', () => {
@@ -52,13 +52,23 @@ describe('registered commands', () => {
     })
 
     it('refuses a second command with the same id, and a removal only removes its own', () => {
-        const remove = registerCommand(command('a:x'))
+        const def = command('a:x')
+        const remove = registerCommand(def)
         expect(() => registerCommand(command('a:x'))).toThrow(/already registered/)
         remove()
-        const again = command('a:x')
-        registerCommand(again)
+        const stop = registerCommand(def)
         remove()
-        expect(registeredCommands.get('a:x')).toBe(again)
-        registeredCommands.clear()
+        expect(registeredCommands.get('a:x')).toBe(def)
+        stop()
+    })
+
+    it('does not restore the save handler of a session that ended under another session', () => {
+        const save = () => 'active'
+        const first = registerCommandHandlers({'file.save': {run: () => 'old'}})
+        const second = registerCommandHandlers({'file.save': {run: save}})
+        first()
+        expect(commandHandlers.value['file.save']?.run).toBe(save)
+        second()
+        expect(commandHandlers.value['file.save']).toBeUndefined()
     })
 })

@@ -2,7 +2,7 @@ import type {ActiveTab} from "#shared/types/active/tabs";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import {parentPathOf} from "#shared/utils/index/parse";
-import {tabKinds} from "~/utils/contributions";
+import {tabKinds} from "~/utils/views";
 
 /**
  * How a tab is named and drawn, the same in the tab bar and the tab switcher: a note's name (and its folder,

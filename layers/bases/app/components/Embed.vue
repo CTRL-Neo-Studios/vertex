@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import {EditorView} from "@codemirror/view";
 import type {InternalLink} from "@type32/codemirror-rich-obsidian-editor";
-import type {EditorHost} from "#shared/plugin/api";
+import type {EditorHost, SourceBlock} from "#shared/plugin/api";
 import {baseWriter} from "../lib/baseWriter";
 
 /**
@@ -23,6 +22,7 @@ const props = defineProps<{
     filePath?: string,
     subpath?: string,
     codeContent?: string,
+    source?: SourceBlock,
     card?: boolean,
 }>()
 
@@ -30,7 +30,6 @@ const {t} = useI18n()
 const toast = useToast()
 // Outside a workspace there's nothing to query.
 const session = props.host.session.session.workspaceSession ? props.host.session : null
-const root = useTemplateRef<HTMLElement>('root')
 
 const inBlock = props.codeContent !== undefined
 const file = computed(() => {
@@ -91,35 +90,6 @@ const viewKey = computed(() => {
 const view = ref(views.value[viewKey.value] ?? props.subpath ?? '')
 watch(view, name => views.value[viewKey.value] = name)
 
-/** The block's editor and the position of its opening fence. */
-function blockPlace() {
-    const widget = root.value?.closest<HTMLElement>('.cm-embed-widget')
-    const editor = widget?.closest<HTMLElement>('.cm-editor')
-    const cm = editor ? EditorView.findFromDOM(editor) : null
-    return cm && widget ? {cm, pos: cm.posAtDOM(widget), nested: !!editor?.parentElement?.closest('.cm-editor')} : null
-}
-// A block in a callout or table cell sits in a read-only copy of the note (a nested editor): Obsidian doesn't edit
-// those, and a write would only change the copy. Known once the widget is attached.
-const readonly = ref(false)
-onMounted(() => queueMicrotask(() => readonly.value = inBlock && !!blockPlace()?.nested))
-
-/** Replaces the block's YAML, as Obsidian does: the base's text, then a blank line before the closing fence. */
-function writeBlock(next: string) {
-    const place = blockPlace()
-    if (!place) return
-    const {cm, pos} = place, doc = cm.state.doc
-    const open = doc.lineAt(pos)
-    const fence = /^\s*(`{3,}|~{3,})/.exec(open.text)?.[1]
-    if (!fence) return
-    for (let n = open.number + 1; n <= doc.lines; n++) {
-        const line = doc.line(n)
-        if (line.text.trim().startsWith(fence) && /^\s*[`~]+\s*$/.test(line.text)) {
-            cm.dispatch({changes: {from: doc.line(open.number + 1).from, to: line.from, insert: `${next}\n`}})
-            return
-        }
-    }
-}
-
 // Writing a block redraws it (a new embed), so it waits for the edit's handler to finish, which may still switch the
 // view; edits in the same tick go in one write, and the view goes with the new text.
 let pending: string | null = null
@@ -127,9 +97,10 @@ async function save(next: string) {
     text.value = next
     if (inBlock) {
         if (pending === null) void nextTick(() => {
-            views.value[viewKey.value] = view.value
-            writeBlock(pending!)
+            const next = pending!
             pending = null
+            if (props.source?.replace(next)) views.value[viewKey.value] = view.value
+            else text.value = props.codeContent!
         })
         pending = next
         return
@@ -153,7 +124,6 @@ async function save(next: string) {
     <!-- `contain: inline-size`: wide layouts (a kanban's columns) scroll inside rather than widening the note. -->
     <div
         v-if="session && text !== null"
-        ref="root"
         class="flex flex-col text-sm [contain:inline-size]"
         :class="card ? 'h-full' : 'my-2 rounded-lg border border-default overflow-hidden bg-default'"
     >
@@ -163,7 +133,7 @@ async function save(next: string) {
             :session="session"
             :this-path="host.notePath"
             :embed="card ? 'card' : 'note'"
-            :readonly="readonly || (!inBlock && !writeFile)"
+            :readonly="inBlock ? !source?.editable : !writeFile"
             @update:model-value="save"
         />
     </div>

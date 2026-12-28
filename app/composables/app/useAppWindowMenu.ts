@@ -1,11 +1,10 @@
 import {Menu, MenuItem, PredefinedMenuItem, Submenu} from '@tauri-apps/api/menu';
-import {type CommandHandlers, type MenuSection, menuSections, registeredCommands, resolveMenu} from "~/utils/commands";
+import {commandHandlers as handlers, type CommandHandlers, type MenuSection, menuSections, registerCommandHandlers, registeredCommands, resolveMenu} from "~/utils/commands";
 
 /**
  * Per-window native menu, built from the commands currently registered via `useCommands`.
  * Rebuilt (debounced) whenever the set of registered commands changes, on focus and on route change.
  */
-const handlers = shallowRef<CommandHandlers>({})
 const SECTION_TITLES: Record<MenuSection, string> = {
     app: 'Vertex',
     file: 'app.menu.file',
@@ -19,21 +18,9 @@ const SECTION_TITLES: Record<MenuSection, string> = {
  * override earlier ones (e.g. a session layout overrides the app-wide "Open File").
  */
 export function useCommands(commands: CommandHandlers) {
-    const previous: CommandHandlers = {}
-    onMounted(() => {
-        for (const id of Object.keys(commands)) previous[id] = handlers.value[id]!
-        handlers.value = {...handlers.value, ...commands}
-    })
-    onBeforeUnmount(() => {
-        const next = {...handlers.value}
-        for (const id of Object.keys(commands)) {
-            if (next[id] !== commands[id]) continue
-            if (previous[id]) next[id] = previous[id]
-            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- next is a plain-object copy, not reactive
-            else delete next[id]
-        }
-        handlers.value = next
-    })
+    let remove: (() => void) | undefined
+    onMounted(() => { remove = registerCommandHandlers(commands) })
+    onBeforeUnmount(() => remove?.())
 }
 
 export function useAppWindowMenu() {

@@ -2,7 +2,7 @@ import type {InjectionKey, Ref} from "vue";
 import type {SessionMode} from "#shared/constants/app";
 import type {StatusItemProps, ViewerDef} from "#shared/plugin/api";
 import {isPlainTextFile, isUnreadableAsText} from "#shared/utils/fs/filenames";
-import {fileViewers} from "~/utils/contributions";
+import {fileViewers} from "~/utils/views";
 
 /**
  * Which viewer opens a file: of the registered ones (`fileViewers`) that work in the session's mode and match the

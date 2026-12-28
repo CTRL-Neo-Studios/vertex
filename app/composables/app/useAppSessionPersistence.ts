@@ -6,7 +6,7 @@ import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import {useActiveLayouts} from "~/composables/active/useActiveLayouts";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
-import {tabKinds} from "~/utils/contributions";
+import {tabKinds} from "~/utils/views";
 import {stateClient} from "~/utils/stateClient";
 
 /**

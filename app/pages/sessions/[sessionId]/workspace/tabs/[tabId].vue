@@ -2,7 +2,7 @@
 import type {TabProps} from "#shared/plugin/api";
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
-import {tabKinds} from "~/utils/contributions";
+import {tabKinds} from "~/utils/views";
 import {pluginSession} from "~/utils/plugins/runtime";
 
 // Keyed by tab so switching tabs remounts the editor with fresh state.

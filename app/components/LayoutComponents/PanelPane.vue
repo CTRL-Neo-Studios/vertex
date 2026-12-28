@@ -9,7 +9,7 @@ import {useScrollFade} from "~/composables/utility/useScrollFade";
 import type {PanelViewAction, PanelViewProps} from "#shared/plugin/api";
 import {PANEL_ACTIONS, panelViews} from "~/utils/panelViews";
 import {pluginSession} from "~/utils/plugins/runtime";
-import {paneRules} from "~/utils/contributions";
+import {paneRules} from "~/utils/views";
 
 /**
  * One pane of a panel: its view buttons, a row with the view's name and header actions, and the view. On a side: a

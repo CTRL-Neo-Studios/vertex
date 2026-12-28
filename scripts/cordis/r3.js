@@ -104,6 +104,8 @@ export async function desktop(app, report, until) {
         return
     }
     if (launch === 'updates' && revision < 3) return update(app, report, until, revision)
+    const {navigatorChecks} = await import('./r5-navigator')
+    await navigatorChecks(pluginSession(), report, until, launch === 'restart')
     if (launch === 'restart') {
         const session = pluginSession()
         await session.tabs.open(session.index.files().find(f => f.relativePath === 'Note.md').uuid)

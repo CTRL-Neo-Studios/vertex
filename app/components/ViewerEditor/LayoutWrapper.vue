@@ -2,7 +2,7 @@
 import {ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport} from "reka-ui";
 import type {ViewerLayoutEmits, ViewerLayoutProps} from "#shared/plugin/components";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
-import {statusItems} from "~/utils/contributions";
+import {statusItems} from "~/utils/views";
 import {SHOWN_VIEWER} from "~/utils/viewers";
 
 /**

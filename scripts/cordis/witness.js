@@ -8,6 +8,10 @@ export default modules['@type32/vertex-plugin'].definePlugin({
             ref: modules.vue.ref,
             EditorView: modules['@codemirror/view'].EditorView,
             EditorState: modules['@codemirror/state'].EditorState,
+            brokenBlock: () => ctx.editor.codeBlock({
+                language: 'witness-error',
+                mount() { throw new Error('intentional block failure') },
+            }),
         }
     },
 })

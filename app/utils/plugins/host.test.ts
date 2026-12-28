@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest'
-import {nextTick, ref, watch} from 'vue'
+import {effectScope, nextTick, ref, watch} from 'vue'
 import type {HostServices, PluginContext, PluginDefinition, PluginEntry} from '#shared/plugin/api'
 import type {PluginManifest} from '#shared/plugin/manifest'
 import {createPluginHost} from './host'
@@ -164,6 +164,45 @@ describe('createPluginHost', () => {
         await nextTick()
         expect(commands.size).toBe(0)
         expect(seen).toEqual([1])
+    })
+
+    it('releases component registrations with the plugin and ignores stale calls after replacement', async () => {
+        let current!: PluginContext
+        const {host, commands} = setup({feature: {setup(ctx) { current = ctx }}})
+        const component = effectScope(true)
+        await host.apply(allOn)
+        const old = current
+        const tag = {kind: 'feature', describe: () => undefined}
+        const remove = component.run(() => old.views.tabKind(tag))!
+        expect(commands.has('tabKind:feature')).toBe(true)
+        await host.stopPlugin('feature')
+        expect(commands.size).toBe(0)
+        await host.apply(allOn)
+        current.views.tabKind(tag)
+        remove()
+        component.stop()
+        old.views.tabKind(tag)
+        expect(commands.has('tabKind:feature')).toBe(true)
+        await host.stop()
+        expect(commands.size).toBe(0)
+    })
+
+    it('ignores abort-time registrations without withdrawing the live one before tasks drain', async () => {
+        const callback = vi.fn()
+        const {host, commands} = setup({feature: {setup(ctx) {
+            ctx.editor.extension([])
+            ctx.lifetime.task(async signal => {
+                const stopped = Promise.withResolvers<Event>()
+                signal.addEventListener('abort', stopped.resolve, {once: true})
+                await stopped.promise
+                ctx.editor.extension([])
+                callback([...commands.keys()])
+            })
+        }}})
+        await host.apply(allOn)
+        await host.stop()
+        expect(callback).toHaveBeenCalledWith(['editorExtension:feature'])
+        expect(commands.size).toBe(0)
     })
 
     it('runs onSession callbacks once the session starts, and ends what they registered with the session', async () => {

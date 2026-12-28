@@ -16,7 +16,7 @@ import TabSwitcher from "~/components/TabSwitcher.vue";
 import {Routes} from "#shared/constants/app";
 import {pluginSession, pluginSessions} from "~/utils/plugins/runtime";
 import {SESSION_SAVES} from "~/utils/sessionSaves";
-import {overlays} from "~/utils/contributions";
+import {overlays} from "~/utils/views";
 
 /**
  * Frame for a session window (workspace or singlespace): builds the index, restores tabs, starts persistence,

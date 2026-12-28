@@ -15,7 +15,7 @@ import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useNoteEditor} from "~/composables/active/editor/useNoteEditor";
 import {usePropertiesOptions} from "~/composables/active/editor/usePropertiesOptions";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
-import {noteMenuItems} from "~/utils/contributions";
+import {noteMenuItems} from "~/utils/editor";
 
 /**
  * The kernel's markdown viewer (`.md`, `.txt`): the rich editor, with what plugins add to note editors
@@ -45,7 +45,8 @@ const emit = defineEmits<{
 
 const session = useActiveSessions().getSession(props.sessionId)
 // Drawn once the session is handed to plugins (`ready`), so what they add always gets it.
-const {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions} = useNoteEditor(session, () => props.filePath, () => props.fileId)
+const readOnly = computed(() => props.disabled || props.renaming)
+const {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions} = useNoteEditor(session, () => props.filePath, readOnly, () => props.fileId)
 
 // Header tools: the editor's latest state drives their enabled/active looks; each group sits where settings say.
 const {effective} = useSettingsScope()
@@ -78,7 +79,6 @@ const $qt = useQuickToasts()
 // The properties panel's suggestions: the workspace's property names and values.
 const properties = usePropertiesOptions(session)
 const selected = ref('')
-const readOnly = computed(() => props.disabled || props.renaming)
 
 function onMenuOpen(open: boolean) {
     const state = editorView.value?.state

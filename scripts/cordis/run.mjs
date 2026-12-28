@@ -1,4 +1,4 @@
-// node scripts/cordis/run.mjs — macOS/APFS, installed dependencies, cached Rust crates and a built Stat Block sibling.
+// node scripts/cordis/run.mjs — macOS/APFS, built local SDK, installed sibling dependencies and cached Rust crates.
 // Build the working trees once. Only the disposable copy gets hooks; all launches use the production host and ACLs.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
@@ -88,7 +88,9 @@ export default definePlugin({setup(ctx) {
     console.log('Tasks contract:', pkg.filename)
     buildPlugin(furball, 'furball')
     buildPlugin(tasks, 'tasks')
-    cpSync(join(root, '../vertex-plugin-stat-block/dist'), join(plugins, 'stat-block'), {recursive: true})
+    const statBlock = join(lab, 'stat-block')
+    snapshot(join(root, '../vertex-plugin-stat-block'), statBlock, sources)
+    buildPlugin(statBlock, 'stat-block')
     for (const name of ['tasks', 'stat-block', 'furball']) console.log(name, json(join(plugins, name, 'plugin.json')).version)
 }
 
@@ -156,7 +158,7 @@ function fixtures(timing = false) {
 export default {setup(ctx) { globalThis.dependentRevision = ctx.use('preview@1').revision }}`)
     bundle(development, 'preview', {provides: 'preview@1'}, provider(1))
     cpSync(development, join(plugins, 'preview'), {recursive: true})
-    Object.assign(enabled, {preview: true, dependent: true, panel: true, reader: true, altered: true, future: true, graph: true, navigator: true})
+    Object.assign(enabled, {preview: true, dependent: true, panel: true, reader: true, altered: true, future: true, graph: true, navigator: false})
     settings.plugins.sources = {preview: development}
     settings.plugins.config.graph = {showTags: false, groups: ['tag:idea green']}
     save(join(data, 'settings.json'), {settings})
@@ -186,7 +188,9 @@ function prepare() {
     bundle(join(plugins, 'witness'), 'witness', {name: 'Witness', requires: ['bases']}, read(join(import.meta.dirname, 'witness.js')))
     const probes = join(site, 'app/cordis-trial')
     mkdirSync(probes)
-    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    const draw = 'draw({codeContent, host, source})'
+    patch(join(site, 'app/composables/active/editor/useNoteEditor.ts'), draw, `globalThis.cordisBlock?.(el, {codeContent, host, source}); ${draw}`)
     cpSync(join(import.meta.dirname, 'boot.client.js'), join(site, 'app/plugins/cordis-trial.client.js'))
     const runtime = join(site, 'app/utils/plugins/runtime.ts')
     patch(runtime, 'host = createPluginHost(entries(),', 'host = createPluginHost(observe(entries()),')
@@ -236,6 +240,8 @@ const server = createServer(async (req, res) => {
         if (info.error) trial.error ??= info.error
         if (info.active) trial.active = info.active
         if (info.r4) trial.r4 = info.r4
+        if (info.r5Editor) trial.r5Editor = info.r5Editor
+        if (info.r5Navigator) trial.r5Navigator = info.r5Navigator
         if (info.external) writeFileSync(join(vault, 'External.md'), 'Changed outside Vertex: [[Missing]]\n')
         if (info.done) trial.done = true
         if (info.diagnostic) trial.diagnostic = info.diagnostic
@@ -263,7 +269,9 @@ async function launch(name, revision) {
     const app = spawn(join(lab, 'Vertex'), {cwd: lab, stdio: 'inherit', timeout: 25000, killSignal: 'SIGKILL'})
     const [status, signal] = await once(app, 'exit')
     assert(!trial.error && trial.done && status === 0, `${name}: ${trial.error ?? signal ?? status}`)
+    if (name === 'updates' || name === 'restart') assert.equal(trial.r5Navigator?.restored, name === 'restart', 'Navigator switch or restart missing')
     if (name === 'restart') {
+        assert(trial.r5Editor, 'source block checks did not finish')
         assert(trial.active, 'live plugin checks did not finish')
         assert(trial.diagnostic, 'Settings did not display the optional service mismatch')
         assert(trial.r4, 'workspace document checks did not finish')

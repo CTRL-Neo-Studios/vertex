@@ -8,12 +8,10 @@ import type {WindowKind} from '#shared/plugin/manifest'
 import {pluginEnabled} from '#shared/plugin/resolve'
 import {getAt, withAt, withoutAt} from '#shared/utils/settings/paths'
 import type {AppSettingPath} from '#shared/utils/settings/scopes'
-import {registerCommand} from '~/utils/commands'
-import {
-    codeBlocks, editorExtensions, embeds, fileMenuItems, fileTypes, fileViewers, homeActions, linkExtractors, markdownSyntax,
-    noteMenuItems, overlays, paletteGroups, paneRules, pluginWindowDefs, settingsPages, slashItems, statusItems, tabKinds, toolbarItems,
-} from '~/utils/contributions'
-import {registerPanelView} from '~/utils/panelViews'
+import {commandRegistrations} from '~/utils/commands'
+import {fileMenuItems, fileTypes, homeActions, linkExtractors, pluginWindowDefs, settingsPages} from '~/utils/contributions'
+import {editorRegistrations} from '~/utils/editor'
+import {viewRegistrations} from '~/utils/views'
 import {loadInstalledPlugins, missingPlugins, pluginEntries, workspacePlugins} from '~/utils/plugins/catalog'
 import {pluginAssetUrl} from '~/utils/fileUrl'
 import {useAppSettings} from '~/composables/app/useAppSettings'
@@ -43,25 +41,13 @@ export const contributionPlugin = (def: object): string | undefined => owners.ge
 
 /** Where each contribution point's definitions go. */
 const REGISTRIES: { [P in keyof ContributionPoints]: (def: ContributionPoints[P]) => () => void } = {
-    command: registerCommand,
-    paletteGroup: paletteGroups.register,
-    panel: registerPanelView,
-    overlay: overlays.register,
-    paneRule: paneRules.register,
-    tabKind: tabKinds.register,
-    viewer: fileViewers.register,
-    statusItem: statusItems.register,
+    ...commandRegistrations,
+    ...editorRegistrations,
+    ...viewRegistrations,
     fileType: fileTypes.register,
     fileMenuItem: fileMenuItems.register,
     settingsPage: settingsPages.register,
     homeAction: homeActions.register,
-    codeBlock: codeBlocks.register,
-    embed: embeds.register,
-    editorExtension: editorExtensions.register,
-    markdownSyntax: markdownSyntax.register,
-    slashItem: slashItems.register,
-    toolbarItem: toolbarItems.register,
-    noteMenuItem: noteMenuItems.register,
     linkExtractor: linkExtractors.register,
     pluginWindow: pluginWindowDefs.register,
 }
@@ -116,8 +102,9 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
         window: {kind, label},
         inApp: fn => nuxtApp.runWithContext(fn),
         contribute(point, owner, def) {
+            const remove = REGISTRIES[point](def)
             owners.set(def, owner)
-            return REGISTRIES[point](def)
+            return remove
         },
         config(manifest) {
             const id = manifest.id

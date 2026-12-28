@@ -1,5 +1,6 @@
-import {shallowReactive} from 'vue'
-import type {MenuSection, PluginCommand} from '#shared/plugin/api'
+import {computed, shallowReactive} from 'vue'
+import type {MenuSection, PaletteGroupDef, PluginCommand, PluginContext} from '#shared/plugin/api'
+import {type AddContribution, createRegistry} from '~/utils/registry'
 
 /**
  * App commands: the single source for the native menu and the palette's Commands group.
@@ -51,6 +52,16 @@ export const MENU_LAYOUT: {id: string, section: MenuSection, group: number, labe
 
 export type CommandHandlers = Record<string, Pick<Command, 'run' | 'enabled'>>
 
+// Only live components participate: an older override can unmount before the one hiding it.
+const mounted = shallowReactive(new Map<symbol, CommandHandlers>())
+export const commandHandlers = computed<CommandHandlers>(() => Object.assign({}, ...mounted.values()))
+
+export function registerCommandHandlers(handlers: CommandHandlers) {
+    const key = Symbol()
+    mounted.set(key, handlers)
+    return () => void mounted.delete(key)
+}
+
 export type MenuLayoutItem = (typeof MENU_LAYOUT)[number]
 
 /** A layout item after handlers are applied; `run` is absent when nothing handles the command. */
@@ -64,15 +75,17 @@ export interface RegisteredCommand extends PluginCommand {
     plugin: string
 }
 
-/** This window's registered commands, by id. */
-export const registeredCommands = shallowReactive(new Map<string, RegisteredCommand>())
+const commands = createRegistry<RegisteredCommand>('command', d => d.id)
+export const registeredCommands = commands.items
+export const registerCommand = commands.register
+export const paletteGroups = createRegistry<PaletteGroupDef>('palette group', d => d.id)
 
-/** Adds a command; returns its removal. A second command with the same id is an error. */
-export function registerCommand(command: RegisteredCommand): () => void {
-    if (registeredCommands.has(command.id)) throw new Error(`the command ${command.id} is already registered`)
-    registeredCommands.set(command.id, command)
-    return () => {
-        if (registeredCommands.get(command.id) === command) registeredCommands.delete(command.id)
+export const commandRegistrations = {command: registerCommand, paletteGroup: paletteGroups.register}
+
+export function pluginCommands(id: string, add: AddContribution): PluginContext['commands'] {
+    return {
+        register: command => add('command', {...command, id: `${id}:${command.id}`, plugin: id}),
+        paletteGroup: def => add('paletteGroup', def),
     }
 }
 
