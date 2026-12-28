@@ -4,6 +4,7 @@ import type {SessionSaves} from "~/utils/sessionSaves";
 import {useCommands} from "~/composables/app/useAppWindowMenu";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import NewFileModal from "~/components/Modals/NewFileModal.vue";
+import PluginInventoryModal from "~/components/Modals/PluginInventoryModal.vue";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 import {registerCommand} from "~/utils/commands";
 import {fileTypes} from "~/utils/contributions";
@@ -19,7 +20,8 @@ export function useSessionCommands(session: ActiveSession | undefined, saveTab: 
     const $navi = useAppNavigator()
     const $qt = useQuickToasts()
     const {tabs, activeTabUuid, closeTab, clearTabs, getActiveTab} = useActiveTabs(session)
-    const newFileModal = useOverlay().create(NewFileModal)
+    const overlay = useOverlay()
+    const newFileModal = overlay.create(NewFileModal)
     const isWorkspace = !!session?.workspaceSession
     const tabId = () => route.params.tabId as string | undefined
     const hasTab = () => !!tabId() && !!getActiveTab(tabId())
@@ -65,6 +67,14 @@ export function useSessionCommands(session: ActiveSession | undefined, saveTab: 
             },
         } : {}),
     })
+
+    onScopeDispose(registerCommand({
+        id: 'plugins.inspect',
+        plugin: 'kernel',
+        label: 'app.commands.inspectPlugins',
+        palette: true,
+        run: () => overlay.create(PluginInventoryModal, {destroyOnClose: true}).open(),
+    }))
 
     // File → New for each file type that offers it, after New Folder (group 0).
     if (isWorkspace) watchEffect(onCleanup => {

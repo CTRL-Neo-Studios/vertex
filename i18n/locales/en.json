@@ -6,7 +6,16 @@
 			"view": "View",
 			"help": "Help"
 		},
+		"pluginInventory": {
+			"description": "A snapshot of plugins and services in this window. Refresh to see changes.",
+			"unavailable": "The plugin runtime isn’t ready yet. Try refreshing in a moment.",
+			"refresh": "Refresh",
+			"copy": "Copy JSON",
+			"copied": "Plugin inventory copied.",
+			"copyFailed": "Couldn’t copy the inventory. Select the JSON and copy it manually."
+		},
 		"commands": {
+			"inspectPlugins": "Inspect plugin runtime",
 			"settings": "Settings…",
 			"about": "About Vertex",
 			"checkUpdates": "Check for Updates…",

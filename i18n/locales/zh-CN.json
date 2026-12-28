@@ -6,7 +6,16 @@
 			"view": "视图",
 			"help": "帮助"
 		},
+		"pluginInventory": {
+			"description": "当前窗口中的插件和服务快照。刷新可查看最新状态。",
+			"unavailable": "插件运行环境尚未就绪，请稍后刷新。",
+			"refresh": "刷新",
+			"copy": "复制 JSON",
+			"copied": "已复制插件清单。",
+			"copyFailed": "无法复制插件清单，请选中 JSON 后手动复制。"
+		},
 		"commands": {
+			"inspectPlugins": "查看插件运行状态",
 			"settings": "设置…",
 			"about": "关于 Vertex",
 			"checkUpdates": "检查更新…",

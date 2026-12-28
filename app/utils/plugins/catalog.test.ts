@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {createApp} from 'vue'
-import {brokenPlugins, loadInstalledPlugins, pluginEntries, scopeEntries, workspacePlugins, type Listed} from './catalog'
+import {brokenPlugins, excludedPlugins, loadInstalledPlugins, pluginEntries, scopeEntries, workspacePlugins, type Listed} from './catalog'
 
 const {invoke, run} = vi.hoisted(() => ({invoke: vi.fn(), run: vi.fn()}))
 vi.mock('#build/core-plugins.mjs', () => ({corePlugins: [{source: 'core', manifest: {id: 'notes'}}]}))
@@ -28,6 +28,20 @@ beforeEach(() => {
 })
 
 describe('installed plugin catalog', () => {
+    it('separates rejected copies from the active window without exporting unvalidated metadata', async () => {
+        await discover([
+            listed('graph'), listed('graph', 'workspace'), {...listed('notes-view', 'workspace'), accepted: false},
+            {...listed('broken'), error: '/private/path', manifest: {name: 'private prompt'}},
+            {...listed('/private/path'), error: 'private diagnostic'},
+        ])
+        expect(excludedPlugins('session')).toEqual([
+            {id: 'broken', source: 'global', reason: 'invalid'},
+            {id: 'graph', source: 'global', reason: 'overridden'},
+            {id: 'notes-view', source: 'workspace', reason: 'notAccepted'},
+        ])
+        expect(excludedPlugins('plugin')).toEqual([])
+    })
+
     it('lists broken and untrusted copies without letting them replace an eligible plugin', async () => {
         const global = listed('graph')
         const entry = await discover([

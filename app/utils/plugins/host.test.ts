@@ -63,6 +63,59 @@ function setup(plugins: Record<string, { manifest?: Partial<PluginManifest>, set
 const allOn = () => true
 
 describe('createPluginHost', () => {
+    it('inspects live APIs without reading values, plugin settings, errors or window data', async () => {
+        const getter = vi.fn(() => 'private credential')
+        const events: 'onChange'[] = ['onChange']
+        const {host} = setup({
+            source: {
+                manifest: {provides: 'feed@1', permissions: ['secrets'], name: 'private name', version: 'private version'},
+                setup: ctx => ctx.provide({onChange: () => () => {}, get token() { return getter() }}, {events}),
+            },
+            reader: {manifest: {requires: ['feed@1?', 'marker']}},
+            marker: {},
+            off: {manifest: {requires: ['feed@1']}},
+            broken: {loadError: new Error('private prompt in error')},
+            needs: {manifest: {requires: ['broken']}},
+        })
+        await host.apply(m => m.id !== 'off')
+        await host.startSession(SESSION)
+        events.pop()
+        const snapshot = host.inspect()
+        expect(snapshot.services).toEqual([{key: 'feed@1', provider: 'source', consumers: ['reader'], events: ['onChange']}])
+        expect(snapshot.plugins).toContainEqual(expect.objectContaining({id: 'broken', reason: {kind: 'failed', owner: 'broken'}}))
+        expect(snapshot.plugins).toContainEqual(expect.objectContaining({id: 'needs', reason: {kind: 'requirementFailed', requirement: 'broken'}}))
+        expect(JSON.stringify(snapshot)).not.toMatch(/private|session-s1|\/vault|token/)
+        expect(getter).not.toHaveBeenCalled()
+        snapshot.services[0]!.events.pop()
+        snapshot.plugins.find(p => p.id === 'source')!.permissions.pop()
+        snapshot.plugins.find(p => p.id === 'reader')!.requires.pop()
+        Object.assign(snapshot.plugins.find(p => p.id === 'needs')!.reason!, {requirement: 'edited'})
+        const next = host.inspect()
+        expect(next.services[0]!.events).toEqual(['onChange'])
+        expect(next.plugins.find(p => p.id === 'source')!.permissions).toEqual(['secrets'])
+        expect(next.plugins.find(p => p.id === 'reader')!.requires).toEqual(['feed@1?', 'marker'])
+        expect(next.plugins.find(p => p.id === 'needs')!.reason).toMatchObject({requirement: 'broken'})
+        host.setEntries([])
+        await host.apply(allOn)
+        expect(host.inspect().services).toEqual(next.services)
+        await host.stop()
+        expect(host.inspect().services).toEqual([])
+    })
+
+    it('refuses event metadata that would require reading plugin data or calling a getter', async () => {
+        const getter = vi.fn(() => () => {})
+        const {host} = setup({
+            unsafe: {setup: ctx => ctx.provide({get onSecret() { return getter() }}, {events: ['onSecret']})},
+            invalid: {setup: ctx => ctx.provide({'onPrivate/path': () => {}}, {events: ['onPrivate/path']})},
+        })
+        await host.apply(allOn)
+        const snapshot = host.inspect()
+        expect(snapshot.plugins.map(p => p.status)).toEqual(['failed', 'failed'])
+        expect(snapshot.services).toEqual([])
+        expect(getter).not.toHaveBeenCalled()
+        await host.stop()
+    })
+
     it('starts plugins after what they require, and never fetches one that is off', async () => {
         const {host, log, loaded} = setup({chat: {manifest: {requires: ['ai']}}, ai: {}, canvas: {}})
         await host.apply(m => m.id !== 'canvas')
@@ -327,12 +380,18 @@ describe('createPluginHost', () => {
         await host.apply(m => m.id !== 'provider')
         await host.startSession(SESSION)
         await host.apply(allOn)
+        const bindings = () => host.inspect().plugins.find(p => p.id === 'consumer')!.lifetimes
+        expect(bindings()).toMatchObject([{kind: 'plugin'}, {kind: 'session'}, {kind: 'service', service: 'provider', tasks: 1}])
+        expect(host.inspect().services[0]?.consumers).toEqual(['consumer'])
         await host.stopPlugin('provider')
+        expect(bindings().map(l => l.kind)).toEqual(['plugin', 'session'])
         expect(commands.size).toBe(0)
         expect(events).toEqual(['bind 1', 'drain 1', 'cleanup 1', 'release 1'])
         await host.apply(allOn)
         expect(commands.has('consumer:feed')).toBe(true)
         await host.endSession()
+        expect(bindings().map(l => l.kind)).toEqual(['plugin'])
+        expect(host.inspect().services[0]?.consumers).toEqual([])
         expect(commands.size).toBe(0)
         await host.startSession(SESSION)
         await host.stopPlugin('consumer')
@@ -465,6 +524,7 @@ describe('createPluginHost', () => {
             await vi.advanceTimersByTimeAsync(5000)
             expect(warn).toHaveBeenCalledWith(expect.stringContaining('child'))
             expect(host.states.get('base')?.status).toBe('stopping')
+            expect(host.inspect().plugins.find(p => p.id === 'child')?.lifetimes).toMatchObject([{tasks: 1, stopping: true}])
             expect(release).not.toHaveBeenCalled()
             gate.resolve(undefined)
             await closing
@@ -539,6 +599,7 @@ describe('createPluginHost', () => {
         await choose('second')
         await choose('second')
         expect(lookup()).toEqual({name: 'two'})
+        expect(host.inspect().services).toEqual([{key: 'text@1', provider: 'second', events: [], consumers: ['reader']}])
         expect(host.states.get('reader')).toEqual({status: 'active'})
         expect(log.filter(id => id === 'reader')).toHaveLength(1)
         await host.stop()

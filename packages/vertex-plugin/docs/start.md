@@ -179,4 +179,30 @@ and put the [optional layout registration](context.md#ctxprovide-ctxuse-ctxwhenp
 Your panel still opens without Bases. Remove `?` only if the whole plugin needs Bases; in that case it waits
 without running your entry until Bases starts. A plugin's own auxiliary windows run alone.
 
+## Inspect the running window
+
+In a workspace, open the command palette (Cmd/Ctrl+P) → **Inspect plugin runtime**. **Refresh** takes a
+new snapshot. **Copy JSON** copies exactly the one displayed, so you can share it with a developer or
+coding agent without giving them access to Vertex. In the web inspector of any window running plugins,
+`globalThis.vertexPluginInventory()` returns the same kind of snapshot. Each call is local to that window:
+Settings doesn't report your workspace's live executions.
+
+- `schema: 1`, `window`: the format and window kind. `services` lists live API keys, their provider ids,
+  active consumers (declared dependencies or live bindings) and advertised event methods. A plugin that
+  starts without offering an API isn't a service. A consumer isn't proof a method was called.
+- `plugins`: find your `id`, then check `source`, `status`, `requires`, `provides` and `permissions`.
+  Permissions are **manifest requests**, not an OS or Tauri grant audit. Switching off a running plugin
+  may leave it and its grants in place until restart. `lifetimes` shows live plugin, session and service
+  scopes, pending supervised tasks and whether cancellation has begun.
+- For `waiting`, look at `reason.requirement` and `reason.provider`. `missing` means there's no matching
+  installation. `requirementOff` means check the provider's switch and window. `requirementFailed` points
+  to a failed owner; look in that window's console locally. For `incompatible`, compare majors. For
+  `duplicate`, enable one provider and restart. For `cycle`, break the required loop. `issues` reports
+  optional conflicts or failures without blocking startup. `excluded` distinguishes invalid, unaccepted,
+  overridden and other-window copies. Settings → Plugins has the detailed validation and trust prompts.
+
+The report omits notes, paths, config, prompts, error text, API values and event payloads. Review the plugin
+and service names before sharing. It's data, not an instruction to install, enable or trust anything.
+Try [two independent plugins](context.md#provider-and-consumer-from-the-template) to see a provider change.
+
 To ship it, see [Publishing](publishing.md).

@@ -10,6 +10,7 @@ import {dirname, extname, join, resolve, sep} from 'node:path'
 import {gzipSync} from 'node:zlib'
 import {init, parse} from 'es-module-lexer'
 import {prepareUpgrade, runUpgrade} from './upgrade.mjs'
+import {runAuthoring} from './authoring.mjs'
 
 assert.equal(process.argv.length, 2, 'usage: node scripts/cordis/run.mjs')
 assert.equal(process.platform, 'darwin', 'The desktop trial uses macOS Tauri data paths and APFS clones')
@@ -214,7 +215,9 @@ function prepare() {
     bundle(join(plugins, 'witness'), 'witness', {name: 'Witness', requires: ['bases']}, read(join(import.meta.dirname, 'witness.js')))
     const probes = join(site, 'app/cordis-trial')
     mkdirSync(probes)
-    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js', 'r7-tasks.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js', 'r7-tasks.js', 'r8.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    // Keep test output off the system clipboard, including on failure.
+    patch(join(site, 'app/components/Modals/PluginInventoryModal.vue'), 'await writeText(json.value)', 'await globalThis.trialCopy(json.value)')
     prepareUpgrade({site, patch})
     const invoke = 'invoke<T>(`plugin:${plugin}|${command}`, args)'
     patch(join(site, 'app/utils/vertexInvoke.ts'), invoke, `command === 'data_set' && globalThis.cordisCommit
@@ -341,6 +344,7 @@ const server = createServer(async (req, res) => {
         'Content-Security-Policy': "connect-src 'self' ipc: http://ipc.localhost blob: data: vertex-plugin:"})
     if (extname(file) === '.html' && !trial.revision) return res.end(read(file).replace('<html', '<html data-timing'))
     if (extname(file) === '.html' && trial.name.startsWith('upgrade-')) return res.end(read(file).replace('<html', '<html data-upgrade'))
+    if (extname(file) === '.html' && trial.name.startsWith('author-')) return res.end(read(file).replace('<html', '<html data-authoring'))
     res.end(readFileSync(file))
 })
 
@@ -395,6 +399,7 @@ try {
         writeFileSync(join(data, 'plugins-data/settings-sample.json'), '{')
         await launch('restart', 4)
         await runUpgrade({root, lab, vault, data, snapshot, sources, run, launch})
+        await runAuthoring({lab, data, vault, clone, buildPlugin, launch})
     } finally {
         rmSync(data, {recursive: true, force: true})
     }

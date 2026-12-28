@@ -2,7 +2,7 @@
 export const feeds = new Set()
 export const bindings = {added: 0, removed: 0}
 function furball(ctx) {
-    return {...ctx, provide: api => ctx.provide({...api, source(source) {
+    return {...ctx, provide: (api, options) => ctx.provide({...api, source(source) {
         const remove = api.source(source)
         feeds.add(source)
         bindings.added++
@@ -11,7 +11,7 @@ function furball(ctx) {
             feeds.delete(source)
             bindings.removed++
         }
-    }})}
+    }}, options)}
 }
 
 export function observe(entries, tasks) {

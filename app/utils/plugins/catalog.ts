@@ -2,7 +2,7 @@ import {shallowRef, type App} from 'vue'
 import {getVersion} from '@tauri-apps/api/app'
 import {corePlugins} from '#build/core-plugins.mjs'
 import type {PluginDefinition, PluginEntry} from '#shared/plugin/api'
-import {checkPluginFolder, type PluginManifest} from '#shared/plugin/manifest'
+import {checkPluginFolder, PLUGIN_ID, pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
 import {messagesFor} from '#shared/plugin/messages'
 import {vertexInvoke} from '~/utils/vertexInvoke'
 
@@ -110,6 +110,26 @@ export const pluginManifests = (): PluginManifest[] => scopeEntries().map(e => e
 export const pluginManifest = (id: string): PluginManifest | undefined => pluginManifests().find(m => m.id === id)
 
 export const brokenPlugins = (): readonly BrokenPlugin[] => broken.value
+
+/** Discovery errors and install records may contain paths, repository credentials or bundle text. */
+export function excludedPlugins(kind: WindowKind | 'plugin') {
+    if (kind === 'plugin') return []
+    const excluded: {id: string, source: PluginEntry['source'], reason: string}[] = []
+    for (const {id} of broken.value) {
+        if (id.length <= 50 && PLUGIN_ID.test(id)) excluded.push({id, source: 'global', reason: 'invalid'})
+    }
+    if (runsWorkspace.value) {
+        for (const {listed: {id, accepted}, manifest} of workspace.value) {
+            if (id.length > 50 || !PLUGIN_ID.test(id)) continue
+            if (!manifest || !accepted) excluded.push({id, source: 'workspace', reason: manifest ? 'notAccepted' : 'invalid'})
+            else if (global.value.some(entry => entry.manifest.id === id)) excluded.push({id, source: 'global', reason: 'overridden'})
+        }
+    }
+    for (const {manifest, source} of pluginEntries()) {
+        if (!pluginWindows(manifest).includes(kind)) excluded.push({id: manifest.id, source, reason: 'otherWindow'})
+    }
+    return excluded
+}
 
 /** Where an installed plugin is from. Reactive. */
 export const installedOrigin = (id: string): InstalledOrigin | undefined => origins.value[id]

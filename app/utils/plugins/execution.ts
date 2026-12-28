@@ -18,12 +18,17 @@ export class Execution implements PluginLifetime {
     private readonly scope = effectScope(true)
     private children?: Context
     readonly signal: AbortSignal
+    tasks = 0
 
     constructor(private ctx: Context, private id: string, private fail: (error: unknown) => void,
-        private inApp: (fn: () => void) => void) {
+        private inApp: (fn: () => void) => void, private peers: Set<Execution>, readonly binding?: string) {
         executions.set(this.scope, this)
         this.signal = ctx.fiber.signal
-        ctx.effect(() => () => this.scope.stop())
+        peers.add(this)
+        ctx.effect(() => () => {
+            peers.delete(this)
+            this.scope.stop()
+        })
     }
 
     private get live() {
@@ -41,10 +46,14 @@ export class Execution implements PluginLifetime {
         if (!this.live) return
         try {
             const work = this.ctx.fiber.task(() => this.run(() => fn(this.signal)))
+            this.tasks++
             const warn = () => reportSlowStop(this.id, work)
             this.signal.addEventListener('abort', warn, {once: true})
             void work.catch(error => { if (this.live) this.fail(error) })
-                .finally(() => this.signal.removeEventListener('abort', warn))
+                .finally(() => {
+                    this.tasks--
+                    this.signal.removeEventListener('abort', warn)
+                })
         } catch (error) {
             if (this.live) this.fail(error)
         }
@@ -111,7 +120,7 @@ export class Execution implements PluginLifetime {
             parent.children.provide(OWNER, true)
         }
         const binding = parent.children.inject([OWNER, name], ctx => {
-            const child = new Execution(ctx, this.id, this.fail, this.inApp)
+            const child = new Execution(ctx, this.id, this.fail, this.inApp, this.peers, name)
             child.task(() => callback(ctx.get(name), child))
         })
         if (scope && scope !== parent.scope) onScopeDispose(() => { void binding.dispose() })

@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R7 built (28 Dec 2026), R8 next.** macOS desktop passed. Windows and Linux cross-checks passed; native runs still required for parity. No registry or app release.
+Status: **R8 built (28 Dec 2026), R9 next.** macOS desktop passed. R7 Windows and Linux cross-checks passed; native runs still required for parity. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -563,8 +563,30 @@ Expose a read-only inventory from the actual contracts: active services, provide
 permissions and reasons for inactivity. Make it useful to developers and coding agents. Exclude file contents, secrets,
 private prompts and credentials. Don't open a network listener or grant an agent permission to install code.
 
-- [ ] Starting with the template and inventory, a developer can add an independent provider and consumer without a
+- [x] Starting with the template and inventory, a developer can add an independent provider and consumer without a
   kernel edit, diagnose a missing dependency and replace the provider. A failed plugin names the responsible owner.
+
+### Results and limits (28 Dec 2026)
+
+- Workspace palette → **[Inspect plugin runtime](../packages/vertex-plugin/docs/start.md#inspect-the-running-window)**,
+  or `globalThis.vertexPluginInventory()` in the window's inspector. A detached schema-1 snapshot shows live APIs,
+  provider and consumer ids, advertised service events, execution scopes, pending tasks, manifest permissions,
+  exclusions and structured dependency or failure reasons. A removed but still active provider stays visible.
+  A consumer is an active declared dependency or live binding, not a log of calls. Permissions aren't a native
+  grant audit. Event metadata is optional; the inspector neither enumerates service objects nor dispatches events.
+- No runtime listener on the network, installation capability, settings, paths, note text, event payloads or
+  exception messages in the snapshot. Review public identifiers before sharing. The local failure toast still
+  names the plugin and shows the error. Startup failures now wait for the mounted app before displaying the toast.
+- [Authoring trial](../scripts/cordis/authoring.mjs): four separate template copies used the packed SDK's
+  [guide](../packages/vertex-plugin/docs/context.md#provider-and-consumer-from-the-template). The installed reader
+  diagnosed a missing `greeting@1`, received one event and reply from `greeting-hello`, then one from
+  `greeting-howdy` after a switch and restart. `greeting-broken` failed after offering its API: no service,
+  a waiting reader, and the correct owner in both the snapshot and toast. No application change between providers.
+- `node scripts/cordis/run.mjs` passed all 14 isolated macOS launches, including the palette, visible JSON,
+  manual refresh, copy success and denial with the OS clipboard intercepted, Escape, private-value exclusions,
+  installed Furball → Tasks and R7 upgrade/rollback. 173 focused Vertex tests and six Furball tests passed,
+  as did changed-file ESLint, SDK and Furball typechecks/builds, template builds and Nuxt generation.
+  App typechecking still reports seven existing `@type32/latex2vue` errors. No R8 Windows or Linux desktop test.
 
 ## R9: Workspace compositions
 

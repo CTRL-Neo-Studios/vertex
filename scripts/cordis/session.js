@@ -42,6 +42,11 @@ export async function exercise(app, report, until, timing = false) {
     const active = [...pluginStates()].filter(([, s]) => s.status === 'active').map(([id]) => id).sort()
     await report({active, modules: 'shared', title: title()})
     if (timing) return
+    const snapshot = globalThis.vertexPluginInventory()
+    const companion = snapshot.services.find(s => s.key === 'companion@1')
+    check(companion?.provider === 'furball' && companion.events.includes('onNudge') && companion.consumers.includes('tasks'), 'installed companion contract')
+    check(snapshot.plugins.some(p => p.id === 'tasks' && p.source === 'workspace' && p.permissions.includes('notifications')), 'installed Tasks permissions')
+    check(snapshot.excluded.some(p => p.id === 'altered' && p.reason === 'notAccepted'), 'modified workspace pin not diagnosed')
     const state = pluginStates().get('witness')
     check(state?.status === 'active' && state.issues?.some(issue => issue.kind === 'incompatible'), 'optional mismatch blocked witness or went undiagnosed')
     await r1.checkAgenda(report)

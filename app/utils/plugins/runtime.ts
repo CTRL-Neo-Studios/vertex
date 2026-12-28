@@ -12,7 +12,7 @@ import {commandRegistrations} from '~/utils/commands'
 import {fileMenuItems, fileTypes, homeActions, linkExtractors, pluginWindowDefs, settingsPages} from '~/utils/contributions'
 import {editorRegistrations} from '~/utils/editor'
 import {viewRegistrations} from '~/utils/views'
-import {loadInstalledPlugins, missingPlugins, pluginEntries, workspacePlugins} from '~/utils/plugins/catalog'
+import {excludedPlugins, loadInstalledPlugins, missingPlugins, pluginEntries, workspacePlugins} from '~/utils/plugins/catalog'
 import {pluginAssetUrl} from '~/utils/fileUrl'
 import {useAppSettings} from '~/composables/app/useAppSettings'
 import {useSettingsScope} from '~/composables/app/useSettingsScope'
@@ -23,6 +23,14 @@ import {hostServices} from '~/utils/plugins/services'
 
 /** One host per window: each window is its own JavaScript realm. */
 let host: PluginHost | undefined
+
+/** A detached snapshot of this webview, not the scope being edited in Settings. */
+export function pluginInventory() {
+    if (!host) return
+    const snapshot = host.inspect()
+    return {...snapshot, excluded: excludedPlugins(snapshot.window)}
+}
+
 /** Reactive: tabs and views restored before the session starts draw once it does. */
 const session = shallowRef<SessionContext>()
 /** Writes the session window's pending state, before a reload. */
@@ -80,6 +88,9 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
     /** A session window's workspace, the one a plugin's `workspace` config writes go to. */
     const workspace = () => (kind === 'session' ? scope.root.value : null)
     const nuxtApp = useNuxtApp()
+    // Reka must measure failure toasts after UApp mounts, not during the webview's initial layout.
+    let mounted = false
+    nuxtApp.hook('app:mounted', () => { mounted = true })
     // A session window runs its workspace's accepted plugins; the Settings window knows those of the one it edits; a
     // plugin's window loads its session's copy of its plugin (the kernel puts that workspace in its URL).
     const listed = () => (kind === 'settings' ? scope.root.value : kind === 'plugin' ? new URL(location.href).searchParams.get('root') : workspace())
@@ -134,9 +145,12 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
         assetUrl: pluginAssetUrl,
         onFailed(manifest, error) {
             console.error(`[plugins] ${manifest.id} failed:`, error)
-            toasts.error(t('app.plugins.failed', {name: manifest.name}), error instanceof Error ? error.message : String(error))
+            const notify = () => toasts.error(t('app.plugins.failed', {name: manifest.name}), error instanceof Error ? error.message : String(error))
+            if (mounted) notify()
+            else nuxtApp.hooks.hookOnce('app:mounted', notify)
         },
     })
+    Object.defineProperty(globalThis, 'vertexPluginInventory', {value: pluginInventory, configurable: import.meta.dev})
     // A failed read must not run a plugin the user might have disabled.
     const ready = computed(() => appSettings.isLoaded.value && (kind !== 'session' || scope.loaded.value))
     const apply = () => host!.apply(manifest => ready.value && pluginEnabled(manifest, enabled()))

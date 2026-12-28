@@ -551,8 +551,8 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
     }
     /** Runs for each ready session. A returned promise is supervised by the session lifetime. */
     onSession(fn: (session: SessionContext, lifetime: PluginLifetime) => unknown): void
-    /** Offer one API during setup, under the manifest's `provides` key or, if absent, the plugin id. */
-    provide(api: object): void
+    /** Offer one API during setup. List its public subscription methods for inspection, never their payloads. */
+    provide<T extends object>(api: T, options?: {events: readonly (keyof T & `on${string}`)[]}): void
     /** Reactive lookup. Use the exact key in `requires` without `?`; undefined when unavailable here. */
     use<K extends keyof PluginApis>(key: K): PluginApis[K] | undefined
     /** Runs when an API is available, until the provider or caller stops. Rebinds on replacement. */

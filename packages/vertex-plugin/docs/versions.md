@@ -86,6 +86,8 @@ The session adds conditional document edits and viewer buffers, index change bat
 live fence. Existing renderers that only read `codeContent` and `host` need no changes.
 [Shared stores](config.md#data) add `update` for conflict-aware edits. Plugin windows add typed messages,
 readiness and cancellation. Existing JSON files and window ids stay the same.
+The [runtime snapshot](start.md#inspect-the-running-window) includes optional `events` metadata passed
+to `provide`. Providers without metadata still publish their API.
 A plugin using these additions, versioned services or [lifetimes](context.md#lifetimes) must declare
 `"minAppVersion": "1.0.0-beta.2"` or later. A bare `1.0.0` would also admit beta.1.
 Vertex checks the API and minimum version before import;

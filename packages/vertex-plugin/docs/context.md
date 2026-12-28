@@ -486,10 +486,76 @@ Use a `types` export only, the SDK as a peer, and `import type` on both sides. C
 `satisfies FurballApi`. The manifest major is the run-time compatibility promise, not a structural check of JS.
 An undeclared versioned lookup throws. Use the exact key without `?` in code.
 
+To list public event methods in the [runtime snapshot](start.md#inspect-the-running-window), use
+`ctx.provide(api, {events: ['onNudge']})`. Optional; names must be own methods like `onChange` (not getters).
+No callback is invoked by inspection. Don't put data in identifiers.
+
 Services own their events. `onNudge` observes a committed message in registration order. It cannot veto or edit
 the message. Dispatch doesn't wait for promises; Furball logs individual exceptions and rejections and continues.
 Register the unsubscribe function with the binding's lifetime. For many contributors use the service's registration
 list (e.g. `companion.source`), not several providers competing for the same key.
+
+### Provider and consumer from the template
+
+Make two copies of the template with ids `greeting-hello` and `greeting-reader`. Use the matching
+[SDK and Vertex builds](versions.md), `apiVersion: 1` and `minAppVersion: "1.0.0-beta.2"`. Remove the
+sample panel's `locales/` (no UI here). Put this contract in `src/greeting.d.ts` in each, or distribute
+it as a type-only package as above:
+
+```ts
+import type {} from '@type32/vertex-plugin'
+export interface Greeting {
+    greet(name: string): string
+    onGreeting(listener: (text: string) => void): () => void
+}
+declare module '@type32/vertex-plugin' {
+    interface PluginApis { 'greeting@1': Greeting }
+}
+```
+
+Reader: add `"requires": ["greeting@1"]` to `plugin.json`. Replace `src/main.ts`:
+
+```ts
+import {definePlugin} from '@type32/vertex-plugin'
+export default definePlugin({setup(ctx) {
+    ctx.whenPlugin('greeting@1', (api, owner) => {
+        owner.onDispose(api.onGreeting(text => console.log(text)))
+        api.greet('Vertex')
+    })
+}})
+```
+
+Run `bun run typecheck` and `bun run build`, then install the reader's `dist/` first. Inspect the
+workspace: `greeting-reader` waits with `missing` for `greeting@1`. Its entry hasn't run.
+
+Provider: add `"provides": "greeting@1"` and replace `src/main.ts`:
+
+```ts
+import {definePlugin} from '@type32/vertex-plugin'
+import type {Greeting} from './greeting'
+export default definePlugin({setup(ctx) {
+    const listeners = new Set<(text: string) => void>()
+    const api: Greeting = {
+        greet(name) {
+            const text = 'Hello, ' + name
+            for (const listener of listeners) listener(text)
+            return text
+        },
+        onGreeting(listener) {
+            listeners.add(listener)
+            return () => { listeners.delete(listener) }
+        },
+    }
+    ctx.provide(api, {events: ['onGreeting']})
+}})
+```
+
+Build and install it the same way. Refresh: `greeting@1` lists the provider, reader and `onGreeting`.
+This example calls listeners synchronously in order; a throw interrupts the call. To replace it, build
+a separate `greeting-howdy` with the same service key and a different greeting, disable the first,
+enable the second and restart. The reader doesn't change. No Cordis dependency or kernel edit is needed.
+
+### Chat tools
 
 Chat's `registerTool(ctx.plugin, def)` gives chats' models a tool, as `<plugin id>_<name>`. The model finds it
 through the chat's tool search by its `description`'s words; its card in the chat says the plugin's name and its
