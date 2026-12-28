@@ -33,6 +33,24 @@ Vertex refuses the mismatched entry rather than running it against an older mani
 A workspace also names where its plugins come from (`plugins.sources` in its settings), so another device can install
 the ones it lacks.
 
+## Workspace compositions
+
+From a workspace, choose **View → Workspace composition…** or find it in the command palette.
+**Default** uses the existing user and workspace switches and saved panel layout. **Minimal** selects Files
+and the command palette from the currently installed set, subject to trust. Customize either selection and
+review the preview before **Apply**. Cancel makes no changes.
+
+Choosing a provider deselects competing providers of the same service name in the draft. A required major
+must match. If a service is missing, choose a compatible provider, turn off the dependent plugin, or use
+**Manage plugins** to review installations and trust separately. The View menu still works without the
+palette. Panel buttons are offered for registered views in the layout, not by running disabled code.
+
+The selection is saved in `.vertex/settings.json` and can travel with the workspace. It cannot install
+plugins, trust a folder or accept a copy. A workspace can turn a plugin off; turning one on requires trust.
+A manual workspace switch in Settings replaces the composition's choice for that plugin. Restoring Default
+removes the composition, not those settings, plugin data or saved layout. Panel visibility changes immediately;
+restart Vertex to release disabled plugins and their permissions and finish replacing a running provider.
+
 ## Programs in a vault
 
 ### `ctx.trust.allows`, `ctx.trust.trustFile`, `ctx.trust.trustFolder`, `ctx.trust.followEdit`, `ctx.trust.format`

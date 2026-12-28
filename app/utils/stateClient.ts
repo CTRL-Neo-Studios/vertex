@@ -1,5 +1,6 @@
 import {vertexInvoke as invoke} from "~/utils/vertexInvoke";
 import {emit, listen, type UnlistenFn} from "@tauri-apps/api/event";
+import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import type {AppSession} from "#shared/types/app/sessions";
 import type {AppSettings} from "#shared/types/app/settings";
 import type {TrustRecords} from "#shared/utils/trust";
@@ -75,8 +76,8 @@ export const stateClient = {
     updateWorkspaceSettings: (root: string, updates: [string, unknown][]) =>
         invoke(StateCommand.workspaceSettingsUpdate, {root, updates}),
     reloadWorkspaceSettings: (root: string) => invoke(StateCommand.workspaceSettingsReload, {root}),
-    onWorkspaceSettingsChanged: (cb: (change: {root: string, settings: DeepPartial<AppSettings>}) => void): Promise<UnlistenFn> =>
-        listen<{root: string, settings: DeepPartial<AppSettings>}>(StateEvent.workspaceSettingsChanged, e => cb(e.payload)),
+    onWorkspaceSettingsChanged: (cb: () => void): Promise<UnlistenFn> =>
+        listen(`${StateEvent.workspaceSettingsChanged}/${getCurrentWebviewWindow().label}`, cb),
 
     takeOpenRequests: () => invoke<string[]>(StateCommand.takeOpenRequests),
     onOpenRequested: (cb: () => void): Promise<UnlistenFn> => listen(StateEvent.openRequested, () => cb()),

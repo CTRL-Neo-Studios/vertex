@@ -22,12 +22,19 @@ export interface AppSettings {
     updateChannel: string
 }
 
+export interface WorkspaceComposition {
+    enabled: Record<string, boolean>
+    hidden: string[]
+}
+
 export interface AppPluginsConfig {
     /**
      * Plugin id → on or off; a plugin not listed follows its manifest's `enabledByDefault` (on). A workspace may turn
      * any off; only a trusted one may turn one on.
      */
     enabled: Record<string, boolean>,
+    /** Workspace only: selections layered over the ordinary switches and saved panel layout. */
+    composition?: WorkspaceComposition,
     /**
      * Plugin id → its config, as stored: a plugin's schema defaults apply when it runs (`pluginConfig`). Kept for plugins
      * this device doesn't have. Typed for the plugins that declare `PluginConfigs`.

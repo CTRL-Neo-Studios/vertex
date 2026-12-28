@@ -1,4 +1,5 @@
 import {listen} from '@tauri-apps/api/event'
+import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {readTextFile, writeTextFile} from '@tauri-apps/plugin-fs'
 import {isPermissionGranted, requestPermission, sendNotification} from '@tauri-apps/plugin-notification'
 import type {HostServices, Store} from '#shared/plugin/api'
@@ -9,7 +10,7 @@ import {vertexInvoke} from '~/utils/vertexInvoke'
 import {registerTrustedFormat, type WindowTrust} from '~/composables/app/useTrust'
 import {pageTheme} from '~/utils/plugins/theme'
 
-/** Sent by Rust `data_set` to every window; `root` is `null` for a plugin's global document. */
+/** Global changes are shared. Workspace invalidations are addressed to the owning session only. */
 export const PLUGIN_DATA_CHANGED = 'vertex://plugin-data-changed'
 
 /**
@@ -55,8 +56,9 @@ export function dataStore<T>(plugin: string, root: string | null, own: (dispose:
         },
         onChange(fn) {
             let stopped = false, latest = 0
-            const unlisten = listen<{ plugin: string, root: string | null }>(PLUGIN_DATA_CHANGED, async ({payload}) => {
-                if (stopped || payload.plugin !== plugin || payload.root !== root) return
+            const event = root === null ? PLUGIN_DATA_CHANGED : `${PLUGIN_DATA_CHANGED}/${getCurrentWebviewWindow().label}`
+            const unlisten = listen<string>(event, async ({payload}) => {
+                if (stopped || payload !== plugin) return
                 const order = ++latest
                 try {
                     const {value} = await read()

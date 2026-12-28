@@ -367,15 +367,19 @@ pub fn plugin_on(manifest: &PluginManifest, kind: WindowKind, global: &Value, wo
     if !manifest.windows.contains(&kind) {
         return false;
     }
-    let pointer = format!("/plugins/enabled/{}", manifest.id);
+    let switch = |plugins: &Value| plugins["enabled"].get(&manifest.id).and_then(Value::as_bool);
     if let Some((local, trusted)) = workspace {
-        match local.pointer(&pointer).and_then(Value::as_bool) {
-            Some(false) => return false,
-            Some(true) if trusted => return true,
-            _ => {}
+        let plugins = &local["plugins"];
+        // As in workspaceSwitches, an ignored request to turn on cannot erase a lower layer's off.
+        for layer in [&plugins["composition"], plugins] {
+            match switch(layer) {
+                Some(false) => return false,
+                Some(true) if trusted => return true,
+                _ => {}
+            }
         }
     }
-    global.pointer(&pointer).and_then(Value::as_bool).unwrap_or(manifest.enabled_by_default)
+    switch(&global["plugins"]).unwrap_or(manifest.enabled_by_default)
 }
 
 /// The plugins of `catalog` on in a window ([`plugin_on`]).
@@ -710,6 +714,25 @@ mod tests {
         assert!(!plugin_on(&graph, WindowKind::Session, &global_off, Some((&local_on, false))));
         assert!(plugin_on(&graph, WindowKind::Session, &global_off, Some((&local_on, true))));
         assert!(!plugin_on(&graph, WindowKind::Session, &json!({}), Some((&local_off, true))));
+    }
+
+    #[test]
+    fn composition_overrides_only_workspace_switches_allowed_by_trust() {
+        let graph = manifest(json!({"id": "graph"}));
+        let global = json!({"plugins": {"enabled": {"graph": true}, "composition": {"enabled": {"graph": false}}}});
+        let mut local = json!({"plugins": {"enabled": {"graph": false}, "composition": {"enabled": {"graph": true}}}});
+        let on = |local: &Value, trusted| plugin_on(&graph, WindowKind::Session, &global, Some((local, trusted)));
+        assert!(plugin_on(&graph, WindowKind::Session, &global, None));
+        assert!(!on(&local, false));
+        assert!(on(&local, true));
+        assert!(!plugin_on(&graph, WindowKind::Main, &global, Some((&local, true))));
+        local["plugins"]["composition"]["enabled"]["graph"] = json!("true");
+        assert!(!on(&local, true));
+        local["plugins"]["composition"] = Value::Null;
+        assert!(!on(&local, true));
+        let muted = json!({"plugins": {"enabled": {"graph": true}, "composition": {"enabled": {"graph": false}}}});
+        assert!(!on(&muted, false));
+        assert!(!on(&muted, true));
     }
 
     #[test]

@@ -80,27 +80,7 @@ export function usePluginSwitches() {
         })
     })
 
-    function reasonText(reason: OffReason): string {
-        switch (reason.kind) {
-            case 'disabled': return ''
-            case 'missing': return t('app.settings.plugins.reason.missing', {name: reason.requirement})
-            case 'requirementOff':
-            case 'requirementFailed': {
-                const name = reason.provider ? `${nameOf(reason.provider)} (${reason.requirement})` : nameOf(reason.requirement)
-                return t(`app.settings.plugins.reason.${reason.kind}`, {name})
-            }
-            case 'duplicate': return t('app.settings.plugins.reason.duplicate', {
-                service: reason.service, providers: new Intl.ListFormat(locale.value).format(reason.providers.map(nameOf)),
-            })
-            case 'incompatible': return t('app.settings.plugins.reason.incompatible', {
-                requirement: reason.requirement, provider: nameOf(reason.provider), provided: reason.provided,
-            })
-            case 'cycle': {
-                const names = reason.cycle.map(nameOf).join(' → ')
-                return t('app.settings.plugins.reason.cycle', {names: reason.services?.length ? `${names} (${reason.services.join(', ')})` : names})
-            }
-        }
-    }
+    const reasonText = usePluginReason(nameOf)
 
     /** Only Settings' host can report startup failures here. Other windows are resolved from the edited scope. */
     function diagnostics(m: PluginManifest, workspace = false) {
@@ -127,4 +107,30 @@ export function usePluginSwitches() {
     }
 
     return {manifests, nameOf, sourceOf, isOn, setOn, waiting, offerRestart, blocked, diagnostics}
+}
+
+/** Same dependency explanation in Settings and a workspace's composition preview. */
+export function usePluginReason(nameOf: (id: string) => string) {
+    const {t, locale} = useI18n()
+    return (reason: OffReason): string => {
+        switch (reason.kind) {
+            case 'disabled': return ''
+            case 'missing': return t('app.settings.plugins.reason.missing', {name: reason.requirement})
+            case 'requirementOff':
+            case 'requirementFailed': {
+                const name = reason.provider ? `${nameOf(reason.provider)} (${reason.requirement})` : nameOf(reason.requirement)
+                return t(`app.settings.plugins.reason.${reason.kind}`, {name})
+            }
+            case 'duplicate': return t('app.settings.plugins.reason.duplicate', {
+                service: reason.service, providers: new Intl.ListFormat(locale.value).format(reason.providers.map(nameOf)),
+            })
+            case 'incompatible': return t('app.settings.plugins.reason.incompatible', {
+                requirement: reason.requirement, provider: nameOf(reason.provider), provided: reason.provided,
+            })
+            case 'cycle': {
+                const names = reason.cycle.map(nameOf).join(' → ')
+                return t('app.settings.plugins.reason.cycle', {names: reason.services?.length ? `${names} (${reason.services.join(', ')})` : names})
+            }
+        }
+    }
 }

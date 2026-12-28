@@ -5,6 +5,8 @@ import {useCommands} from "~/composables/app/useAppWindowMenu";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import NewFileModal from "~/components/Modals/NewFileModal.vue";
 import PluginInventoryModal from "~/components/Modals/PluginInventoryModal.vue";
+import {pluginSession, pluginStates} from "~/utils/plugins/runtime";
+import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 import {registerCommand} from "~/utils/commands";
 import {fileTypes} from "~/utils/contributions";
@@ -75,6 +77,25 @@ export function useSessionCommands(session: ActiveSession | undefined, saveTab: 
         palette: true,
         run: () => overlay.create(PluginInventoryModal, {destroyOnClose: true}).open(),
     }))
+
+    if (isWorkspace) {
+        const scope = useSettingsScope()
+        const compose = async () => {
+            const modal = await import('~/components/Modals/WorkspaceCompositionModal.vue')
+            overlay.create(modal.default, {destroyOnClose: true}).open()
+        }
+        onScopeDispose(registerCommand({
+            id: 'plugins.compose', plugin: 'kernel', label: 'app.commands.composeWorkspace',
+            menu: {section: 'view'}, palette: true, run: compose,
+        }))
+        watch(pluginSession, current => {
+            if (!current || !scope.local.value.plugins?.composition) return
+            const waiting = [...pluginStates() ?? []].filter(([, state]) => state.status === 'waiting' || state.status === 'failed')
+            if (waiting.length) $qt.warning(t('app.composition.unavailable'), waiting.map(([id]) => id).join(', '), [
+                {label: t('app.plugins.review'), onClick: compose},
+            ])
+        })
+    }
 
     // File → New for each file type that offers it, after New Folder (group 0).
     if (isWorkspace) watchEffect(onCleanup => {

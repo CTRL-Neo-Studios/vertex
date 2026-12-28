@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import type {PluginManifest} from '#shared/plugin/manifest'
 import {defaultAppSettings} from '#shared/utils/defaults/apps'
 import {withAt} from './paths'
-import {effectiveSettings, isOverridden, overridableAs, settingsAllowlist, WORKSPACE_OVERRIDABLE} from './scopes'
+import {effectiveSettings, isOverridden, overridableAs, settingsAllowlist, workspaceComposition, workspaceSwitches, WORKSPACE_OVERRIDABLE} from './scopes'
 
 const global = withAt(defaultAppSettings({deviceId: 'd'}), 'advancedThemeConfig.customCss', 'body { color: red }')
 const kernel = WORKSPACE_OVERRIDABLE
@@ -46,6 +46,29 @@ describe('plugins in a workspace', () => {
         const local = {plugins: {enabled: {ai: false, git: true}}}
         expect(effectiveSettings(withPlugins, local, false, allowlist).plugins.enabled).toEqual({git: false, ai: false})
         expect(effectiveSettings(withPlugins, local, true, allowlist).plugins.enabled).toEqual({git: true, ai: false})
+    })
+
+    it('layers composition above ordinary switches without erasing an untrusted workspace’s off', () => {
+        const base = {enabled: {ai: false, git: true}}
+        const composition = {enabled: {ai: true, git: false, absent: true}, hidden: ['files']}
+        const local = {plugins: {...base, composition}}
+        expect(workspaceSwitches(local)).toEqual(composition.enabled)
+        expect(effectiveSettings(withPlugins, local, false, allowlist).plugins.enabled).toEqual({ai: false, git: false})
+        expect(effectiveSettings(withPlugins, local, true, allowlist).plugins.enabled).toEqual(composition.enabled)
+        expect(local.plugins.enabled).toEqual({ai: false, git: true})
+        expect(effectiveSettings(withPlugins, {plugins: base}, true, allowlist).plugins.enabled).toEqual(base.enabled)
+        expect(defaultAppSettings(local).plugins.composition).toBeUndefined()
+    })
+
+    it('keeps only boolean plugin choices and distinct panel ids from a workspace composition', () => {
+        const local = {plugins: {composition: {
+            enabled: {'bad.key': true, ['x'.repeat(51)]: true, graph: 'true', 'my-plugin': false},
+            hidden: ['files', 'split', 'files', 'my-plugin:view', 'separator', {}, null],
+            sources: {graph: 'not a selection'},
+        }}} as never
+        expect(workspaceComposition(local)).toEqual({enabled: {'my-plugin': false}, hidden: ['files', 'my-plugin:view']})
+        expect(effectiveSettings(global, local, true, kernel).plugins.enabled).toEqual({'my-plugin': false})
+        expect(workspaceComposition({plugins: {composition: {enabled: [], hidden: 'files'}}} as never)).toEqual({enabled: {}, hidden: []})
     })
 
     it('does not mistake an inherited property for a workspace plugin switch', () => {

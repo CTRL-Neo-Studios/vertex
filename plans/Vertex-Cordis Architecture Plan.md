@@ -1,7 +1,7 @@
 # Vertex-Cordis Architecture Plan
 
 Branch: `t32/refactor/vertex-cordis`, from `t32/refactor/plugins` at `514ba3b` (26 Dec 2026).
-Status: **R8 built (28 Dec 2026), R9 next.** macOS desktop passed. R7 Windows and Linux cross-checks passed; native runs still required for parity. No registry or app release.
+Status: **R0–R9 built (28 Dec 2026).** macOS desktop passed. R7 Windows and Linux cross-checks passed; native runs still required for parity. No registry or app release.
 
 **Vertex should let someone build their own workspace out of applications that extend one another.** A writing studio,
 a task manager and a research workspace should be different choices of services and views, not forks of Vertex. Opening
@@ -594,8 +594,30 @@ Start with the current default and a minimal composition. A workspace can select
 views under the existing trust rules. Show what would change before applying a composition. A missing service should
 leave an understandable recovery path, not a blank workspace.
 
-- [ ] Open two workspaces with different provider choices. Nothing crosses between them unless explicitly shared.
+- [x] Open two workspaces with different provider choices. Nothing crosses between them unless explicitly shared.
   Restore the default without losing files, settings, plugin data or saved layouts. No plugin is silently trusted.
+
+### Results and limits (28 Dec 2026)
+
+- **[View → Workspace composition…](../packages/vertex-plugin/docs/trust.md#workspace-compositions)** is also in
+  the palette and on the empty workspace page. Default removes only the composition. Minimal selects Files and
+  the palette from the current session catalog, subject to trust. It isn't a rule for future installations.
+  Panel buttons come from registered views in the saved layout; the preview never loads code to discover views.
+- The preview shows plugin, provider and panel changes, declared permissions and dependency problems. Selecting
+  a provider deselects competing claims in the draft. Required conflicts block a custom selection. Default can
+  still restore a previously incomplete setup with a warning. A missing service leaves the editor and the View
+  menu available. Panel masking is immediate; running plugins and their grants remain until restart.
+- [Desktop trial](../scripts/cordis/compositions.mjs): Guest kept `greeting-hello` while Studio used
+  `greeting-howdy` for the same reader. Cancel and a broken dependency left the live selection alone.
+  Studio restarted into Minimal, returned to Default, and recovered with a missing provider and disabled
+  palette. Both workspaces kept their notes, settings, plugin records and saved panel arrangements.
+  Neither the untrusted enable request nor an unpinned bundle ran. Trust records were unchanged.
+- Guest received zero Studio workspace settings or plugin-data notifications across six checkpoints.
+  Both native read paths denied the other workspace's note and an outside file. Global settings and global
+  plugin records remain shared by design. This is workspace scoping, not a sandbox for installed code.
+- 170 focused Vertex tests, 40 kernel tests, four app ACL tests, changed-file ESLint, SDK typecheck/build,
+  Nuxt generation and all 18 isolated macOS launches (`node scripts/cordis/run.mjs`) passed. App typechecking
+  still reports seven existing `@type32/latex2vue` errors. No R9 Windows or Linux execution or packaged release.
 
 ## Order and limits
 

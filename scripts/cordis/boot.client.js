@@ -64,6 +64,10 @@ async function settings(app) {
 }
 
 async function run(app) {
+    if (document.documentElement.hasAttribute('data-composition-trial')) {
+        const {compositions} = await import('~/cordis-trial/r9')
+        return compositions(app, label, report, until)
+    }
     if (document.documentElement.hasAttribute('data-authoring')) {
         const {authoring} = await import('~/cordis-trial/r8')
         return authoring(app, label, report, until)

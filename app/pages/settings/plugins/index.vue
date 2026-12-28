@@ -2,6 +2,7 @@
 import type {SettingsListAction, SettingsListFilter} from "#shared/plugin/components";
 import {parseRequirement, type PluginManifest} from "#shared/plugin/manifest";
 import {Routes} from "#shared/constants/app";
+import {workspaceSwitches} from "#shared/utils/settings/scopes";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {useTrust} from "~/composables/app/useTrust";
 import {usePluginInstalls} from "~/composables/plugins/usePluginInstalls";
@@ -123,7 +124,7 @@ const rows = computed<Row[]>(() => {
                 facts: [...m ? about(m) : [], ...from.lines],
             }
         }),
-        ...(root ? missingPlugins(scope.local.value.plugins?.enabled) : []).map((id): Row => {
+        ...(root ? missingPlugins(workspaceSwitches(scope.local.value)) : []).map((id): Row => {
             const source = switches.sourceOf(id)
             return {
                 id: `workspace:${id}`, plugin: id, group: 'workspace', name: id, icon: PLUGIN_ICON,

@@ -108,7 +108,11 @@ pub async fn data_set<R: Runtime>(
     let path = data_file(&app, &plugin, root.as_deref())?;
     let written = blocking(move || commit(&path, &value, expected.as_deref())).await?;
     if written {
-        if let Err(error) = app.emit(EVENT_PLUGIN_DATA_CHANGED, serde_json::json!({"plugin": plugin, "root": root})) {
+        let result = match root {
+            Some(root) => crate::state::notify_workspace(&app, &root, EVENT_PLUGIN_DATA_CHANGED, &plugin),
+            None => app.emit(EVENT_PLUGIN_DATA_CHANGED, &plugin),
+        };
+        if let Err(error) = result {
             eprintln!("[plugin data] notification failed: {error}");
         }
     }

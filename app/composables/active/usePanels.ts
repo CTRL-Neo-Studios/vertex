@@ -72,10 +72,10 @@ export function usePanels(session?: ActiveSession) {
             settings: settings.effective.value ?? undefined,
         }
     })
-    /** Registered, and its `when` holds in this window. */
+    /** Mask panel buttons here, never in the saved arrangement or a view's independent tab. */
     const available = (id: PanelViewId) => {
         const view = panelViews.get(id)
-        return !!view && (view.when?.(context.value) ?? true)
+        return !!view && !settings.composition.value.hidden.includes(id) && (view.when?.(context.value) ?? true)
     }
 
     const shown = layouts.shownPanelViews

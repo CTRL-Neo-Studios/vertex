@@ -7,7 +7,7 @@ import type {ContributionPoints, SessionContext} from '#shared/plugin/api'
 import type {WindowKind} from '#shared/plugin/manifest'
 import {pluginEnabled} from '#shared/plugin/resolve'
 import {getAt, withAt, withoutAt} from '#shared/utils/settings/paths'
-import type {AppSettingPath} from '#shared/utils/settings/scopes'
+import {workspaceSwitches, type AppSettingPath} from '#shared/utils/settings/scopes'
 import {commandRegistrations} from '~/utils/commands'
 import {fileMenuItems, fileTypes, homeActions, linkExtractors, pluginWindowDefs, settingsPages} from '~/utils/contributions'
 import {editorRegistrations} from '~/utils/editor'
@@ -239,7 +239,7 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
                 {label: t('app.plugins.review'), onClick: () => void trust.acceptPlugins(root, pending)},
             ])
         }
-        const missing = missingPlugins(scope.local.value.plugins?.enabled).filter(id => !asked.has(`missing:${id}`))
+        const missing = missingPlugins(workspaceSwitches(scope.local.value)).filter(id => !asked.has(`missing:${id}`))
         if (missing.length) {
             for (const id of missing) asked.add(`missing:${id}`)
             toasts.warning(t('app.plugins.workspaceMissing', {count: missing.length}), missing.join(', '), [

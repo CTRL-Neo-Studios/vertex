@@ -11,6 +11,7 @@ import {gzipSync} from 'node:zlib'
 import {init, parse} from 'es-module-lexer'
 import {prepareUpgrade, runUpgrade} from './upgrade.mjs'
 import {runAuthoring} from './authoring.mjs'
+import {runCompositions} from './compositions.mjs'
 
 assert.equal(process.argv.length, 2, 'usage: node scripts/cordis/run.mjs')
 assert.equal(process.platform, 'darwin', 'The desktop trial uses macOS Tauri data paths and APFS clones')
@@ -215,7 +216,7 @@ function prepare() {
     bundle(join(plugins, 'witness'), 'witness', {name: 'Witness', requires: ['bases']}, read(join(import.meta.dirname, 'witness.js')))
     const probes = join(site, 'app/cordis-trial')
     mkdirSync(probes)
-    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js', 'r7-tasks.js', 'r8.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
+    for (const file of ['observe.js', 'session.js', 'r1.js', 'r3.js', 'r4.js', 'r5-editor.js', 'r5-navigator.js', 'r6.js', 'r6-settings.js', 'r7-tasks.js', 'r8.js', 'r9.js']) cpSync(join(import.meta.dirname, file), join(probes, file))
     // Keep test output off the system clipboard, including on failure.
     patch(join(site, 'app/components/Modals/PluginInventoryModal.vue'), 'await writeText(json.value)', 'await globalThis.trialCopy(json.value)')
     prepareUpgrade({site, patch})
@@ -345,6 +346,7 @@ const server = createServer(async (req, res) => {
     if (extname(file) === '.html' && !trial.revision) return res.end(read(file).replace('<html', '<html data-timing'))
     if (extname(file) === '.html' && trial.name.startsWith('upgrade-')) return res.end(read(file).replace('<html', '<html data-upgrade'))
     if (extname(file) === '.html' && trial.name.startsWith('author-')) return res.end(read(file).replace('<html', '<html data-authoring'))
+    if (extname(file) === '.html' && trial.name.startsWith('composition-')) return res.end(read(file).replace('<html', '<html data-composition-trial'))
     res.end(readFileSync(file))
 })
 
@@ -400,6 +402,7 @@ try {
         await launch('restart', 4)
         await runUpgrade({root, lab, vault, data, snapshot, sources, run, launch})
         await runAuthoring({lab, data, vault, clone, buildPlugin, launch})
+        await runCompositions({lab, data, vault, plugins, launch, bundle, save})
     } finally {
         rmSync(data, {recursive: true, force: true})
     }

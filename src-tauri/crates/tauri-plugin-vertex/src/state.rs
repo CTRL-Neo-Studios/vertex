@@ -170,6 +170,24 @@ fn changed<R: Runtime>(app: &AppHandle<R>, event: &str, payload: impl serde::Ser
     app.emit(event, payload).map_err(|e| e.to_string())
 }
 
+/// Tauri's Any listeners also see targeted emits. Send only an invalidation, never workspace paths or values.
+pub(crate) fn notify_workspace<R: Runtime>(app: &AppHandle<R>, root: &str, event: &str, payload: impl serde::Serialize) -> tauri::Result<()> {
+    for label in app.webview_windows().keys() {
+        if label.starts_with(crate::api::SESSION_WINDOW_PREFIX) && crate::grants::workspace_of(app, label).as_deref() == Some(root) {
+            app.emit_to(label.as_str(), &format!("{event}/{label}"), &payload)?;
+        }
+    }
+    Ok(())
+}
+
+fn workspace_changed<R: Runtime>(app: &AppHandle<R>, root: &str) -> Result<(), String> {
+    crate::grants::regrant(app);
+    notify_workspace(app, root, EVENT_WORKSPACE_SETTINGS_CHANGED, ()).map_err(|e| e.to_string())?;
+    // Settings may be editing a closed workspace. It re-reads only its own selected scope.
+    let settings = crate::windows::SETTINGS_WINDOW;
+    app.emit_to(settings, &format!("{EVENT_WORKSPACE_SETTINGS_CHANGED}/{settings}"), ()).map_err(|e| e.to_string())
+}
+
 fn session_uuid(v: &Value) -> Option<&str> {
     v.get("uuid").and_then(Value::as_str)
 }
@@ -957,9 +975,9 @@ pub fn workspace_settings_update<R: Runtime>(
     let file = workspace_settings_file(&root)?;
     let mut cache = state.workspace.lock().map_err(|e| e.to_string())?;
     let settings = update_workspace_settings(&file, updates)?;
-    cache.insert(root.clone(), settings.clone());
+    cache.insert(root.clone(), settings);
     drop(cache);
-    changed(&app, EVENT_WORKSPACE_SETTINGS_CHANGED, serde_json::json!({"root": root, "settings": settings}))
+    workspace_changed(&app, &root)
 }
 
 /// The workspace's watcher saw the file change (an external edit, git, sync): re-reads it and broadcasts it when
@@ -975,9 +993,9 @@ pub fn workspace_settings_reload<R: Runtime>(
     if cache.get(&root) == Some(&settings) {
         return Ok(());
     }
-    cache.insert(root.clone(), settings.clone());
+    cache.insert(root.clone(), settings);
     drop(cache);
-    changed(&app, EVENT_WORKSPACE_SETTINGS_CHANGED, serde_json::json!({"root": root, "settings": settings}))
+    workspace_changed(&app, &root)
 }
 
 /// Returns and clears every path the OS asked us to open (file associations, second launches).

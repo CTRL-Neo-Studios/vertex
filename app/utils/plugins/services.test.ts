@@ -2,16 +2,18 @@ import {afterEach, describe, expect, it, vi} from 'vitest'
 import type {PluginManifest} from '#shared/plugin/manifest'
 import {dataStore, pluginDialogs, pluginNotifications} from './services'
 
-type Handler = (event: { payload: { plugin: string, root: string | null } }) => unknown
-const handlers = vi.hoisted(() => [] as Handler[])
+type Handler = (event: { payload: string }) => unknown
+const handlers = vi.hoisted(() => [] as {event: string, handler: Handler}[])
+vi.mock('@tauri-apps/api/webviewWindow', () => ({getCurrentWebviewWindow: () => ({label: 'session-a'})}))
 /** Registration finishes once `gate.open` resolves (open by default); `calls` lists the commands invoked. */
 const gate = vi.hoisted(() => ({open: Promise.resolve() as Promise<void>}))
 const calls = vi.hoisted(() => [] as string[])
 vi.mock('@tauri-apps/api/event', () => ({
-    listen: async (_: string, handler: Handler) => {
+    listen: async (event: string, handler: Handler) => {
         await gate.open
-        handlers.push(handler)
-        return () => handlers.splice(handlers.indexOf(handler), 1)
+        const subscription = {event, handler}
+        handlers.push(subscription)
+        return () => handlers.splice(handlers.indexOf(subscription), 1)
     },
 }))
 type StoreArgs = {root: string | null, expected?: string, value?: unknown}
@@ -49,17 +51,18 @@ describe('dataStore.onChange', () => {
         const own = (dispose: () => void) => disposers.push(dispose)
         dataStore('notes', null, own).onChange(v => seen.push(v))
         const off = dataStore('notes', '/vault', own).onChange(v => seen.push(v))
-        const fire = (plugin: string, root: string | null) => Promise.all(handlers.map(h => h({payload: {plugin, root}})))
+        const fire = (plugin: string, window = '') => Promise.all(handlers
+            .filter(h => h.event === `vertex://plugin-data-changed${window}`).map(h => h.handler({payload: plugin})))
         await vi.waitFor(() => expect(handlers).toHaveLength(2))
 
-        await fire('notes', null)
-        await fire('notes', '/vault')
-        await fire('notes', '/other')
-        await fire('other', null)
+        await fire('notes')
+        await fire('notes', '/session-a')
+        await fire('notes', '/session-b')
+        await fire('other')
         expect(seen).toEqual(['global', '/vault'])
 
         off()
-        await fire('notes', '/vault')
+        await fire('notes', '/session-a')
         expect(seen).toEqual(['global', '/vault'])
         disposers.forEach(d => d())
         await vi.waitFor(() => expect(handlers).toHaveLength(0))
@@ -85,7 +88,7 @@ describe('dataStore.onChange', () => {
         const off = store.onChange(value => seen.push(value))
         await store.get()
         const older = Promise.withResolvers<{value: number}>()
-        const fire = () => handlers[0]!({payload: {plugin: 'notes', root: null}})
+        const fire = () => handlers[0]!.handler({payload: 'notes'})
         data.mockReturnValueOnce(older.promise).mockReturnValueOnce({value: 2})
         const first = fire()
         await fire()
