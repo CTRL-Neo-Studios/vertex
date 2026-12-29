@@ -11,7 +11,7 @@ import type {MixPolicy, ThemePart} from '#shared/types/app/settings'
 definePageMeta({layout: 'settings'})
 const {t} = useI18n()
 const scope = useSettingsScope(), trust = useTrust(), recovery = useThemeRecovery()
-const {current, items, active, draft, policy, sources, pins, revision, valid, editing, name, remember, stylesOff,
+const {current, items, active, draft, policy, sources, pins, revision, valid, editing, name, remember, stylesOff, library, records, rules, includeStyles,
     locked, workspace, error, busy, conflict, list, previous, select, mix, choose, edit, pin, commit, cancel, change, exportDesign, update, reset, applyPreset} = useThemeStudio()
 const route = useRoute()
 watch(() => route.query.find, find => {
@@ -93,16 +93,18 @@ function duplicate() {
     <SettingsScrollLayout :title="t('app.settings.theme.title')">
         <template #header-trailing>
             <template v-if="draft">
-                <UButton data-theme-cancel size="sm" color="neutral" variant="ghost" :disabled="busy" :label="a('cancel')" @click="cancel"/>
-                <UButton data-theme-commit size="sm" :disabled="!valid || !name.trim() || conflict || locked" :loading="busy" :label="a('apply')" @click="commit"/>
+                <div class="flex gap-2 theme-safety rounded-md p-1">
+                    <UButton data-theme-cancel size="sm" color="neutral" variant="ghost" :disabled="busy" :label="a('cancel')" @click="cancel"/>
+                    <UButton data-theme-commit size="sm" :disabled="!valid || !name.trim() || conflict || locked" :loading="busy" :label="a('apply')" @click="commit"/>
+                </div>
             </template>
             <template v-else>
-                <UButton v-if="previous && !locked" data-theme-restore size="sm" color="neutral" variant="ghost" :disabled="busy" icon="i-lucide-undo-2" :label="a('restore')" @click="change({...previous})"/>
+                <UButton v-if="previous && !locked" class="theme-safety" data-theme-restore size="sm" color="neutral" variant="ghost" :disabled="busy" icon="i-lucide-undo-2" :label="a('restore')" @click="change({...previous})"/>
                 <UDropdownMenu v-if="resetItems.length" :items="resetItems">
                     <UButton data-reset-part size="sm" color="neutral" variant="ghost" :disabled="busy" trailing-icon="i-lucide-chevron-down" :label="workspace ? a('inherit') : t('app.settings.resetSection')"/>
                 </UDropdownMenu>
                 <UTooltip v-if="themeParts.some(dirty)" :text="t('app.settings.theme.reset')">
-                    <UButton data-theme-reset size="sm" color="neutral" variant="ghost" :disabled="busy" icon="i-lucide-rotate-ccw" :aria-label="t('app.settings.theme.reset')" @click="reset([...themeParts])"/>
+                    <UButton class="theme-safety" data-theme-reset size="sm" color="neutral" variant="ghost" :disabled="busy" icon="i-lucide-rotate-ccw" :aria-label="t('app.settings.theme.reset')" @click="reset([...themeParts])"/>
                 </UTooltip>
             </template>
         </template>
@@ -125,7 +127,7 @@ function duplicate() {
                         <UInput v-else v-model="name" data-theme-name class="flex-1 min-w-36" :maxlength="80" :aria-label="a('name')"/>
                         <div class="flex ms-auto gap-1">
                             <UButton v-if="!editing" size="sm" data-theme-customize variant="outline" color="neutral" icon="i-lucide-copy" :label="a('customize')" @click="duplicate"/>
-                            <UButton size="sm" data-theme-export variant="outline" color="neutral" :disabled="busy || !valid || !name.trim()" icon="i-lucide-download" :label="a('export')" @click="exportDesign"/>
+                            <UButton size="sm" data-theme-export variant="outline" color="neutral" :disabled="busy || !valid || !name.trim()" icon="i-lucide-download" :label="a('export')" @click="exportDesign()"/>
                         </div>
                     </div>
                     <p class="text-sm text-toned">{{ a('local') }}</p>
@@ -146,6 +148,10 @@ function duplicate() {
                             </UTooltip>
                         </div>
                     </div>
+                    <div v-if="rules?.length" class="theme-safety rounded-md p-2">
+                        <UCheckbox v-model="includeStyles" data-package-styles :label="t('app.settings.library.include')"/>
+                        <pre v-for="(rule, i) of rules" :key="i" dir="ltr" class="text-xs whitespace-pre-wrap wrap-anywhere">{{ rule.css }}</pre>
+                    </div>
                     <UCheckbox v-if="current.personalCss" data-include-css :model-value="!stylesOff" :label="a('includeCss')" @update:model-value="stylesOff = !$event"/>
                 </section>
                 <SettingsThemePreview v-if="!list" :preset="draft.preset"/>
@@ -156,7 +162,8 @@ function duplicate() {
                     <SettingsThemeGallery :items :selected="active" @select="select" @duplicate="select($event, true)"/>
                     <div class="flex gap-1 flex-wrap justify-end">
                         <UButton size="sm" color="neutral" variant="ghost" data-copy-current icon="i-lucide-copy" :label="a('copyCurrent')" @click="select('current', true)"/>
-                        <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-download" :label="a('export')" @click="exportDesign"/>
+                        <SettingsThemeLibrary v-if="!workspace" :library :records/>
+                        <UButton size="sm" data-export-current color="neutral" variant="ghost" icon="i-lucide-download" :label="a('export')" @click="exportDesign()"/>
                     </div>
                 </fieldset>
                 <SettingsSection :title="t('app.settings.theme.preset')" :dirty="dirty('layout')" @reset="reset(['layout'])">
@@ -192,7 +199,10 @@ function duplicate() {
                 </SettingsSection>
                 <details class="space-y-3" :open="!!invalid" data-appearance-advanced>
                     <summary class="cursor-pointer py-2 font-medium text-sm text-toned">{{ a('advanced') }}</summary>
-                    <SettingsSection :title="t('app.settings.theme.json')" :dirty="!locked && scope.isDirty([PRESET])" @reset="change({[PRESET]:null, 'advancedThemeConfig.pins':null, 'advancedThemeConfig.inherit':null})">
+                    <SettingsSection :title="t('app.settings.theme.json')" :dirty="!locked && scope.isDirty([PRESET])" @reset="change({[PRESET]:null, 'advancedThemeConfig.pins':null, 'advancedThemeConfig.inherit':null, 'advancedThemeConfig.portableStyles':null})">
+                        <template #actions>
+                            <UButton size="xs" color="neutral" variant="outline" :disabled="locked || busy" :label="t('app.settings.library.json')" @click="exportDesign(false)"/>
+                        </template>
                         <SettingsRow stacked :label="t('app.settings.theme.edit')" :description="t('app.settings.theme.jsonDescription')">
                             <p v-if="invalid" data-theme-error role="alert" class="text-error text-sm wrap-anywhere">{{ t('app.settings.theme.invalid', {reason:invalid}) }}</p>
                             <UTextarea v-model="json" data-theme-json :aria-label="t('app.settings.theme.json')" :readonly="locked || busy" class="my-2 w-full font-mono" :rows="10" :spellcheck="false" autocapitalize="off"/>

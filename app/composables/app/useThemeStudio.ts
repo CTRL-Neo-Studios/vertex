@@ -4,6 +4,9 @@ import {themeParts} from '#shared/utils/defaults/themes'
 import {officialThemes} from '#shared/utils/officialThemes'
 import {parsePreset, themeSchema, type ThemePreset} from '#shared/utils/themePreset'
 import {portableTheme} from '~/utils/portableTheme'
+import type {ThemePackage} from '#shared/utils/themePackage'
+import {installedThemes} from '~/utils/themeLibrary'
+import Share from '~/components/Settings/Theme/Share.vue'
 import {stateClient} from '~/utils/stateClient'
 import {useAppSettings} from './useAppSettings'
 import {themePreview, useAppTheme} from './useAppTheme'
@@ -11,11 +14,12 @@ import {useSettingsScope} from './useSettingsScope'
 import {AppearanceConflict, useAppearanceWrite} from './useAppearanceWrite'
 import {useThemeRecovery} from './useThemeRecovery'
 
-type Card = {id: string, name: string, preset: ThemePreset}
+type Card = {id: string, name: string, preset: ThemePreset, snippets?: ThemePackage['snippets']}
 
 export function useThemeStudio() {
     const {t} = useI18n()
     const toast = useToast()
+    const share = useOverlay().create(Share)
     const {config} = useAppSettings()
     const scope = useSettingsScope()
     const {saved} = useAppTheme()
@@ -30,10 +34,13 @@ export function useThemeStudio() {
     const own = computed(() => workspace.value ? scope.local.value : config.value!)
     const snapshot = () => snapshotAppearance(own.value)
     const previous = computed(() => previousAppearance(current.value.options.previous))
+    const records = computed(() => config.value?.advancedThemeConfig.themePackages ?? [])
+    const library = computed(() => installedThemes(records.value))
     const items = computed<Card[]>(() => {
         const cards = Object.entries(officialThemes).map(([id, preset]) => ({id, name: t(`app.settings.appearance.${id}`), preset: themeSchema.parse(preset)}))
         const copies = current.value.options.designs ?? []
-        return [...cards, ...copies.flatMap((source, index) => {
+        const installed = library.value.map(({theme}) => ({id: `pkg-${theme.id}`, name: `${theme.design.name} · ${theme.version}`, preset: theme.design, snippets: theme.snippets}))
+        return [...cards, ...installed, ...copies.flatMap((source, index) => {
             const {preset, error} = parsePreset(source)
             return !error && preset.name ? [{id: `copy-${index}`, name: preset.name, preset}] : []
         })]
@@ -49,6 +56,8 @@ export function useThemeStudio() {
     const policy = ref<MixPolicy>('keep'), pins = ref<ThemePart[]>([])
     const draft = shallowRef<Design>()
     const incoming = shallowRef<Card>()
+    const includeStyles = ref(false)
+    const rules = computed(() => draft.value ? incoming.value?.snippets : current.value.portableStyles)
     const sources = ref<Record<ThemePart, string>>()
     const revision = ref(0)
     let baseline: Baseline | undefined
@@ -67,7 +76,7 @@ export function useThemeStudio() {
     watch([scope.root, scope.trusted, recovery], cancel, {flush: 'sync'})
     watchEffect(() => {
         themePreview.value = draft.value && !list.value && !locked.value && !recovery.value
-            ? {...draft.value, stylesOff: stylesOff.value} : null
+            ? {...draft.value, stylesOff: stylesOff.value, portableStyles: includeStyles.value ? rules.value : undefined} : null
     })
     onScopeDispose(() => { generation++; themePreview.value = null })
 
@@ -103,7 +112,7 @@ export function useThemeStudio() {
     })
 
     function select(id: string, duplicate = false) {
-        const card = id === 'current' ? {id, name: current.value.preset.name ?? t('app.settings.appearance.current'), preset: current.value.preset}
+        const card = id === 'current' ? {id, name: current.value.preset.name ?? t('app.settings.appearance.current'), preset: current.value.preset, snippets: current.value.portableStyles}
             : items.value.find(item => item.id === id)
         if (!card || locked.value || recovery.value) return
         return attempt(async token => {
@@ -113,7 +122,9 @@ export function useThemeStudio() {
             baseline = base
             before = prior
             incoming.value = card
-            name.value = duplicate ? t('app.settings.appearance.copyName', {name: card.name}).slice(0, 80) : card.name
+            includeStyles.value = id === 'current'
+            const label = card.preset.name ?? card.name
+            name.value = duplicate ? t('app.settings.appearance.copyName', {name: label}).slice(0, 80) : label
             remember.value = !!current.value.options.policy
             editing.value = duplicate
             mix(id === 'current' ? 'choose' : duplicate ? 'author' : current.value.options.policy ?? 'keep')
@@ -170,17 +181,23 @@ export function useThemeStudio() {
         const patch = appearancePatch(design, pins.value, inherit)
         patch['advancedThemeConfig.policy'] = remember.value ? policy.value : null
         patch['advancedThemeConfig.stylesOff'] = stylesOff.value
+        patch['advancedThemeConfig.portableStyles'] = includeStyles.value ? rules.value ?? null : null
         if (editing.value && items.value.some(card => card.name.toLowerCase() === label.toLowerCase())) {
             error.value = t('app.settings.appearance.nameTaken')
             return
         }
         return change(patch, baseline, editing.value ? design : undefined)
     }
-    const exportDesign = () => attempt(async () => {
+    const exportDesign = (pack = true) => attempt(async token => {
         const design = draft.value ?? current.value
         const label = draft.value ? name.value.trim() : design.preset.name || t('app.settings.appearance.current')
         const exported = portableTheme(design, label)
-        if (await stateClient.exportTheme(exported, t('app.settings.appearance.export'))) {
+        const data = pack ? await share.open({
+            design: {...exported, name: label},
+            snippets: [...rules.value?.map(item => ({...item, enabled: false})) ?? [], ...current.value.options.snippets ?? []],
+        }) : exported
+        if (token !== generation || !data) return
+        if (await stateClient.exportTheme(data, t('app.settings.appearance.export'))) {
             toast.add({title: t('app.settings.appearance.exported'), color: 'success'})
         }
     })
@@ -207,15 +224,15 @@ export function useThemeStudio() {
         const inherit = workspace.value ? [...new Set([...current.value.inherit, ...parts])] : []
         const patch = appearancePatch(result, current.value.pins.filter(part => !parts.includes(part)), inherit)
         if (parts.length === themeParts.length) {
-            for (const key of ['preset', 'pins', 'inherit', 'stylesOff'] as const) patch[`advancedThemeConfig.${key}`] = null
+            for (const key of ['preset', 'pins', 'inherit', 'stylesOff', 'portableStyles'] as const) patch[`advancedThemeConfig.${key}`] = null
         }
         return change(patch)
     }
     function applyPreset(preset: ThemePreset) {
         const value = themeSchema.safeParse(preset)
         if (!value.success || locked.value) return
-        return change({'advancedThemeConfig.preset': JSON.stringify(value.data), 'advancedThemeConfig.inherit': null, 'advancedThemeConfig.pins': null})
+        return change({'advancedThemeConfig.preset': JSON.stringify(value.data), 'advancedThemeConfig.inherit': null, 'advancedThemeConfig.pins': null, 'advancedThemeConfig.portableStyles': null})
     }
-    return {current, items, active, draft, policy, sources, pins, revision, valid, editing, name, stylesOff, remember,
+    return {current, items, active, draft, policy, sources, pins, revision, valid, editing, name, stylesOff, remember, library, records, rules, includeStyles,
         locked, workspace, error, busy, conflict, list, previous, select, mix, choose, edit, pin, commit, cancel, change, exportDesign, update, reset, applyPreset}
 }

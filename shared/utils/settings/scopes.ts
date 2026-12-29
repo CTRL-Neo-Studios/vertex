@@ -45,6 +45,7 @@ export const WORKSPACE_OVERRIDABLE = {
     'advancedThemeConfig.policy': 'trustedWorkspace',
     'advancedThemeConfig.stylesOff': 'trustedWorkspace',
     'advancedThemeConfig.snippets': 'trustedWorkspace',
+    'advancedThemeConfig.portableStyles': 'trustedWorkspace',
     'advancedThemeConfig.previous': 'trustedWorkspace',
     'advancedThemeConfig.designs': 'trustedWorkspace',
     fileConfig: 'workspace',

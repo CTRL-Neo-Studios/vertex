@@ -920,6 +920,32 @@ Denies the settings_set command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-stage-theme`
+
+</td>
+<td>
+
+Enables the stage_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-stage-theme`
+
+</td>
+<td>
+
+Denies the stage_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-system-fonts`
 
 </td>

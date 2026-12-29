@@ -15,6 +15,7 @@ import savesTrial from '~/ux-saves'
 import writingTrial from '~/ux-writing'
 import {themes, themeSettings, recovery} from '~/ux-themes'
 import runStudio from '~/ux-studio'
+import runPackages from '~/ux-packages'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -579,6 +580,7 @@ async function restored() {
     await stateClient.quit()
 }
 async function run() {
+    if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()
     if (root.dataset.launch === 'recovery') return recovery(helpers)

@@ -102,6 +102,10 @@ export interface AppAdvancedThemeConfig {
     policy?: MixPolicy
     previous?: string
     designs?: string[]
+    /** User-only installed originals. A workspace can use a local copy but cannot install one. */
+    themePackages?: string[]
+    /** Restricted rules copied with the applied design, never mixed into personal snippets. */
+    portableStyles?: {name: string, css: string}[]
     snippets?: CssSnippet[]
     stylesOff?: boolean
 }

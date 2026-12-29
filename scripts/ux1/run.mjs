@@ -1,4 +1,4 @@
-// node scripts/ux1/run.mjs [--record] [--large | --settings] · macOS, local dependencies and built sibling Navigator.
+// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages] · macOS, local dependencies and built sibling Navigator.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -7,12 +7,15 @@ import {createServer} from 'node:http'
 import {homedir, tmpdir} from 'node:os'
 import {extname, join, resolve, sep} from 'node:path'
 import {notebook} from './notebook.mjs'
+import {fixturePaths, packages, publish} from './packageFixture.mjs'
 
 assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
-assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings]')
+assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages]')
 const record = process.argv.includes('--record')
 const large = process.argv.includes('--large')
 const settings = process.argv.includes('--settings')
+const author = process.argv.includes('--author'), reader = process.argv.includes('--packages')
+assert(!(author || reader) || (record && !large && !settings && author !== reader))
 assert(!settings || (record && !large), 'use --settings with --record on the small fixture')
 const here = import.meta.dirname
 const root = resolve(here, '../..')
@@ -23,6 +26,7 @@ const lab = temp(), site = join(lab, 'site'), native = join(site, 'src-tauri'), 
 const id = `dev.vertex.study.ux${crypto.randomUUID()}`
 const data = join(homedir(), 'Library/Application Support', id)
 const output = record && temp()
+const fixture = (author || reader) && packages(lab, output, author)
 const read = path => readFileSync(path, 'utf8')
 const save = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2))
 const run = (cwd, program, ...args) => execFileSync(program, args, {cwd, stdio: 'inherit'})
@@ -51,7 +55,8 @@ function prepare() {
     patch('src-tauri/src/lib.rs', '.build(context())', '.build(context)')
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow']) {
+        if (fixture) fixturePaths(patch, lab)
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow', 'packages']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -86,12 +91,14 @@ let app, error, start, launch
 const results = []
 const server = createServer(async (req, res) => {
     if (`http://${req.headers.host}` !== origin) return res.writeHead(403).end()
+    if (reader && fixture.serve(req, res)) return
     if (record && req.url === '/trial' && req.method === 'POST' && req.headers.origin === origin) {
         try {
             let body = ''
             for await (const chunk of req) body += chunk
             const info = JSON.parse(body)
             if (info.error) throw new Error(info.error)
+            if (fixture) fixture.report(info, data)
             if (settings && typeof info.appearanceWritable === 'boolean') {
                 const folder = join(lab, 'Estuary/.vertex')
                 assert.equal(realpathSync(folder), folder)
@@ -146,6 +153,7 @@ const origin = `http://127.0.0.1:${server.address().port}`
 try {
     delete process.env.TAURI_CONFIG
     process.env.NUXT_TELEMETRY_DISABLED = '1'
+    if (reader) publish(lab, output)
     prepare()
     const openedSessions = notebook(lab, large)
     mkdirSync(data)
@@ -156,12 +164,15 @@ try {
         mkdirSync(join(lab, 'Harbour/.vertex'), {recursive: true})
         save(join(lab, 'Harbour/.vertex/settings.json'), {
             themeConfig: {colorMode: 'dark', primaryColor: 'emerald', roundedRadius: 0, appFont: 'Missing Harbour Font'},
-            advancedThemeConfig: {customCss: 'body{display:none!important}', preset: '{"version":1,"palette":{"mode":"light"}}'},
+            advancedThemeConfig: {customCss: 'body{display:none!important}', preset: '{"version":1,"palette":{"mode":"light"}}',
+                ...reader && {themePackages:[JSON.stringify({source:`${origin}/studio/coast`, theme:JSON.parse(read(join(lab,'theme.json')))})]}},
         })
         if (settings) {
             const workspace = join(lab, 'Estuary')
             mkdirSync(join(workspace, '.vertex'), {recursive:true})
             save(join(data, 'trust.json'), {folders:{[workspace]:{trustedAt:'2026-12-29',nested:false,files:{}}}, files:{}})
+        }
+        if (settings || reader) {
             openedSessions.push({uuid:'harbour', sessionType:'workspace', rootFileOrFolderAbsolutePath:join(lab,'Harbour'), context:{openedFilePaths:[], openedFolderPaths:[]}})
         }
         const plugin = join(data, 'plugins/ux2')
@@ -171,9 +182,15 @@ try {
         enabled.ux2 = true
     }
     save(join(data, 'sessions.json'), {data: {openedSessions}})
-    save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: {colorMode: 'light'}, plugins: {enabled, checkUpdates: false}}})
+    const privateStyles = {customCss: ':root { --private: 1; }', snippets:[
+        {name:'private title', css:'[data-part="editor"] { font-style: italic; }', enabled:false},
+        {name:'private css', css:'body { --private: 2; }', enabled:false},
+    ]}
+    save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: {colorMode: 'light'}, plugins: {enabled, checkUpdates: false},
+        ...author && {advancedThemeConfig:privateStyles}}})
     // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
-    const launches = settings ? ['settings-flow', 'settings-studio', 'settings-restart'] : record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']
+    const launches = author ? ['package-author'] : reader ? ['package-install','package-restart']
+        : settings ? ['settings-flow', 'settings-studio', 'settings-restart'] : record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']
     let searchError
     for (launch of launches) {
         const bypass = launch === 'recovery'

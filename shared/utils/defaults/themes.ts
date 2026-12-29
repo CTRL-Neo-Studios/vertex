@@ -34,6 +34,10 @@ export function defaultAppAdvancedThemeConfig(data?: DeepPartial<AppAdvancedThem
         ...(typeof data?.previous === 'string' && {previous: data.previous}),
         ...(typeof data?.stylesOff === 'boolean' && {stylesOff: data.stylesOff}),
         ...(Array.isArray(data?.designs) && {designs: data.designs.filter((item): item is string => typeof item === 'string')}),
+        ...(Array.isArray(data?.themePackages) && {themePackages: data.themePackages.filter((item): item is string => typeof item === 'string')}),
+        ...(Array.isArray(data?.portableStyles) && data.portableStyles.length <= 8 && {portableStyles: data.portableStyles.flatMap(item =>
+            typeof item?.name === 'string' && item.name.length <= 80 && typeof item.css === 'string' && item.css.length <= 2048
+                ? [{name: item.name, css: item.css}] : [])}),
         ...(Array.isArray(data?.snippets) && {snippets: data.snippets.flatMap(item =>
             typeof item?.name === 'string' && typeof item.css === 'string'
                 ? [{name: item.name, css: item.css, enabled: item.enabled === true}] : [])}),

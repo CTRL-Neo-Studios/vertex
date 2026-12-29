@@ -188,6 +188,87 @@ plugin's and writes nothing.
 - Tailwind finds the classes in the project's files, skipping what Git ignores. A `.gitignore` in a folder above the
   project that ignores it hides them until the project is a Git repository of its own (`git init`).
 
+## Theme packages v1
+
+A package is a single **`theme.json`** file (UTF-8, at most 65,536 bytes), not an archive or a plugin.
+It needs no build, script, manifest, private selectors or app changes. **Settings → Theme → Export theme**
+creates one from the selected design. Check the name, author credit, ID, release version and local fonts.
+The share dialog starts with no snippets selected and a blank badge. Review what you add; don't put
+private information in names or labels. **Advanced → Export design JSON** still writes just a preset.
+
+### Reproduce Manuscript
+
+Save this complete example as `theme.json`. It uses the same design as the built-in Manuscript card.
+Change the example ID and author before publishing your own version. Open **Theme library** under User,
+choose **Open file**, check the preview, then **Install**. Select the installed card and **Use the author’s
+look** → **Apply**. Expect a warm page, top tabs with the title first, roomy buttons and a 36 rem Georgia
+column. On a machine without Georgia the editor uses its local fallback. Duplicate the card and look
+under Options for the Reading space control.
+
+```json
+{
+  "format": "vertex-theme",
+  "packageVersion": 1,
+  "themeApi": 1,
+  "id": "example-manuscript",
+  "author": "Example Studio",
+  "version": "1.0.0",
+  "design": {
+    "version": 1,
+    "name": "Manuscript",
+    "palette": {
+      "light": {"surface": "#fffbf1", "ink": "#382f26", "accent": "#974527", "secondary": "#426151"},
+      "dark": {"surface": "#25201d", "ink": "#f3e7d1", "accent": "#ffb487", "secondary": "#9bccae"}
+    },
+    "type": {"font": "Inter", "size": 1.025},
+    "editor": {"font": "Georgia", "size": 1.125, "measure": 36, "lineHeight": 1.85},
+    "surfaces": {"density": "roomy", "radius": 0.375, "inset": 16, "sheetRadius": 16, "elevation": "soft"},
+    "layout": {
+      "navigation": {"kind": "row", "items": ["tabs", "workspace", "tabs-menu"]},
+      "tab": {"kind": "row", "items": ["title", "status", "icon", "close"]}
+    },
+    "motion": {"feedback": 140, "enter": 260, "exit": 200, "ease": "ease-in-out"},
+    "fields": [{"label": "Reading space", "target": "surfaces.density", "choices": ["regular", "roomy"]}]
+  }
+}
+```
+
+### Package rules
+
+- `format`, `packageVersion` and `themeApi` must match the example. `design` is a named
+  [v1 preset](#theme-presets-v1), including its optional `fields`. Keep the serialized design within
+  32,768 UTF-16 code units. Unknown keys are errors. Do not include source URLs, paths, previews,
+  reference art, notes, personal settings, binaries or font files. Name required local font families instead.
+- Choose a stable `id` of 1–64 lowercase ASCII letters or digits separated by single hyphens.
+  Bump `version` on every change: three decimal numbers of up to nine digits each, no extra leading
+  zeros. Keep `author`, design name, field labels and snippet names short (1–80 UTF-16 code units).
+  Use ordinary letters, marks, numbers, spaces and simple punctuation (`. _ ' ’ ( ) + & , -`); no paths,
+  double dots or invisible controls. Include a letter in the author credit.
+- Optional `assets` allows one local pixel badge, e.g.
+  `[{"name":"badge","rows":["...##...","..####..",".######.","########","...##...","...##...","...##...","...##..."]}]`.
+  Exactly eight rows of eight pixels: `#` filled, `.` empty. The badge is drawn in the review, not loaded from a path.
+- Optional `snippets` allows at most eight `{name, css}` entries of up to 2,048 UTF-16 code units of
+  CSS each. For example: `[{"name":"Titles","css":"[data-part=\"tab-title\"] { font-weight: 600; }"}]`.
+  Each rule uses exactly `[data-part="editor"]` or `[data-part="tab-title"]` with double quotes.
+  Use `font-style: normal` or `italic`, `font-weight: 400`, `500`, `600` or `700`, and `letter-spacing: 0`,
+  `0.01em`, `0.02em`, `0.03em` or `0.04em`. Separate declarations with semicolons. No comments, escapes,
+  URLs, variables, other selectors, at-rules or `!important`. Vertex rejects the entire package on a bad
+  rule. Only the parsed choices are rendered, in order, inside workspaces after explicit selection.
+  These rules do not grant access to personal CSS or to approval and recovery controls.
+
+### Release and update
+
+Attach `theme.json` to a versioned release. A repository URL such as `https://github.com/owner/repo`
+checks the latest release. A release page like `https://github.com/owner/repo/releases/tag/v1.0.0`
+selects that version first and tracks the repository thereafter. A direct `.json` URL rechecks that exact
+file. Use HTTPS without credentials, queries or fragments; plain HTTP is for loopback fixtures only.
+File imports remember no disk path: choose a file again to update. Package contents cannot specify a source.
+
+Checks are manual. An update must match the installed ID. Changing publisher or source needs separate
+confirmation; a new local file also needs confirmation. An author credit is not proof of identity.
+The library keeps the previous original for **Roll back**. Installation, update, rollback and removal
+change the gallery, not your applied copy. Preview the new card, mix or pin parts and apply when ready.
+
 ## Theme presets v1
 
 In **Settings → Theme**, duplicate a gallery card, name it and edit it visually, or use **Advanced →
@@ -198,8 +279,9 @@ trust. A theme cannot run code, fetch fonts or change plugin grants.
 The gallery uses this same format. Users can keep pinned parts, use the author's six parts or mix sources
 before applying. A pinned stock value is an explicit choice. **Follow User** inherits a part dynamically.
 Enabled personal CSS applies after the design, User before workspace, with snippets in list order. A legacy
-workspace stylesheet replaces the User stylesheet, not the snippets. **Export theme** resolves the design
-to a standalone v1 document without CSS, inheritance, scope, pins, history or plugin settings.
+workspace stylesheet replaces the User stylesheet, not the snippets. **Advanced → Export design JSON**
+resolves the design to a standalone v1 preset without CSS, inheritance, scope, pins, history or plugin
+settings. Use [Export theme](#theme-packages-v1) for a shareable package with release information.
 
 The root carries `data-vertex-theme="1"`. Match that version, not the Vertex release. `version` is the
 only required top-level key. All objects reject unknown fields. Use at most 32,768 UTF-16 code units.

@@ -4,6 +4,7 @@ import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {defaultAppThemeConfig} from "#shared/utils/defaults/themes";
 import {useThemeRecovery} from './useThemeRecovery'
 import {stockPreset, type ThemePreset} from '#shared/utils/themePreset'
+import {portableCss, type ThemePackage} from '#shared/utils/themePackage'
 import {resolveAppearance, stockDesign, type Design} from '#shared/utils/appearance'
 import {useAppSettings} from './useAppSettings'
 import {themeStyle} from '~/utils/themeStyle'
@@ -32,7 +33,7 @@ export interface FontFamily {
 // One validated preset per webview. Layout changes never change the identity of the mounted page.
 const applied = shallowRef<ThemePreset>(stockPreset)
 // A webview-local draft, never part of persisted settings or a cross-window event.
-export const themePreview = shallowRef<(Design & {stylesOff: boolean}) | null>(null)
+export const themePreview = shallowRef<(Design & {stylesOff: boolean, portableStyles?: ThemePackage['snippets']}) | null>(null)
 export function useThemePreset() {
     return computed(() => applied.value)
 }
@@ -65,6 +66,15 @@ export function useAppTheme() {
         scope.root.value ? scope.local.value : undefined, scope.trusted.value))
     const parsed = computed<Design & {error?: string}>(() => active.value ? stockDesign : saved.value ?? stockDesign)
     let previewing = false
+    const portable = computed(() => {
+        const rules = themePreview.value ? themePreview.value.portableStyles : saved.value?.portableStyles
+        try {
+            return rules?.map(rule => portableCss(rule.css)).join('\n') ?? ''
+        } catch {
+            // A damaged local copy cannot become unrestricted CSS or block recovery.
+            return ''
+        }
+    })
 
     function apply() {
         const preview = !active.value && themePreview.value
@@ -82,6 +92,7 @@ export function useAppTheme() {
         previewing = !!preview
         document.documentElement.dataset.vertexTheme = String(preset.version)
         sheet('vertex-preset', themeStyle(t, preset))
+        sheet('vertex-portable-css', active.value ? '' : portable.value)
         const stylesOff = active.value || (preview ? preview.stylesOff : saved.value?.options.stylesOff)
         sheet('vertex-custom-css', stylesOff ? '' : saved.value?.personalCss ?? '')
         applied.value = preset

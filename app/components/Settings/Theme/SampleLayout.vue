@@ -25,7 +25,7 @@ const groups = computed(() => nav.value.kind === 'row' ? nav.value.items : nav.v
                             <UIcon v-if="part === 'icon'" name="i-lucide-file-text" class="shrink-0"/>
                             <UIcon v-else-if="part === 'close'" name="i-lucide-x" class="shrink-0 opacity-60"/>
                             <span v-else-if="part === 'status'" class="signal"/>
-                            <span v-else class="truncate">
+                            <span v-else class="truncate" :data-part="miniature ? undefined : 'tab-title'">
                                 {{ t('app.settings.gallery.title') }}
                                 <small v-if="typeof part !== 'string'" class="block truncate opacity-80">{{ t('app.settings.gallery.collection') }}</small>
                             </span>

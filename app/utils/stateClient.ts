@@ -18,6 +18,7 @@ export const StateCommand = {
     settingsSet: 'settings_set',
     appearanceUpdate: 'appearance_update',
     exportTheme: 'export_theme',
+    stageTheme: 'stage_theme',
     trustGet: 'trust_get',
     trustSet: 'trust_set',
     trustRevoke: 'trust_revoke',
@@ -62,6 +63,9 @@ export const stateClient = {
     captureAppearance: (root: string | null) => invoke<string>(StateCommand.appearanceUpdate, {root, edit: null}),
     saveAppearance: (root: string | null, base: string, updates: [string, unknown][]) =>
         invoke(StateCommand.appearanceUpdate, {root, edit: {base, updates}}),
+    /** Explicit Settings action only. No source means a single file selection, not a stored path. */
+    stageTheme: (title: string, source: string | null) =>
+        invoke<{text: string, source: string | null} | null>(StateCommand.stageTheme, {title, source}),
     /** One native Save dialog, no lasting file grant. `false` on cancellation. */
     exportTheme: (design: object, title: string) => invoke<boolean>(StateCommand.exportTheme, {design, title}),
 

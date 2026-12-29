@@ -2,6 +2,7 @@
 //! scope, so the pick joins the asking window's reach and file grant, and only its (open: read; save: write).
 
 use crate::grants::{grant_files, Files};
+use crate::themes::{self, StagedTheme};
 use serde::Deserialize;
 use tauri::{Manager, Runtime, Webview};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
@@ -64,22 +65,46 @@ pub async fn dialog_save<R: Runtime>(webview: Webview<R>, options: DialogOptions
     pick(&webview, picked, Files::Write)
 }
 
-fn write_theme(path: &std::path::Path, design: &serde_json::Value) -> Result<(), String> {
-    if path.is_symlink() || !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")) {
-        return Err("choose a .json file".into());
-    }
-    let fields = design.as_object().ok_or("expected a theme")?;
-    if design["version"] != 1 || !design["name"].as_str().is_some_and(|name| !name.trim().is_empty())
-        || fields.keys().any(|key| !matches!(key.as_str(), "version" | "name" | "fields" | "palette" | "type" | "surfaces" | "layout" | "editor" | "motion"))
+fn theme_path(path: &std::path::Path) -> Result<(), String> {
+    if !path.is_absolute() || path.components().any(|c| c == std::path::Component::ParentDir)
+        || !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        || path.symlink_metadata().is_ok_and(|m| !m.is_file())
     {
-        return Err("expected a named v1 theme".into());
+        return Err("choose a regular .json file".into());
     }
-    // Keep the exported document inside the same length limit as parsePreset, including for non-ASCII names.
-    let json = serde_json::to_string(design).map_err(|e| e.to_string())?;
-    if json.encode_utf16().count() > 32768 {
-        return Err("theme exceeds the v1 length limit".into());
+    Ok(())
+}
+
+fn write_theme(path: &std::path::Path, design: &serde_json::Value) -> Result<(), String> {
+    theme_path(path)?;
+    crate::state::write_bytes_atomic(path, themes::export_json(design)?.as_bytes())
+}
+
+fn read_theme(path: &std::path::Path) -> Result<StagedTheme, String> {
+    use std::io::Read;
+    theme_path(path)?;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut text = String::new();
+    file.take(themes::MAX_BYTES as u64 + 1).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    if text.len() > themes::MAX_BYTES {
+        return Err("theme exceeds 64 KiB".into());
     }
-    crate::state::write_bytes_atomic(path, json.as_bytes())
+    Ok(StagedTheme { text, source: None })
+}
+
+/// No path argument, no path returned, no grant. Only a user-supplied URL can start a download.
+#[tauri::command]
+pub(crate) async fn stage_theme<R: Runtime>(webview: Webview<R>, title: String, source: Option<String>) -> Result<Option<StagedTheme>, String> {
+    if let Some(source) = source {
+        return themes::download(&source).await.map(Some);
+    }
+    let picked = webview.app_handle().dialog().file()
+        .set_parent(&webview.window())
+        .set_title(title)
+        .add_filter("JSON", &["json"])
+        .blocking_pick_file();
+    let Some(picked) = picked else { return Ok(None) };
+    read_theme(&picked.into_path().map_err(|e| e.to_string())?).map(Some)
 }
 
 /// A single user-selected destination. Unlike dialog_save, this adds no filesystem or program-pick grant.
@@ -97,7 +122,7 @@ pub(crate) async fn export_theme<R: Runtime>(webview: Webview<R>, title: String,
 }
 
 #[test]
-fn appearance_export_writes_only_a_named_design_to_the_selected_json() {
+fn theme_export_and_staging_use_only_the_selected_json() {
     use serde_json::json;
     let dir = std::env::temp_dir().join(format!("vertex-export-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir(&dir).unwrap();
@@ -110,5 +135,44 @@ fn appearance_export_writes_only_a_named_design_to_the_selected_json() {
     assert!(write_theme(&path, &json!({"version": 1, "name": "x".repeat(32768)})).is_err());
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap(), theme);
+
+    let package = json!({
+        "format": "vertex-theme", "packageVersion": 1, "themeApi": 1,
+        "id": "night-sky", "author": "A Person", "version": "1.2.3", "design": theme,
+        "snippets": [{"name": "Title", "css": "[data-part=\"tab-title\"]{font-style:italic}"}],
+        "assets": [{"name": "badge", "rows": vec![".#......"; 8]}]
+    });
+    write_theme(&path, &package).unwrap();
+    for (key, value) in [
+        ("source", json!("https://other.invalid/theme.json")),
+        ("design", json!({"version": 1, "name": "Sky", "settings": {}})),
+        ("design", json!({"version": 1, "name": "Sky", "type": {"font": "海".repeat(22000)}})),
+        ("assets", json!([{"name": "../font", "rows": vec![".#......"; 8]}])),
+        ("snippets", json!([{"name": "Title", "css": "x".repeat(2049)}])),
+        ("version", json!("1.01.1")),
+    ] {
+        let mut invalid = package.clone();
+        invalid[key] = value;
+        assert!(write_theme(&path, &invalid).is_err(), "{key}");
+    }
+    let staged = read_theme(&path).unwrap();
+    assert!(staged.source.is_none());
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&staged.text).unwrap(), package);
+    assert!(read_theme(&dir.join("..").join(dir.file_name().unwrap()).join("chosen.json")).is_err());
+    std::fs::copy(&path, dir.join("other.txt")).unwrap();
+    assert!(read_theme(&dir.join("other.txt")).is_err());
+    #[cfg(unix)]
+    {
+        let link = dir.join("alias.json");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(read_theme(&link).is_err());
+        assert!(write_theme(&link, &theme).is_err());
+    }
+    std::fs::write(&path, [0xff]).unwrap();
+    assert!(read_theme(&path).is_err());
+    std::fs::write(&path, vec![b'x'; themes::MAX_BYTES]).unwrap();
+    assert_eq!(read_theme(&path).unwrap().text.len(), themes::MAX_BYTES);
+    std::fs::write(&path, vec![b'x'; themes::MAX_BYTES + 1]).unwrap();
+    assert!(read_theme(&path).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }

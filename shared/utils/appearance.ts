@@ -13,6 +13,7 @@ export type Appearance = Design & {
     options: AppAdvancedThemeConfig
     css: string
     personalCss: string
+    portableStyles?: AppAdvancedThemeConfig['portableStyles']
     error?: string
 }
 export const personalKeys: Record<ThemePart, (keyof AppThemeConfig)[]> = {
@@ -79,7 +80,7 @@ export function resolveAppearance(user: AppearanceSettings, local?: DeepPartial<
         const pins = options.pins ?? themeParts.filter(part => personalKeys[part].some(key => user.themeConfig[key] !== stockDesign.theme[key]) ||
             (parsed.preset[part] !== undefined && JSON.stringify(parsed.preset[part]) !== JSON.stringify(stockDesign.preset[part])))
         const personalCss = cssOf(options)
-        return {...parsed, theme: user.themeConfig, pins, inherit: [], options, personalCss, css: options.stylesOff ? '' : personalCss}
+        return {...parsed, theme: user.themeConfig, pins, inherit: [], options, portableStyles: options.portableStyles, personalCss, css: options.stylesOff ? '' : personalCss}
     }
     const parent = resolveAppearance(user)
     const ownKeys = Object.keys(local.themeConfig ?? {}) as (keyof AppThemeConfig)[]
@@ -101,6 +102,7 @@ export function resolveAppearance(user: AppearanceSettings, local?: DeepPartial<
         ? cssOf({...parent.options, customCss: ''}) : parent.css
     const personalCss = [base, cssOf(options)].filter(Boolean).join('\n')
     return {theme, preset, error: parsed.error ?? (!options.preset ? parent.error : undefined), options, pins, inherit: inherited,
+        portableStyles: options.preset ? options.portableStyles : parent.portableStyles,
         personalCss, css: options.stylesOff ? '' : personalCss}
 }
 
@@ -132,7 +134,7 @@ export function snapshotAppearance(raw: DeepPartial<AppearanceSettings>): Appear
     for (const part of themeParts) {
         for (const key of personalKeys[part]) result[`themeConfig.${key}`] = raw.themeConfig?.[key] ?? null
     }
-    for (const key of ['preset', 'pins', 'inherit', 'stylesOff', 'snippets', 'customCss', 'policy'] as const) {
+    for (const key of ['preset', 'pins', 'inherit', 'stylesOff', 'snippets', 'customCss', 'policy', 'portableStyles'] as const) {
         result[`advancedThemeConfig.${key}`] = raw.advancedThemeConfig?.[key] ?? null
     }
     return result
@@ -143,8 +145,8 @@ export function previousAppearance(source?: string) {
     try {
         const saved = JSON.parse(source)
         const patch = snapshotAppearance({})
-        if (!saved || !Object.keys(patch).every(key => Object.hasOwn(saved, key))) return
-        for (const key of Object.keys(patch) as AppSettingPath[]) patch[key] = saved[key]
+        if (!saved || !Object.keys(patch).every(key => key === 'advancedThemeConfig.portableStyles' || Object.hasOwn(saved, key))) return
+        for (const key of Object.keys(patch) as AppSettingPath[]) patch[key] = saved[key] ?? null
         return patch
     } catch {
         return undefined

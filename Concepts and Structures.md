@@ -491,8 +491,7 @@ only Settings, not your open notes. **Cancel**, switching scope or exiting witho
   copying the current value. **Restore previous** swaps back to the last setup in that scope. A failed save
   keeps the preview; if appearance changed elsewhere, cancel and reopen before applying.
 - Duplicate a card or **Customize current**, name the copy, edit the controls and choose **Apply** to keep
-  the copy in the gallery. **Export theme** saves a v1 JSON design, not your notes, workspace, plugins,
-  personal CSS, pins or history. No CSS is needed.
+  the copy in the gallery. No CSS is needed.
 
 **Settings → Theme → Workspace layout** switches between top tabs (B) and a vertical tab rail without
 moving panel views or changing your saved widths. The rail returns to top tabs when space runs out.
@@ -509,6 +508,28 @@ If a theme hides controls, use **View → Use Stock Appearance** from the native
 launch Vertex with `--safe-theme` (on macOS: `open -a Vertex --args --safe-theme`). Fix the preset or
 CSS in Settings, then **Restore saved appearance**. This bypass lasts for the current process. Nothing
 is deleted, so a normal restart will use the stored settings again.
+
+### Sharing and updating themes
+
+**Export theme** shares the selected design, including an unapplied preview. Enter a public name, author,
+stable ID and version. Check the font list: the file contains family names, not font files. Optionally draw
+a small badge and select individual restricted text rules. Notes, workspace paths, screenshots, private
+settings, personal stylesheets and unselected snippets stay out. Review public names and labels before
+sharing. **Advanced → Export design JSON** saves just a design for the preset editor.
+
+In **Settings → Theme**, choose **User** and open **Theme library**. Open a package file or paste a
+repository, release page or direct `theme.json` URL. Review the source, author, compatibility, version,
+changes, fonts, styles and day/night preview. The author is a label, not verified identity. **Install** adds
+the original to the gallery; choose its card and **Apply** to change your appearance. Package text styles
+are optional. Use **Customize current** to keep a named local variant.
+
+- **Check for updates** contacts the saved source only when asked. A release page tracks its repository;
+  a direct URL checks that exact file. For a file install, pick the new file yourself. A changed source,
+  new author or replacement local file needs separate confirmation. Cancel leaves the original untouched.
+- **Roll back** restores the preceding original without a download. **Uninstall** removes the original
+  and its backup. Neither changes the applied local copy, its history or your edits. Select a gallery card
+  to apply a different version. Workspaces cannot install themes, start a check or grant trust on opening.
+- For a complete example and publishing instructions see [Theme packages v1](packages/vertex-plugin/docs/ui.md#theme-packages-v1).
 
 ### Panels
 

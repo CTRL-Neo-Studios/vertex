@@ -1,5 +1,6 @@
 // Disposable Estuary windows only. Public data in; rendered controls, plugin canvas and disk state out.
 import {getAllWindows} from '@tauri-apps/api/window'
+import {emitTo, once} from '@tauri-apps/api/event'
 import {undo, isolateHistory} from '@codemirror/commands'
 import {railPreset, stockPreset} from '#shared/utils/themePreset'
 import {stateClient} from '~/utils/stateClient'
@@ -15,6 +16,7 @@ export async function themeSettings({find, part, frame, until, shot, win, check,
         await shot('safe-theme')
         find('[data-restore-theme]').click()
         await until(blocked, 'CSS restored in Settings')
+        await emitTo('main', 'ux-theme-restored')
         await until(() => !blocked() && part('theme-recovery'), 'menu recovered Settings too')
     } else {
         await until(() => find('[data-theme-layout=rail]'), 'layout settings')
@@ -54,8 +56,11 @@ export async function recovery({check, find, until, invoke, commandHandlers, rep
     await until(() => reachable(button()), 'cold start bypass')
     check(!('recoverSessions' in before) && before.openLastOpenedWindows === false && before.themeConfig.roundedRadius === 0 &&
         before.advancedThemeConfig.customCss.includes('display:none') && !blocked() && token('--ui-radius') === '0.25rem', 'bypass lost legacy data or hid the app')
+    // The webviews render independently. Do not issue recovery until both have observed the restored CSS.
+    let restored = false
+    await once('ux-theme-restored', () => { restored = true })
     await openSettings(invoke)
-    await until(blocked, 'personal CSS hides Home')
+    await until(() => restored && blocked(), 'personal CSS hides Settings and Home')
     check(!reachable(button()) && token('--ui-radius') === '0rem' && token('--font-sans').includes('Not installed') && token('--font-sans').includes('Geist'), 'legacy fonts, zero radius or CSS not restored')
     await commandHandlers.value['view.stockTheme'].run()
     await until(() => reachable(button()) && token('--ui-radius') === '0.25rem', 'native stock theme command')

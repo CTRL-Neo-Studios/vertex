@@ -39,6 +39,16 @@ describe('effectiveSettings', () => {
         expect(effectiveSettings(global, local, true, kernel).advancedThemeConfig.customCss).toBe('* { display: none }')
     })
 
+    it('ignores workspace packages and only allows restricted styles with trust', () => {
+        const rules = [{name: 'Title', css: '[data-part="tab-title"]{font-weight:600}'}]
+        const local = {advancedThemeConfig: {themePackages: ['fake'], portableStyles: rules}}
+        for (const trusted of [false, true]) {
+            const settings = effectiveSettings(global, local, trusted, kernel)
+            expect(settings.advancedThemeConfig.themePackages).toBeUndefined()
+            expect(settings.advancedThemeConfig.portableStyles).toEqual(trusted ? rules : undefined)
+        }
+    })
+
     it('drops values that would break out of the CSS they end up in', () => {
         const s = effectiveSettings(global, {themeConfig: {primaryColor: 'red; } * { x: y', roundedRadius: '0; } *{' as never}}, false, kernel)
         expect([s.themeConfig.primaryColor, s.themeConfig.roundedRadius]).toEqual(['indigo', 0.25])

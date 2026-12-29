@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "settings_set",
     "appearance_update",
     "export_theme",
+    "stage_theme",
     "theme_recovery",
     "use_stock_theme",
     "restore_theme",

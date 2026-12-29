@@ -36,6 +36,36 @@
 }
 :root:where(.dark) { --vertex-elevation: 0 2px 12px rgb(0 0 0 / 16%); }
 
+/* Package approval uses host colors and fonts, never the package under review. */
+.theme-safety {
+    color-scheme: light dark;
+    --font-sans: 'Geist', sans-serif;
+    --font-mono: 'Geist Mono', monospace;
+    --text-xs: .75rem;
+    --text-sm: .875rem;
+    --text-base: 1rem;
+    --ui-radius: .25rem;
+    --ui-bg: light-dark(#fff, #18181b);
+    --ui-bg-muted: light-dark(#f4f4f5, #27272a);
+    --ui-bg-elevated: var(--ui-bg-muted);
+    --ui-bg-accented: light-dark(#e4e4e7, #3f3f46);
+    --ui-text-highlighted: light-dark(#18181b, #fafafa);
+    --ui-text: var(--ui-text-highlighted);
+    --ui-text-muted: light-dark(#52525b, #d4d4d8);
+    --ui-text-toned: var(--ui-text-muted);
+    --ui-text-dimmed: var(--ui-text-muted);
+    --ui-border: light-dark(#d4d4d8, #52525b);
+    --ui-border-muted: var(--ui-border);
+    --ui-border-accented: light-dark(#a1a1aa, #71717a);
+    --ui-bg-inverted: var(--ui-text);
+    --ui-text-inverted: var(--ui-bg);
+    --ui-primary: light-dark(#4338ca, #a5b4fc);
+    --ui-error: light-dark(#b91c1c, #fca5a5);
+    color: var(--ui-text);
+    background-color: var(--ui-bg);
+    font: 400 1rem/1.5 var(--font-sans);
+}
+
 @media (prefers-reduced-motion: reduce) {
     :root { --vertex-feedback: 0ms !important; --vertex-pane-enter: 0ms !important; --vertex-pane-exit: 0ms !important; }
 }

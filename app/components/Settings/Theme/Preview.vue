@@ -42,7 +42,7 @@ function reset() {
 <template>
     <div data-theme-preview class="min-w-0">
         <p class="text-sm text-muted mb-2">{{ t('app.settings.gallery.temporary') }}</p>
-        <div class="workspace rounded-lg overflow-hidden ring ring-default">
+        <div class="workspace rounded-lg overflow-hidden ring ring-default" data-part="workspace">
             <SettingsThemeSampleLayout :layout="preset.layout ?? stockPreset.layout" class="flex-1">
                 <template #menu>
                     <UPopover v-model:open="open" :content="popover">
@@ -59,7 +59,7 @@ function reset() {
                     </UPopover>
                 </template>
                 <!-- Keep focus on the invoking control at mount and let Tab leave the editor. -->
-                <div data-theme-editor :inert="!view" class="min-h-full p-3" @keydown.tab.capture.stop>
+                <div data-theme-editor data-part="editor" :inert="!view" class="min-h-full p-3" @keydown.tab.capture.stop>
                     <Editor
                         ref="editor" class="mx-auto w-full" :model-value="sample" :extensions :fold-gutter="false"
                         :properties="false" :placeholder="t('app.settings.gallery.editor')" context-menu-size="sm"
@@ -88,7 +88,10 @@ function reset() {
 [data-theme-editor]:focus-within { outline: 2px solid var(--ui-primary); outline-offset: -2px; border-radius: var(--vertex-sheet-radius); }
 [data-theme-editor] :deep(.cm-content:not(.cm-content .cm-content)) {
     color: var(--ui-text-highlighted);
-    font: 400 var(--vertex-editor-size) / var(--vertex-leading) var(--font-editor);
+    font-family: var(--font-editor);
+    font-size: var(--vertex-editor-size);
+    line-height: var(--vertex-leading);
+    font-weight: 400;
 }
 [data-theme-editor] :deep(.cm-heading) { line-height: 1.25 !important; font-weight: 580; letter-spacing: -.022em; }
 [data-theme-editor] :deep(.cm-heading-1) { font-size: clamp(1.625rem, 5cqw, 2.25rem) !important; font-weight: 620; letter-spacing: -.038em; }

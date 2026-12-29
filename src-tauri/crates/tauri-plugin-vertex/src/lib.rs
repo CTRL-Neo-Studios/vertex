@@ -14,6 +14,7 @@ mod sources;
 mod protocol;
 mod reach;
 mod state;
+mod themes;
 mod trash;
 mod updater;
 mod web;
@@ -284,6 +285,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             state::settings_set,
             state::appearance_update,
             dialogs::export_theme,
+            dialogs::stage_theme,
             state::theme_recovery,
             state::use_stock_theme,
             state::restore_theme,

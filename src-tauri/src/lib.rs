@@ -204,6 +204,7 @@ mod tests {
             assert_eq!(acl.allows("plugin:vertex|restore_theme", label), label == "settings", "{label}");
             assert_eq!(acl.allows("plugin:vertex|appearance_update", label), label == "settings", "{label}");
             assert_eq!(acl.allows("plugin:vertex|export_theme", label), label == "settings", "{label}");
+            assert_eq!(acl.allows("plugin:vertex|stage_theme", label), label == "settings", "{label}");
         }
         assert!(!acl.allows("plugin:window|start_dragging", "unknown"));
         assert!(!acl.allows("plugin:vertex|theme_recovery", "unknown"));

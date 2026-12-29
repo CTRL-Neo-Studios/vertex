@@ -1,6 +1,6 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX5 implemented and checked on macOS, 29 Dec.** B remains the default. Physical input and other desktop checks remain. UX6 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+28 Dec 2026. **UX6 implemented and checked on macOS, 29 Dec.** B remains the default. Physical input and other desktop checks remain. UX7 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -486,10 +486,54 @@ reader announcements, system-wide reduced motion, Windows and Linux remain manua
   No workspace may install a theme, grant trust or initiate a network check by opening. Fall back locally if absent.
 
 ### Acceptance
-- [ ] Export a visually authored theme, publish it to a disposable local release fixture, install on a clean profile,
+- [x] Export a visually authored theme, publish it to a disposable local release fixture, install on a clean profile,
   update, decline, roll back and uninstall. Test offline, interrupted write, changed source, unsupported version,
   unsafe CSS/assets and an untrusted workspace. The last good appearance and personal edits remain recoverable.
-- [ ] An independent author can reproduce an official preset from the guide, with no private selectors or kernel edits.
+- [x] An independent author can reproduce an official preset from the guide, with no private selectors or kernel edits.
+
+### UX6 results · 29 Dec 2026
+
+[Before: UX5](assets/ux5/appearance-gallery.webp) · [Theme library entry](assets/ux6/appearance-gallery.webp) ·
+[Export](assets/ux6/theme-export.webp) · [Review](assets/ux6/theme-review.webp) ·
+[Changed source at 630 × 480](assets/ux6/theme-source.webp)
+
+- [Package v1](../packages/vertex-plugin/docs/ui.md#theme-packages-v1) is one bounded JSON file. The local
+  asset is an optional 8 × 8 badge. Only reviewed text rules for the editor and tab titles travel; font files
+  and personal CSS do not. The [public recipe](../packages/vertex-plugin/docs/ui.md#reproduce-manuscript)
+  parsed as a package and reproduced every Manuscript part and editable field exactly. The badge and CSS
+  examples also validated. This was a guide-only reproduction check, not a third-party usability session.
+- `node scripts/ux1/run.mjs --record --packages` used two separate app identities and origins. The author
+  changed Manuscript to a 47 rem measure, cancelled once, then exported Coast with one chosen rule and a
+  badge. Only the file went to a disposable loopback release. The clean profile reviewed the file, installed
+  from the repository and applied the rule by choice. It reached the sample editor text, not Apply.
+- Decline, offline, an unsupported version, an executable field, unsafe CSS and a traversal asset left the
+  original intact. Interruption after writing the temporary file but before rename left the settings file
+  byte-identical. Retry installed 1.1.0 (53 rem); the applied local variant stayed at 45 rem. Rolling back,
+  updating from another source, rolling back across sources and uninstalling preserved local edits and
+  history. Both source changes required separate approval. An untrusted workspace reopened offline with the
+  local variant, no installed package, no trust and zero theme requests.
+- `--record --settings` passed UX5 again. The standard trial checked the stock bypass and legacy settings;
+  it now waits for **both** windows to observe the restored stylesheet before issuing recovery.
+  Desktop WebKit checks passed including Settings, 150% text, maximize/restore, tab and Files selection.
+
+**macOS arm64 WebKit, ms**, one B run per fixture (`--record` and `--record --large`).
+
+| Notes | Reopen | First focus / result | Warm focus / result | Typing p95 | Left reversal p95 / max | Right reversal p95 / max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 574 | 48 / 153 | 35 / 144 | 18 | 18 / 21 | 18 / 18 |
+| 10,000 | 1165 | 76 / 198 | 60 / 177 | 18 | 22 / 23 | 18 / 18 |
+
+Versus UX1 B, warm results took 6 / 18 ms longer and typing p95 was 7 / 8 ms lower. Left reversal
+p95 rose 4 ms on the large fixture. Full close/open used one text width per direction, at most 1 px drift
+and 19 / 18 ms and 30 / 42 ms p95 respectively. Host CPU advanced 10 ms in one idle second on each run
+(10 ms resolution, excludes WebKit). Only the caret blink remained; no additional frame requests, mounted
+test view or hidden tree. WebKit did not expose long tasks.
+
+[Smoke cases 163–166](../SMOKE.md) · [User guide](../Concepts%20and%20Structures.md#sharing-and-updating-themes).
+228 focused tests and 39 Rust tests passed, as did scoped lint and the SDK typecheck and build. The seven
+existing `@type32/latex2vue` app diagnostics remain. Native windows with scripted input; only scratch
+paths replaced the file pickers. No real release, external forge check or standalone browser timings.
+Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
 
 ## UX7: Commands and shortcuts
 

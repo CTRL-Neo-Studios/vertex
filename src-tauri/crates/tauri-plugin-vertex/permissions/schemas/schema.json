@@ -715,6 +715,18 @@
           "markdownDescription": "Denies the settings_set command without any pre-configured scope."
         },
         {
+          "description": "Enables the stage_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stage-theme",
+          "markdownDescription": "Enables the stage_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stage_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stage-theme",
+          "markdownDescription": "Denies the stage_theme command without any pre-configured scope."
+        },
+        {
           "description": "Enables the system_fonts command without any pre-configured scope.",
           "type": "string",
           "const": "allow-system-fonts",
