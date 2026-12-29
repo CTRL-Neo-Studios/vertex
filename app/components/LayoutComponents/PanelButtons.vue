@@ -107,6 +107,7 @@ function scrollPills(event: WheelEvent) {
                 <UTooltip v-else :text="t(view(s.slot).label)" :kbds="kbds?.[s.slot]" :content="{ side: tooltipSide }">
                     <UButton
                         :data-panel-slot="`${list}:${s.index}`"
+                        data-part="panel-button"
                         data-tauri-drag-region="false"
                         draggable="true"
                         color="neutral"
@@ -120,8 +121,8 @@ function scrollPills(event: WheelEvent) {
                         :block="fullWidth"
                         :ui="fullWidth ? { leadingIcon: 'size-4' } : undefined"
                         :class="['panel-button shrink-0 select-none cursor-grab active:cursor-grabbing', {
-                            grid: 'min-w-0 h-[31px] p-0 rounded-[7px]',
-                            list: 'group min-w-0 h-[31px] text-[13px] justify-start',
+                            grid: 'min-w-0 h-(--vertex-control-height) p-0 rounded-lg',
+                            list: 'group min-w-0 h-(--vertex-control-height) text-[0.8125rem] justify-start',
                             pills: 'size-7 justify-center',
                             strip: 'size-8 justify-center',
                         }[variant]]"
@@ -159,7 +160,7 @@ function scrollPills(event: WheelEvent) {
 
 .panel-button[aria-pressed=true] {
     color: var(--ui-text-highlighted);
-    background-color: var(--vertex-surface);
+    background-color: var(--ui-bg);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 48%, var(--vertex-edge));
 }
 

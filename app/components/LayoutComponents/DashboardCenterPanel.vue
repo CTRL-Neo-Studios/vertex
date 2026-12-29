@@ -6,8 +6,11 @@ import DashboardBottomPanel from "~/components/LayoutComponents/DashboardBottomP
 import SidebarCollapserButton from "~/components/SidebarCollapserButton.vue";
 import {SESSION_PANELS} from "~/composables/active/usePanels";
 import {panelViews} from "~/utils/panelViews";
+import type {ThemeLayout} from "#shared/utils/themeLayout";
+import {platform} from "@tauri-apps/plugin-os";
 
-defineProps<{bottomPresent: boolean}>()
+defineProps<{bottomPresent: boolean, layout: ThemeLayout, dockWorkspace: boolean}>()
+const mac = platform() === 'macos'
 const emit = defineEmits<{'resize-start': []}>()
 const {t} = useI18n()
 const {areas, style} = inject(SESSION_PANELS)!
@@ -25,14 +28,13 @@ const showBottom = computed(() => t('app.panels.showBottom', {
     <UDashboardPanel
         id="content"
         data-part="desk"
+        data-tauri-drag-region
         :ui="{body: 'relative p-0 sm:p-0 overflow-hidden items-center', root: 'lg:not-last:border-none'}"
     >
         <template #header>
-            <UDashboardNavbar :toggle="false" :ui="{ root: 'border-none h-(--ui-header-height) sm:p-0 p-0 w-full gap-0', center: 'flex w-full h-full p-0 sm:p-0 m-0 sm:m-0 gap-0', left: 'pl-0 gap-0', right: 'pr-0 gap-0' }" data-tauri-drag-region>
-                <template #default>
-                    <TabsHeaderComponent/>
-                </template>
-            </UDashboardNavbar>
+            <!-- Outside themed controls, even when navigation moves below the caption. -->
+            <div v-if="mac" data-window-grip data-tauri-drag-region class="absolute top-0 z-20 cursor-grab"/>
+            <TabsHeaderComponent :layout :dock-workspace/>
         </template>
         <template #body>
             <!-- The page always sits in the first panel, so opening or closing the bottom area never remounts the editor.

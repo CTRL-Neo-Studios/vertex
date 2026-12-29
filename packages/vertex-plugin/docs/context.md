@@ -57,6 +57,8 @@ The window's theme, for what CSS can't reach (a `<canvas>`, a chart library). `d
 reads a CSS custom property as the page resolves it now (`value('--ui-primary')`, `value('--ui-text-muted')`). Both
 are reactive: a `watchEffect` that reads them runs again when the user changes light and dark, the colours, or a
 workspace's theme. CSS and Tailwind classes follow the theme by themselves ([styles](ui.md#styles)).
+The [v1 theme contract](ui.md#theme-presets-v1) lists named parts, states and `--vertex-*` values.
+Existing readers of `--ui-primary` and other semantic colors do not have to switch APIs.
 
 ## Commands
 

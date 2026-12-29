@@ -49,7 +49,7 @@ function prepare() {
     patch('src-tauri/src/lib.rs', '.build(context())', '.build(context)')
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -143,7 +143,10 @@ try {
     if (record) {
         console.log('Recording:', output)
         mkdirSync(join(lab, 'Harbour/.vertex'), {recursive: true})
-        save(join(lab, 'Harbour/.vertex/settings.json'), {themeConfig: {colorMode: 'dark'}})
+        save(join(lab, 'Harbour/.vertex/settings.json'), {
+            themeConfig: {colorMode: 'dark', primaryColor: 'emerald', roundedRadius: 0, appFont: 'Missing Harbour Font'},
+            advancedThemeConfig: {customCss: 'body{display:none!important}', preset: '{"version":1,"palette":{"mode":"light"}}'},
+        })
         const plugin = join(data, 'plugins/ux2')
         mkdirSync(plugin)
         save(join(plugin, 'plugin.json'), {id: 'ux2', name: 'UX2', version: '1.0.0', apiVersion: 1, windows: ['session']})
@@ -153,9 +156,17 @@ try {
     save(join(data, 'sessions.json'), {data: {openedSessions}})
     save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: {colorMode: 'light'}, plugins: {enabled, checkUpdates: false}}})
     // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
-    for (launch of record ? ['workspace', 'restart'] : ['preview']) {
+    for (launch of record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']) {
+        const bypass = launch === 'recovery'
+        if (bypass) {
+            save(join(data, 'settings.json'), {settings: {
+                language: 'en', openLastOpenedWindows: false, plugins: {enabled, checkUpdates: false},
+                themeConfig: {roundedRadius: 0, appFont: 'Not installed'},
+                advancedThemeConfig: {customCss: 'body{display:none!important}'},
+            }})
+        }
         const launched = performance.now()
-        app = spawn(join(lab, 'Vertex'), [], {cwd: lab, stdio: 'inherit', timeout: record ? 120000 : 0, killSignal: 'SIGKILL'})
+        app = spawn(join(lab, 'Vertex'), bypass ? ['--safe-theme'] : [], {cwd: lab, stdio: 'inherit', timeout: record ? 120000 : 0, killSignal: 'SIGKILL'})
         if (!record) console.log('Vertex preview. Open Estuary. Edit only the samples; ⌘Q discards this workspace.')
         const [code, signal] = await once(app, 'exit')
         if (error) throw error

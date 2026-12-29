@@ -556,6 +556,32 @@ Denies the restart_app command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-restore-theme`
+
+</td>
+<td>
+
+Enables the restore_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-restore-theme`
+
+</td>
+<td>
+
+Denies the restore_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-reveal-paths`
 
 </td>
@@ -894,6 +920,32 @@ Denies the take_open_requests command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-theme-recovery`
+
+</td>
+<td>
+
+Enables the theme_recovery command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-theme-recovery`
+
+</td>
+<td>
+
+Denies the theme_recovery command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-trash-item`
 
 </td>
@@ -1199,6 +1251,32 @@ Enables the update_token_set command without any pre-configured scope.
 <td>
 
 Denies the update_token_set command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-use-stock-theme`
+
+</td>
+<td>
+
+Enables the use_stock_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-use-stock-theme`
+
+</td>
+<td>
+
+Denies the use_stock_theme command without any pre-configured scope.
 
 </td>
 </tr>

@@ -1,6 +1,6 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX3 implemented and checked on macOS, 29 Dec.** Standalone B is the default. Physical input and other desktop checks remain. UX4 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+28 Dec 2026. **UX4 implemented and checked on macOS, 29 Dec.** B remains the default. Physical input and other desktop checks remain. UX5 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -351,11 +351,52 @@ Windows/Linux or standalone browser measurements. No forced OS termination test.
   the first launch and rollback. Don't rewrite settings merely by reading them.
 
 ### Acceptance
-- [ ] Build the chosen default and a structurally different rail layout using only the public format. Switch with a
+- [x] Build the chosen default and a structurally different rail layout using only the public format. Switch with a
   dirty note and a plugin view open. Same state and keyboard actions, no duplicate controls, drag space intact.
-- [ ] Load old settings with radius zero, missing fonts, per-workspace colors and custom CSS. Reject malformed,
+- [x] Load old settings with radius zero, missing fonts, per-workspace colors and custom CSS. Reject malformed,
   incompatible and unusable layouts. A native recovery action and startup bypass restore stock styling without
   deleting personal work, even when custom CSS hides every in-app control.
+
+### Results and limits (29 Dec 2026)
+
+[Author guide and examples](../packages/vertex-plugin/docs/ui.md#theme-presets-v1) · [Settings](assets/ux4/theme-settings.webp) ·
+[B](assets/ux4/rest.webp) · [Rail](assets/ux4/rail.webp) · [Dark left rail](assets/ux4/rail-dark.webp) ·
+[Light right rail](assets/ux4/rail-light.webp) · [Compact fallback](assets/ux4/rail-compact.webp) ·
+[Invalid layout](assets/ux4/theme-error.webp) · [Recovery](assets/ux4/safe-theme.webp)
+
+- **Settings → Theme** accepts v1 JSON or changes just the tab arrangement. B and the rail use the same
+  public format. Switching with a pending edit kept the editor, selection, focus, autosave and Undo. The
+  live plugin canvas changed from indigo to mint to green and back without remounting. A JavaScript keyword
+  changed color and reverted. Tab reordering worked by keyboard and dispatched drag. At 720 × 480 the
+  rail yielded to top tabs and returned on widening. The saved 192/272 px panes and 60/40 split survived.
+- Malformed, wrong-version and incomplete documents left the previous preset intact. Correcting the draft
+  applied it. Focused tests covered bounds, unknown fields, duplicate and missing parts, nesting, low text
+  contrast, trust and unavailable views. Reading an existing settings file no longer saves migrations.
+- A cold `--safe-theme` launch recovered an old profile containing `body{display:none!important}`.
+  Restoring the profile from Settings hid both Home and Settings. The registered native **View → Use Stock
+  Appearance** command recovered both without changing the stored settings. Only Settings can re-enable
+  saved styling. The bypass is process-wide, not a permanent reset.
+- The gallery, visual authoring, mixing and distribution remain UX5–6. No new public dependency on generated
+  component classes, internal slot names or DOM ancestry.
+
+**macOS arm64 WebKit, ms**, one recorded sample per size. Same fixtures and definitions as UX1. Run
+`node scripts/ux1/run.mjs --record` for the theme, failure and recovery cases; add `--large` for the
+10,000-note performance and restart trial. Measurements are for B, not a speed comparison between layouts.
+
+| Notes | Reopen | First focus / result | Warm focus / result | Typing p95 | Left reversal p95 / max | Right reversal p95 / max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 549 | 45 / 151 | 41 / 157 | 19 | 21 / 27 | 23 / 23 |
+| 10,000 | 1167 | 80 / 201 | 65 / 181 | 18 | 28 / 29 | 21 / 24 |
+
+Versus UX1 B, the warm result arrived 19 / 22 ms later, and the left reversal p95 was 3 / 10 ms higher.
+Typing p95 was 6 / 8 ms lower. A full close/open used one text width per direction with 0 / 1 px drift
+at both sizes. Host CPU advanced 0 / 10 ms over one idle second (10 ms resolution, excludes WebKit).
+Only the caret blink remained; no new frame requests or mounted hidden views. Long tasks unavailable.
+
+[Smoke cases 155–157](../SMOKE.md). The macOS desktop trial passed maximize/restore, 24 tabs at 150% text,
+grip, tab and Files hit tests. Native windows, scripted inputs and command dispatch, not a physical menu click.
+Second-instance dispatch, screen readers, physical drag, Windows scaling and Linux/Wayland remain manual.
+No new standalone browser or other OS timings.
 
 ## UX5: Settings and personalization without code
 

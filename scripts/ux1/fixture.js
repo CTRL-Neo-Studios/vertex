@@ -11,8 +11,19 @@ export default definePlugin({
                 const button = document.createElement('button')
                 button.dataset.witness = ''
                 button.textContent = 'Index observer'
-                el.append(button)
+                const canvas = document.createElement('canvas')
+                canvas.width = 24
+                canvas.height = 8
+                canvas.dataset.themeCanvas = ''
+                const pen = canvas.getContext('2d')
+                const stopTheme = globalThis.__vertexModules.vue.watchEffect(() => {
+                    pen.fillStyle = ctx.ui.theme.value('--ui-primary')
+                    pen.fillRect(0, 0, canvas.width, canvas.height)
+                })
+                el.append(button, canvas)
                 return () => {
+                    stopTheme()
+                    canvas.remove()
                     stop()
                     button.remove()
                     activity.mounted--

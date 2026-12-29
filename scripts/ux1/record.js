@@ -13,6 +13,7 @@ import tabsTrial from '~/ux-tabs'
 import overlays from '~/ux-overlays'
 import savesTrial from '~/ux-saves'
 import writingTrial from '~/ux-writing'
+import {themes, themeSettings, recovery} from '~/ux-themes'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -505,7 +506,7 @@ async function pendingViewer() {
 }
 
 const helpers = {find, all, part, editor, frame, pause, until, key, check, shot, report, pluginSession, root, win,
-    invoke, commandHandlers, button, press, settled, update, reachable}
+    invoke, commandHandlers, button, press, settled, update, reachable, size}
 
 async function workspace() {
     await until(() => editor()?.state.doc.length > 1000 && find('[data-grab]') && find('.cm-properties, [data-part=metadata]'), 'restored workspace')
@@ -551,6 +552,7 @@ async function workspace() {
     await interactions()
     await arrangement()
     await pendingViewer()
+    if (!large) await themes(helpers)
     await tabsTrial(helpers, false)
     await update(settings => { settings.plugins.enabled.files = false })
     await pause(350)
@@ -576,7 +578,8 @@ async function restored() {
     await stateClient.quit()
 }
 async function run() {
-    if (win.label === 'settings') return settingsWindow()
+    if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()
+    if (root.dataset.launch === 'recovery') return recovery(helpers)
     if (win.label === 'session-estuary') return restart ? restored() : workspace()
     if (!large && !restart && ['main', 'session-harbour', 'session-shipwreck'].includes(win.label)) {
         await home(helpers)

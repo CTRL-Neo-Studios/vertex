@@ -3,6 +3,7 @@ import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import {useAppTheme} from "~/composables/app/useAppTheme";
+import {useThemeRecovery} from '~/composables/app/useThemeRecovery'
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {resolveLocale} from "#shared/utils/locale";
 import {startPlugins} from "~/utils/plugins/runtime";
@@ -22,7 +23,7 @@ export default defineNuxtPlugin({
         const $scope = useSettingsScope()
 
         if ($win.isCurrentAppWindowSession()) await stateClient.listenForQuit()
-        await $settings.load()
+        await Promise.all([$settings.load(), useThemeRecovery().initialize()])
         // Window lifetime == listener lifetime; Tauri drops webview listeners when the window is destroyed.
         await $settings.listen()
         // A plugin's own window knows no sessions (the kernel grants it none): the global settings draw it.
@@ -41,7 +42,7 @@ export default defineNuxtPlugin({
         }
 
         // Re-apply the theme whenever it changes: any window saving it, the workspace's overrides, trusting it.
-        watch([$theme.theme, $theme.customCss], () => $theme.apply(), {deep: true, immediate: true})
+        watchEffect($theme.apply)
 
         // UI language: setting (or OS language when `system`), applied in every window and on every change.
         const i18n = nuxtApp.$i18n
@@ -53,6 +54,10 @@ export default defineNuxtPlugin({
             document.documentElement.lang = locale
         }
         await applyLocale()
+        const toast = useToast()
+        watch(() => $theme.parsed.value.error, reason => {
+            if (reason) toast.add({color: 'warning', title: i18n.t('app.settings.theme.invalid', {reason})})
+        }, {immediate: true})
         watch(() => $settings.config.value?.language, applyLocale)
 
         // After the settings, their scope and the language: the first activation sees the right on/off and strings.

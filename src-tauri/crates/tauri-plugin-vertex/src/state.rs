@@ -35,6 +35,8 @@ const SETTINGS_ROOT: &str = "settings";
 pub struct AppState {
     sessions: Mutex<Option<Vec<Value>>>,
     settings: Mutex<Option<Value>>,
+    /// Process-only override, independent of saved settings and workspace trust.
+    theme_recovery: AtomicBool,
     trust: Mutex<Option<Value>>,
     /// Workspace root → its `.vertex/settings.json` as last read or written, to tell real changes from echoes.
     workspace: Mutex<HashMap<String, Value>>,
@@ -794,6 +796,28 @@ pub fn sessions_remove<R: Runtime>(
         },
         true,
     )
+}
+
+#[tauri::command]
+pub fn theme_recovery(state: tauri::State<'_, AppState>) -> bool {
+    state.theme_recovery.load(Ordering::SeqCst)
+}
+
+fn set_theme_recovery<R: Runtime>(app: &AppHandle<R>, active: bool) -> Result<(), String> {
+    app.state::<AppState>().theme_recovery.store(active, Ordering::SeqCst);
+    app.emit("vertex://theme-recovery-changed", ()).map_err(|e| e.to_string())
+}
+
+/// From the native View menu or a `--safe-theme` launch.
+#[tauri::command]
+pub fn use_stock_theme<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    set_theme_recovery(&app, true)
+}
+
+/// Only the Settings window can re-enable saved CSS.
+#[tauri::command]
+pub fn restore_theme<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    set_theme_recovery(&app, false)
 }
 
 #[tauri::command]

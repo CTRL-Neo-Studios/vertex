@@ -547,6 +547,18 @@
           "markdownDescription": "Denies the restart_app command without any pre-configured scope."
         },
         {
+          "description": "Enables the restore_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-theme",
+          "markdownDescription": "Enables the restore_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-theme",
+          "markdownDescription": "Denies the restore_theme command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reveal_paths command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reveal-paths",
@@ -703,6 +715,18 @@
           "markdownDescription": "Denies the take_open_requests command without any pre-configured scope."
         },
         {
+          "description": "Enables the theme_recovery command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-theme-recovery",
+          "markdownDescription": "Enables the theme_recovery command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the theme_recovery command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-theme-recovery",
+          "markdownDescription": "Denies the theme_recovery command without any pre-configured scope."
+        },
+        {
           "description": "Enables the trash_item command without any pre-configured scope.",
           "type": "string",
           "const": "allow-trash-item",
@@ -845,6 +869,18 @@
           "type": "string",
           "const": "deny-update-token-set",
           "markdownDescription": "Denies the update_token_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the use_stock_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-use-stock-theme",
+          "markdownDescription": "Enables the use_stock_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the use_stock_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-use-stock-theme",
+          "markdownDescription": "Denies the use_stock_theme command without any pre-configured scope."
         },
         {
           "description": "Enables the window_message command without any pre-configured scope.",

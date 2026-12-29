@@ -3,6 +3,9 @@ import {vertexInvoke} from '~/utils/vertexInvoke'
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {defaultAppThemeConfig} from "#shared/utils/defaults/themes";
 import type {AppThemeConfig} from "#shared/types/app/settings";
+import {useThemeRecovery} from './useThemeRecovery'
+import {parsePreset, stockPreset, type ThemePreset} from '#shared/utils/themePreset'
+import {themeStyle} from '~/utils/themeStyle'
 
 /** Tailwind's gray ramps; only these may be the neutral, and none of them the primary. */
 export const NEUTRAL_COLORS = ['slate', 'gray', 'zinc', 'neutral', 'stone', 'taupe', 'mauve', 'mist', 'olive']
@@ -25,9 +28,15 @@ export interface FontFamily {
     monospace: boolean
 }
 
-/** Font names end up inside a quoted CSS string; drop anything that could break out of it. */
-export function cssFontName(name: string) {
-    return name.replace(/['"\\;{}<>]/g, '')
+// One validated preset per webview. Layout changes never change the identity of the mounted page.
+const applied = shallowRef<ThemePreset>(stockPreset)
+export function useThemePreset() {
+    return computed(() => applied.value)
+}
+
+function sheet(id: string, text: string) {
+    const style = document.getElementById(id) ?? document.head.appendChild(Object.assign(document.createElement('style'), {id}))
+    if (style.textContent !== text) style.textContent = text
 }
 
 // One scan per window; the Rust side caches across windows (src-tauri/src/fonts.rs).
@@ -41,35 +50,30 @@ export function loadSystemFonts() {
     return systemFonts
 }
 
-/**
- * The theme lives in settings (`themeConfig`, which a workspace may override), written by Rust and broadcast to
- * every window; `apply()` copies this window's effective theme into app.config, which app.vue turns into CSS
- * variables, and its custom CSS into a style element. Edits go to the Settings window's current scope.
- */
+/** Personal controls keep editing the saved values even when the window has bypassed them for recovery. */
 export function useAppTheme() {
     const appConfig = useAppConfig()
     const colorMode = useColorMode()
     const scope = useSettingsScope()
     const defaults = defaultAppThemeConfig()
+    const {active} = useThemeRecovery()
+    const source = computed(() => active.value ? '' : scope.effective.value?.advancedThemeConfig.preset ?? '')
+    const parsed = computed(() => parsePreset(source.value))
 
     const theme = computed(() => scope.effective.value?.themeConfig ?? defaults)
     const customCss = computed(() => scope.effective.value?.advancedThemeConfig.customCss ?? '')
     const paths = (keys: (keyof AppThemeConfig)[]) => keys.map(key => `themeConfig.${key}` as const)
 
     function apply() {
-        const t = theme.value
-        appConfig.ui.colors.primary = t.primaryColor
-        appConfig.ui.colors.neutral = t.neutralColor
-        appConfig.theme.radius = t.roundedRadius
-        appConfig.theme.appFont = t.appFont
-        appConfig.theme.appMonoFont = t.appMonoFont
-        appConfig.theme.editorFont = t.editorFont
-        appConfig.theme.editorMonoFont = t.editorMonoFont
-        appConfig.theme.blackAsPrimary = t.blackAsPrimary
-        colorMode.preference = t.colorMode
-        // textContent, not innerHTML: the CSS can't close its element and inject markup.
-        const style = document.getElementById('vertex-custom-css') ?? document.head.appendChild(Object.assign(document.createElement('style'), {id: 'vertex-custom-css'}))
-        style.textContent = customCss.value
+        const t = active.value ? defaults : theme.value
+        const {preset} = parsed.value
+        appConfig.ui.colors.primary = PRIMARY_COLORS.includes(t.primaryColor) ? t.primaryColor : defaults.primaryColor
+        appConfig.ui.colors.neutral = NEUTRAL_COLORS.includes(t.neutralColor) ? t.neutralColor : defaults.neutralColor
+        colorMode.preference = preset.palette?.mode ?? t.colorMode
+        document.documentElement.dataset.vertexTheme = String(preset.version)
+        sheet('vertex-preset', themeStyle(t, preset))
+        sheet('vertex-custom-css', active.value ? '' : customCss.value)
+        applied.value = preset
     }
 
     /** Saving broadcasts the settings; the init plugin's watcher re-applies them in every window, this one included. */
@@ -82,5 +86,5 @@ export function useAppTheme() {
 
     const reset = (keys: (keyof AppThemeConfig)[] = Object.keys(defaults) as (keyof AppThemeConfig)[]) => scope.reset(paths(keys))
 
-    return {theme, customCss, defaults, apply, update, isDirty, reset}
+    return {theme, customCss, parsed, defaults, apply, update, isDirty, reset}
 }

@@ -3,12 +3,13 @@ import colors from 'tailwindcss/colors'
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {relaunch} from "@tauri-apps/plugin-process";
 import {useAppWindowMenu, useCommands} from "~/composables/app/useAppWindowMenu";
+import {useThemeRecovery} from "~/composables/app/useThemeRecovery";
 import {useAppOpener} from "~/composables/app/useAppOpener";
 import {useAppFileStartHandler} from "~/composables/app/useAppFileStartHandler";
 import {useAppSessionActions} from "~/composables/app/useAppSessionActions";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useAppUpdater} from "~/composables/app/useAppUpdater";
-import {cssFontName} from "~/composables/app/useAppTheme";
+import {useThemePreset} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {pluginWindowFromLabel, Routes} from "#shared/constants/app";
 import {stateClient} from "~/utils/stateClient";
@@ -19,6 +20,7 @@ const overlayProps = useOverlayFocus()
 const colorMode = useColorMode()
 const appConfig = useAppConfig()
 const $menu = useAppWindowMenu()
+const $recovery = useThemeRecovery()
 const $opener = useAppOpener()
 const $act = useAppSessionActions()
 const $settings = useAppSettings()
@@ -44,6 +46,7 @@ useCommands({
         const w = getCurrentWebviewWindow()
         await w.setFullscreen(!(await w.isFullscreen()))
     }},
+    'view.stockTheme': {run: () => $recovery.set(true)},
     'view.closeWindow': {run: () => getCurrentWebviewWindow().close()},
     'help.docs': {run: () => $opener.openUrlInBrowser(`${REPO}/wiki`)},
     'help.reportIssue': {run: () => $opener.openUrlInBrowser(`${REPO}/issues`)},
@@ -71,28 +74,17 @@ onBeforeUnmount(() => {
 const {locale} = useI18n()
 watch([() => $route.path, $menu.handlers, () => [...registeredCommands.keys()], locale], () => rebuildMenu())
 
-const color = computed(() => colorMode.value === 'dark' ? (colors as unknown as Record<string, Record<number, string>>)[appConfig.ui.colors.neutral]?.[900] ?? 'white' : 'white')
-const radius = computed(() => `:root { --ui-radius: ${appConfig.theme.radius}rem; }`)
-const blackAsPrimary = computed(() => appConfig.theme.blackAsPrimary ? `:root { --ui-primary: black; } .dark { --ui-primary: white; }` : ':root {}')
-// Font names can be any installed family; cssFontName keeps them inside their quotes.
-const appFont = computed(() => `:root { --font-sans: '${cssFontName(appConfig.theme.appFont)}', 'Geist', 'Inter', sans-serif; }`)
-const appMonoFont = computed(() => `:root { --font-mono: '${cssFontName(appConfig.theme.appMonoFont)}', 'Geist Mono', monospace, ui-monospace; }`)
-const editorFont = computed(() => `:root { --font-editor: '${cssFontName(appConfig.theme.editorFont)}', '${cssFontName(appConfig.theme.appFont)}', 'Geist', 'Inter', sans-serif; }`)
-const editorMonoFont = computed(() => `:root { --font-editor-code: '${cssFontName(appConfig.theme.editorMonoFont)}', '${cssFontName(appConfig.theme.appMonoFont)}', 'Geist Mono', monospace, ui-monospace; }`)
-
+const preset = useThemePreset()
+const color = computed(() => {
+    const dark = colorMode.value === 'dark'
+    return preset.value.palette?.[dark ? 'dark' : 'light']?.surface
+        ?? (dark ? (colors as unknown as Record<string, Record<number, string>>)[appConfig.ui.colors.neutral]?.[900] ?? 'white' : 'white')
+})
 useHead({
     meta: [
         // { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'viewport', content: 'width=1920, initial-scale=1' },
         { key: 'theme-color', name: 'theme-color', content: color }
-    ],
-    style: [
-        { innerHTML: radius, id: 'nuxt-ui-radius', tagPriority: -2 },
-        { innerHTML: blackAsPrimary, id: 'nuxt-ui-black-as-primary', tagPriority: -2 },
-        { innerHTML: appFont, id: 'nuxt-ui-app-font', tagPriority: -2 },
-        { innerHTML: appMonoFont, id: 'nuxt-ui-app-mono-font', tagPriority: -2 },
-        { innerHTML: editorFont, id: 'nuxt-ui-editor-font', tagPriority: -2 },
-        { innerHTML: editorMonoFont, id: 'nuxt-ui-editor-mono-font', tagPriority: -2 }
     ],
     htmlAttrs: {
         lang: 'en'

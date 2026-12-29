@@ -86,6 +86,8 @@ export interface AppThemeConfig {
 
 export interface AppAdvancedThemeConfig {
     customCss: string,
+    /** One complete JSON document. Never recursively merge a workspace layout with a user layout. */
+    preset: string,
 }
 
 export interface AppViewConfig {

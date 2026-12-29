@@ -40,13 +40,16 @@ it('never submits a snapshot built from fallback settings, even if the lock clea
     expect(client.setSettings).toHaveBeenCalledWith(expect.objectContaining({deviceId: 'kept', recoverSessions: 'both', language: 'en'}))
 })
 
-it('keeps the loaded values after a failed migration or edit and accepts the next save', async () => {
-    client.getSettings.mockResolvedValueOnce({deviceId: 'original', openLastOpenedWindows: true})
-    client.setSettings.mockRejectedValueOnce(new Error('migration denied')).mockRejectedValueOnce(new Error('edit denied')).mockResolvedValueOnce(undefined)
+it('reads legacy settings without rewriting them, retains personal styling after a failed edit and accepts the next save', async () => {
+    const themeConfig = {roundedRadius: 0, appFont: 'Not installed', primaryColor: 'violet'}
+    const customCss = ':root { --ui-text: #135; }'
+    client.getSettings.mockResolvedValueOnce({deviceId: 'original', openLastOpenedWindows: true, themeConfig, advancedThemeConfig: {customCss}})
+    client.setSettings.mockRejectedValueOnce(new Error('edit denied')).mockResolvedValueOnce(undefined)
     const settings = useAppSettings()
     await settings.load()
+    expect(client.setSettings).not.toHaveBeenCalled()
     expect(await settings.save({recoverSessions: 'none'})).toBe(false)
-    expect(settings.config.value).toMatchObject({deviceId: 'original', recoverSessions: 'workspaces'})
+    expect(settings.config.value).toMatchObject({deviceId: 'original', recoverSessions: 'workspaces', themeConfig, advancedThemeConfig: {customCss}})
     expect(await settings.save({recoverSessions: 'both'})).toBe(true)
     expect(settings.config.value).toMatchObject({deviceId: 'original', recoverSessions: 'both'})
     settings.set({recoverSessions: 'none'})

@@ -8,7 +8,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 pub use crate::notes::snippet;
-pub use crate::state::{workspace_root, write_atomic, write_bytes_atomic};
+pub use crate::state::{use_stock_theme, workspace_root, write_atomic, write_bytes_atomic};
 pub use crate::grants::{capabilities, plugins_on, Grants, PluginManifest, WindowKind};
 pub use crate::reach::{gate, Entry};
 pub use crate::windows::{open_launch_windows, show_main, MAIN_WINDOW};

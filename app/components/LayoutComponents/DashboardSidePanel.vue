@@ -13,10 +13,10 @@ import {panelViews} from "~/utils/panelViews";
 
 /**
  * One side panel (left or right): its panes stacked (split by the layout's `split` slots, resized by dragging between
- * them), each showing one view from the registry (`app/utils/panelViews.ts`, see `PanelPane`). The left one's header
- * holds the workspace switcher; the right one's holds its first pane's buttons (or, with `strip`, its name and actions).
+ * them), each showing one view from the registry (`app/utils/panelViews.ts`, see `PanelPane`). The left header can
+ * host the workspace switcher; the right holds its first pane's buttons (or, with `strip`, its name and actions).
  */
-const props = defineProps<{ side: PanelSide }>()
+const props = defineProps<{ side: PanelSide, dockWorkspace?: boolean }>()
 const emit = defineEmits<{'resize-start': []}>()
 // Start local persistence from the prior Nuxt UI cookie, if this device has one.
 const legacy = useCookie<{size: number}>(`dashboard-sidebar-${props.side}`, {readonly: true}).value?.size
@@ -74,7 +74,7 @@ const firstLabel = computed(() => {
             those); buttons and other controls still click. -->
             <UDashboardNavbar :toggle="false" :ui="{ root: 'border-none h-(--ui-header-height) px-2 sm:px-2 gap-0 w-full', center: 'flex flex-1 min-w-0 items-center gap-1', left: 'hidden', right: 'hidden' }" data-tauri-drag-region="deep">
                 <template v-if="side === 'left'">
-                    <WorkspaceSwitcher v-if="state.open"/>
+                    <WorkspaceSwitcher v-if="dockWorkspace"/>
                 </template>
                 <template v-else-if="first">
                     <span v-if="strip" class="ps-1 text-sm font-medium text-toned truncate">{{ firstLabel }}</span>

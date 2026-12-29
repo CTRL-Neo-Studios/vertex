@@ -24,7 +24,13 @@ pub fn run() {
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // Second launch (Windows/Linux file association, or user re-opening the app).
-            match parse_file_path_from_args(&args) {
+            let (safe_theme, path) = parse_launch_args(args);
+            if safe_theme {
+                if let Err(error) = api::use_stock_theme(app.clone()) {
+                    eprintln!("[theme] could not notify windows: {error}");
+                }
+            }
+            match path {
                 Some(path) => api::push_open_request(app, path),
                 None => api::show_main(app),
             }
@@ -52,6 +58,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
+            let (safe_theme, _path) = parse_launch_args(std::env::args_os());
+            if safe_theme {
+                api::use_stock_theme(app.handle().clone())?;
+            }
             api::set_plugins(app.handle(), PLUGINS)?;
             api::open_launch_windows(app.handle())?;
 
@@ -62,11 +72,8 @@ pub fn run() {
 
             // Cold start with a file argument (Windows/Linux).
             #[cfg(any(windows, target_os = "linux"))]
-            {
-                let args: Vec<String> = std::env::args().collect();
-                if let Some(path) = parse_file_path_from_args(&args) {
-                    api::push_open_request(app.handle(), path);
-                }
+            if let Some(path) = _path {
+                api::push_open_request(app.handle(), path);
             }
 
             if cfg!(debug_assertions) {
@@ -101,23 +108,27 @@ fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
-fn parse_file_path_from_args(args: &[String]) -> Option<String> {
-    for (i, arg) in args.iter().enumerate() {
-        if i == 0 {
-            continue;
-        }
-        if arg.starts_with("-") {
-            continue;
-        }
-
-        if let Ok(url) = Url::parse(arg) {
-            if let Ok(path) = url.to_file_path() {
-                return Some(path.to_string_lossy().to_string());
+/// Recognize flags only as whole arguments, never inside a path or after `--`.
+fn parse_launch_args(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> (bool, Option<String>) {
+    let mut flags = true;
+    let mut safe_theme = false;
+    let mut path = None;
+    for arg in args.into_iter().skip(1) {
+        let arg = arg.as_ref().to_string_lossy();
+        if flags && arg.starts_with('-') {
+            if arg == "--" {
+                flags = false;
+            } else if arg == "--safe-theme" {
+                safe_theme = true;
             }
+        } else if path.is_none() {
+            path = Some(Url::parse(&arg).ok()
+                .and_then(|url| url.to_file_path().ok())
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| arg.into_owned()));
         }
-        return Some(arg.clone());
     }
-    None
+    (safe_theme, path)
 }
 
 #[cfg(test)]
@@ -171,13 +182,31 @@ mod tests {
     }
 
     #[test]
+    fn safe_theme_preserves_files_and_never_matches_a_path() {
+        use super::parse_launch_args;
+        assert_eq!(parse_launch_args(["Vertex", "--safe-theme"]), (true, None));
+        assert_eq!(parse_launch_args(["Vertex", "--safe-theme", "a.md"]), (true, Some("a.md".into())));
+        assert_eq!(parse_launch_args(["Vertex", "a.md", "--safe-theme"]), (true, Some("a.md".into())));
+        assert_eq!(parse_launch_args(["Vertex", "--", "--safe-theme"]), (false, Some("--safe-theme".into())));
+        let path = std::env::temp_dir().join("--safe-theme");
+        let url = url::Url::from_file_path(&path).unwrap();
+        assert_eq!(parse_launch_args(["Vertex", url.as_str()]), (false, Some(path.to_string_lossy().into_owned())));
+    }
+
+    #[test]
     fn each_window_kind_gets_its_grant_and_no_more() {
         let mut acl = Granted::new(&app_plugins(), json!({}));
         for label in ["main", "session-a", "settings", "about", "plugin:tasks:list:a"] {
             assert!(acl.allows("plugin:window|start_dragging", label), "drag denied in {label}");
             assert!(acl.allows("plugin:window|internal_toggle_maximize", label), "zoom denied in {label}");
+            assert!(acl.allows("plugin:vertex|theme_recovery", label), "theme status denied in {label}");
+            assert_eq!(acl.allows("plugin:vertex|use_stock_theme", label), !label.starts_with("plugin:"), "{label}");
+            assert_eq!(acl.allows("plugin:vertex|restore_theme", label), label == "settings", "{label}");
         }
         assert!(!acl.allows("plugin:window|start_dragging", "unknown"));
+        assert!(!acl.allows("plugin:vertex|theme_recovery", "unknown"));
+        assert!(!acl.allows("plugin:vertex|use_stock_theme", "unknown"));
+        assert!(!acl.allows("plugin:vertex|restore_theme", "unknown"));
         assert!(acl.allows("plugin:vertex-git|git_status", "session-a"));
         assert!(!acl.allows("plugin:vertex-git|git_status", "settings"));
         assert!(acl.allows("plugin:vertex-git|git_clone", "main"));

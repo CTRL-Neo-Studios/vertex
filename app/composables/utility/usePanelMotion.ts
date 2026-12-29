@@ -31,7 +31,7 @@ const panel = (area: PanelArea) => document.querySelector<HTMLElement>(`[data-pa
 const extent = (area: PanelArea, el: HTMLElement | null) => el ? el.getBoundingClientRect()[area === 'bottom' ? 'height' : 'width'] : 0
 
 /** The session stores only intent. Retain an exiting pane, inert, until its last visible frame. */
-export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaState>>) {
+export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaState>>, railWidth: () => number | undefined) {
     const present = reactive({left: false, right: false, bottom: false})
     const reduced = usePreferredReducedMotion()
     const running = new Map<PanelArea, Animation>()
@@ -70,7 +70,7 @@ export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaSta
     useEventListener(window, 'resize', () => { if (running.size) settle() })
     watch(reduced, settle)
 
-    watch(PANEL_AREAS.map(area => () => areas.value[area].open), async (open, previous) => {
+    watch([...PANEL_AREAS.map(area => () => areas.value[area].open), railWidth], async (open, previous) => {
         // Read the current edge before cancelling an interrupted animation, never its old destination.
         const changed = PANEL_AREAS.filter((area, i) => open[i] !== previous[i] || running.has(area))
         const from = changed.map(area => extent(area, panel(area)))
@@ -79,7 +79,13 @@ export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaSta
         const anchor = readingPosition()
         settle()
         const current = generation
+        const motion = getComputedStyle(document.documentElement)
+        function durationOf(area: PanelArea) {
+            const time = motion.getPropertyValue(areas.value[area].open ? '--vertex-pane-enter' : '--vertex-pane-exit').trim()
+            return parseFloat(time) * (time.endsWith('ms') ? 1 : 1000)
+        }
         const animate = !!pluginSession() && reduced.value !== 'reduce' && !document.documentElement.hasAttribute('data-reduce')
+            && changed.some(area => durationOf(area) > 0)
         if (animate) for (const area of changed) present[area] = true
         await nextTick()
         if (current !== generation) return
@@ -112,7 +118,6 @@ export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaSta
             page = document.querySelector<HTMLElement>('[data-part="page"]')
             if (page) page.style.width = `${page.getBoundingClientRect().width}px`
         }
-        const motion = getComputedStyle(document.documentElement)
         const easing = motion.getPropertyValue('--vertex-pane-ease').trim()
         const targets = changed.map(area => extent(area, panel(area)))
         for (const [i, area] of changed.entries()) {
@@ -121,8 +126,8 @@ export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaSta
             if (!el || Math.abs(before - after) < 1) continue
             const bottom = area === 'bottom'
             if (bottom && !el.style.getPropertyValue('--reveal-height')) el.style.setProperty('--reveal-height', `${Math.max(before, after)}px`)
-            const time = motion.getPropertyValue(after ? '--vertex-pane-enter' : '--vertex-pane-exit').trim()
-            const duration = parseFloat(time) * (time.endsWith('ms') ? 1 : 1000)
+            const duration = durationOf(area)
+            if (!(duration > 0)) continue
             const animation = el.animate({[bottom ? 'maxHeight' : 'width']: [`${before}px`, `${after}px`]}, {duration, easing})
             running.set(area, animation)
         }

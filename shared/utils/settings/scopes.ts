@@ -39,6 +39,7 @@ export const WORKSPACE_OVERRIDABLE = {
     themeConfig: 'workspace',
     viewConfig: 'workspace',
     'advancedThemeConfig.customCss': 'trustedWorkspace',
+    'advancedThemeConfig.preset': 'trustedWorkspace',
     fileConfig: 'workspace',
     // Value-aware (`applicableOverrides`): any workspace may turn a plugin off; only a trusted one may turn one on, as
     // that runs its code with the vault.

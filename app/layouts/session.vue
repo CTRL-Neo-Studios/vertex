@@ -4,6 +4,8 @@ import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import {useSessionContext} from "~/composables/active/useSessionContext";
 import {useAppSessions} from "~/composables/app/useAppSessions";
+import {useThemePreset} from "~/composables/app/useAppTheme";
+import {stockLayout} from "#shared/utils/themeLayout";
 import {useAppSessionRecovery} from "~/composables/app/useAppSessionRecovery";
 import {useAppSessionPersistence} from "~/composables/app/useAppSessionPersistence";
 import {useSessionCommands} from "~/composables/app/useSessionCommands";
@@ -43,11 +45,31 @@ provide(SESSION_SAVES, saves)
 useSessionCommands(activeSesh, saves)
 const panels = usePanels(activeSesh)
 provide(SESSION_PANELS, panels)
-const {present, settle, startResize} = usePanelMotion(panels.areas)
 const mac = platform() === 'macos'
 const strip = computed(() => panels.style.value === 'strip')
 const left = computed(() => panels.areas.value.left)
 const right = computed(() => panels.areas.value.right)
+const preset = useThemePreset()
+// Leave at least 192px per pane, 160px for the rail and 240px for the desk. Don't change saved widths.
+const railFits = useMediaQuery(() => {
+    const sides = Number(left.value.open) + Number(right.value.open)
+    return `(min-width: calc(${400 + 192 * sides}px + ${strip.value ? '5.5rem' : '0px'})) and (min-height: 240px)`
+})
+const layout = computed(() => {
+    const requested = preset.value.layout ?? stockLayout
+    return !isWorkspace || (requested.navigation.kind === 'rail' && !railFits.value) ? stockLayout : requested
+})
+const rail = computed(() => layout.value.navigation.kind === 'rail' ? layout.value.navigation : undefined)
+const dockWorkspace = computed(() => left.value.open && layout.value.navigation.kind === 'row' && layout.value.navigation.items[0] === 'workspace')
+const {present, settle, startResize} = usePanelMotion(panels.areas, () => rail.value?.width)
+watch(layout, async () => {
+    const control = document.activeElement?.closest<HTMLElement>('[data-part=workspace-switcher], [data-part=tabs-menu]')
+    if (!control) return
+    await nextTick()
+    if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>(`[data-part="${control.dataset.part}"]`)?.focus({preventScroll: true})
+    }
+})
 const context = activeSesh && useSessionContext(activeSesh, panels)
 // One drag state for the window's panel buttons, so a view can go from one side's list to the other's.
 provide(PANEL_DRAG, usePanelDrag(panels.move))
@@ -109,6 +131,8 @@ onBeforeUnmount(async () => {
         :data-strip="strip"
         :data-left="left.open"
         :data-right="right.open"
+        :data-rail="rail?.side"
+        :style="rail ? {'--rail-width': `${rail.width}px`} : undefined"
         unit="rem"
         storage="local"
     >
@@ -118,12 +142,12 @@ onBeforeUnmount(async () => {
             <SidebarCollapserButton v-if="right.panes.length" side="right"/>
         </template>
         <PanelStrip v-if="strip" side="left"/>
-        <DashboardSidePanel v-if="present.left" side="left" @resize-start="startResize('left')"/>
+        <DashboardSidePanel v-if="present.left" side="left" :dock-workspace @resize-start="startResize('left')"/>
         <template v-if="pluginSession()">
             <PluginMount v-for="def in shownOverlays" :key="def.id" :ui="def" :props="{session: pluginSession()}"/>
         </template>
         <TabSwitcher v-if="isWorkspace && activeSesh" :session="activeSesh"/>
-        <DashboardCenterPanel :bottom-present="present.bottom" @resize-start="settle">
+        <DashboardCenterPanel :layout :dock-workspace :bottom-present="present.bottom" @resize-start="settle">
             <slot/>
         </DashboardCenterPanel>
         <DashboardSidePanel v-if="present.right" side="right" @resize-start="startResize('right')"/>

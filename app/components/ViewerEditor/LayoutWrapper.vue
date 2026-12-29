@@ -284,7 +284,7 @@ const viewportClasses = computed(() => {
     max-width: 100%;
     overflow-x: auto;
     color: var(--vertex-hint);
-    background: var(--vertex-surface);
+    background: var(--ui-bg);
     border: 0;
     border-radius: 0;
     padding-bottom: 8px;

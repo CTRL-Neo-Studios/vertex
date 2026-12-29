@@ -25,6 +25,10 @@ export default async function home({find, all, part, frame, pause, until, key, c
         await until(() => part('session-opening')?.innerText.includes('Harbour'), 'named loading surface')
         await pause(120)
         check(dark && root.classList.contains('dark') && !part('workspace') && reachable(part('close-session')), 'wrong theme, empty shell or no close during scan')
+        const style = getComputedStyle(root)
+        check(style.getPropertyValue('--ui-radius').trim() === '0rem' && style.getPropertyValue('--font-sans').includes('Missing Harbour Font') &&
+            style.getPropertyValue('--ui-primary').trim() === style.getPropertyValue('--ui-color-primary-400').trim(), 'legacy workspace theme')
+        check(getComputedStyle(document.body).display !== 'none', 'untrusted workspace hid the application')
         await shot('home-opening')
         await until(() => part('empty-workspace') && part('workspace-switcher'), 'empty workspace')
         const elapsed = Math.round(performance.now() - start)

@@ -257,6 +257,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                     ref="editorInstance"
                     v-model="content"
                     class="markdown-editor w-full"
+                    data-part="editor"
                     :data-properties-open="propertiesOpen"
                     :data-composing="composing"
                     @compositionstart.capture="composing = true"
@@ -320,15 +321,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 .history-tools:not(:focus-within, :has(button:enabled)) { visibility: hidden; }
 [data-part=format][aria-expanded=true] { background: color-mix(in oklab, var(--ui-primary) 10%, transparent); }
 
-[data-part=metadata], .markdown-editor { max-width: 41rem; }
+[data-part=metadata], .markdown-editor { max-width: var(--vertex-measure); }
 [data-part=metadata] { width: 100%; padding-inline-start: 10px; color: var(--vertex-hint); margin-bottom: 8px; }
 
 .markdown-editor[data-properties-open=false] :deep(.cm-properties-widget:not(:focus-within)) { display: none; }
 .markdown-editor { --metadata-label-width: clamp(5rem, 16cqw, 8rem); }
 .markdown-editor :deep(.cm-content:not(.cm-content .cm-content)) {
     color: var(--ui-text-highlighted);
-    font-size: clamp(.9375rem, 3.2cqw, 1rem);
-    line-height: 1.7;
+    font-size: var(--vertex-editor-size);
+    line-height: var(--vertex-leading);
     font-weight: 400;
     letter-spacing: -.008em;
 }

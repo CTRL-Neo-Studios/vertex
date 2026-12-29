@@ -468,6 +468,22 @@ most recent ends up in front. One whose folder or file is gone isn't opened; the
 Remove from recents. Older settings files with `openLastOpenedWindows: true` migrate to `workspaces`. Sessions from
 before `open` existed count as closed, so the first launch after that change reopens nothing.
 
+### Appearance and recovery
+
+**Settings → Theme → Workspace layout** switches between top tabs (B) and a vertical tab rail without
+moving panel views or changing your saved widths. The rail returns to top tabs when space runs out.
+Use Up/Down to focus a rail tab and Alt+Up/Down to reorder. Left/Right still work.
+
+**Edit preset** accepts [version 1 JSON](packages/vertex-plugin/docs/ui.md#theme-presets-v1).
+Apply validates the entire document first. Your personal colors, fonts and radius still supply unspecified
+values; custom CSS applies last. Reset just **Theme preset** to remove it without clearing your other choices.
+Workspace presets and custom CSS apply only in trusted workspaces. Changing a preset does not grant trust.
+
+If a theme hides controls, use **View → Use Stock Appearance** from the native menu. To start that way,
+launch Vertex with `--safe-theme` (on macOS: `open -a Vertex --args --safe-theme`). Fix the preset or
+CSS in Settings, then **Restore saved appearance**. This bypass lasts for the current process. Nothing
+is deleted, so a normal restart will use the stored settings again.
+
 ### Panels
 
 - Views are a registry (`app/utils/panelViews.ts`, `panelViews`); a plugin adds one with `ctx.views.panel({id, label, icon, defaultArea, component | mount | action, when?, scroll?, tab?, kbds?, search?})`. Registered by: files, search (palette), git and gitHistory (git), chats and chat (chat), forelinks (outgoing-links), backlinks, writersTools (writers-tools) and toc (outline), each from its layer, the last four shown unless `activeViewer` is `bases`; all of them run in Settings too, which arranges them. `component` is a lazy loader, `mount` draws into an element (both through `PluginMount`, with `PanelViewProps`: the session, `placement` (`panel` or `tab`) and `actions(list)`, which fills the header like `usePanelActions`; drawn once the session is ready); `action` (Search) runs in the Nuxt app's context instead of showing a panel; `when` says whether the window can show it; `scroll` wraps it in the panel's fading scroll area; `tab` lets it open in a tab; `search` is what Search does while the view is shown beside it (Chats searches chats; otherwise the palette, with its ⌘P hint). Views own their behaviour: the TOC jumps through `session.editor.viewOf`, the side-panel chat is `ChatSidePanelView`.

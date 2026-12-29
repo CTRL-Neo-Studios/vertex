@@ -1,6 +1,5 @@
 import {emitTo} from "@tauri-apps/api/event";
 import {defaultAppSettings} from "#shared/utils/defaults/apps";
-import {movedPathsIn} from "#shared/utils/settings/legacy";
 import type {AppSettings} from "#shared/types/app/settings";
 import type {DeepPartial} from "#shared/types/types";
 import {StateKey, WindowLabel} from "#shared/constants/app";
@@ -28,10 +27,8 @@ export function useAppSettings() {
             const stored = await stateClient.getSettings()
             config.value = defaultAppSettings(stored ?? undefined)
             isLoaded.value = true
-            // First launch or migration. A failed write must not discard values we successfully read.
-            if (!stored || !('recoverSessions' in stored) || movedPathsIn(stored).length) {
-                await stateClient.setSettings(config.value).catch(error => console.error("[useAppSettings] failed to save migration:", error))
-            }
+            // Create a device id on first launch. Existing files migrate only on the user's next save.
+            if (!stored) await stateClient.setSettings(config.value).catch(error => console.error("[useAppSettings] initial save failed:", error))
         } catch (error) {
             console.error("[useAppSettings] failed to load settings:", error)
             // For drawing the window only. A later load or an authoritative broadcast can recover.

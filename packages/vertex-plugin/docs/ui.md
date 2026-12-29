@@ -187,3 +187,106 @@ plugin's and writes nothing.
   style what the plugin adds to Vertex's own elements, like an editor decoration's class.
 - Tailwind finds the classes in the project's files, skipping what Git ignores. A `.gitignore` in a folder above the
   project that ignores it hides them until the project is a Git repository of its own (`git init`).
+
+## Theme presets v1
+
+Open **Settings → Theme → Edit preset**, paste a JSON object and choose **Apply preset**. This applies to
+the selected scope. Workspace presets, like workspace CSS, require trust. A preset replaces the previous
+preset, not the underlying personal settings. Omitted fields use the current personal choices or the
+defaults below. Personal CSS is separate and still applies last. The reset in **Theme preset** removes
+that override. No import runs code, loads fonts from a URL or changes a plugin's grants.
+
+The root carries `data-vertex-theme="1"`. Match that version, not the Vertex release. `version` is the
+only required top-level key. All objects reject unknown fields. Use at most 32,768 UTF-16 code units.
+An incompatible or malformed document shows the location of the problem instead of applying a partial
+layout. If a bad preset is already on disk, the app uses B with the personal settings underneath it.
+
+### Examples
+
+The default navigation in B. `{"version":1}` has the same effect.
+
+```json
+{
+  "version": 1,
+  "layout": {
+    "navigation": {"kind": "row", "items": ["workspace", "tabs", "tabs-menu"]},
+    "tab": {"kind": "row", "items": ["icon", "title", "status", "close"]}
+  }
+}
+```
+
+A rail with two-line document titles, distinct night and day colors and a narrower reading column.
+Each top-level section can also be used on its own with `version`.
+
+```json
+{
+  "version": 1,
+  "palette": {
+    "mode": "system",
+    "light": {"surface": "#fffffa", "ink": "#153834", "accent": "#137654"},
+    "dark": {"surface": "#17201f", "ink": "#f0fbf8", "accent": "#52dcb6", "warning": "#efbc59"}
+  },
+  "type": {"font": "Inter", "size": 1},
+  "surfaces": {"density": "compact", "radius": 0, "sheetRadius": 4, "inset": 6, "elevation": "none"},
+  "layout": {
+    "navigation": {
+      "kind": "rail", "side": "left", "width": 208,
+      "content": {"kind": "column", "items": [
+        {"kind": "row", "items": ["workspace", "tabs-menu"]}, "tabs"
+      ]}
+    },
+    "tab": {"kind": "row", "items": ["status", "icon", {"kind": "stack", "items": ["title", "parent"]}, "close"]}
+  },
+  "editor": {
+    "font": "Georgia", "mono": "SF Mono", "size": 1.125, "measure": 30, "lineHeight": 1.8,
+    "code": {"dark": {"keyword": "#ecab74"}}
+  },
+  "motion": {"feedback": 90, "enter": 180, "exit": 140, "ease": "ease-out"}
+}
+```
+
+### Fields and resolved properties
+
+Each property below has the prefix `--vertex-`. Measurements use CSS pixels or `rem` as indicated.
+`ctx.ui.theme.value('--vertex-accent')` reads the resolved accent. Read it inside a reactive effect to
+redraw a canvas on changes **and reversions**. CSS consumers normally use the semantic Nuxt UI classes.
+
+| JSON field | Property | Accepted values and baseline |
+| --- | --- | --- |
+| `palette.mode` | `ctx.ui.theme.dark` reports the resolved mode | `system` (default), `light`, `dark` |
+| `palette.light` / `palette.dark` | `surface`, `ink`, `accent`, `secondary`, `success`, `info`, `warning`, `error` | Each role takes `#RRGGBB`. Set `surface` and `ink` together with contrast at least 4.5:1. Defaults: Nuxt UI day/night neutrals (Zinc), Indigo accent, Nuxt UI semantic colors. |
+| Derived colors | `text`, `muted`, `ground`, `edge`, `hint` | Body text, secondary text, workspace surround, boundaries and supplementary labels. Background, border and state shades are derived, not required input. |
+| `type.font`, `type.mono`, `type.size` | `ui-font`, `ui-mono`, `ui-size` | One local family per font, 1–128 characters. Geist and Geist Mono fallbacks. Base UI size 0.875–1.25 rem, default 1; does not resize the editor. |
+| `surfaces.density`, `surfaces.radius` | `control-height`, `radius` | `compact`, `regular` (default), `roomy`: 28, 32, 36 px for tab and panel buttons. UI radius 0–2 rem, default 0.25. |
+| `surfaces.inset`, `surfaces.sheetRadius`, `surfaces.elevation` | `inset`, `sheet-radius`, `elevation` | Integer 0–20 px (9), integer 0–28 px (12), `soft` (default shadow) or `none`. With both sides closed the writing surface is flush. |
+| `editor.font`, `editor.mono`, `editor.size` | `editor-font`, `editor-mono`, `editor-size` | Independent local families, defaults Geist and Geist Mono. Size 0.875–1.75 rem, default responsive 0.9375–1 rem. |
+| `editor.measure`, `editor.lineHeight` | `measure`, `leading` | Maximum width 28–80 rem (41), unitless line height 1.3–2.2 (1.7). |
+| `editor.code.light` / `editor.code.dark` | `code-` followed by token | Optional `#RRGGBB` for `background`, `normal`, `comment`, `keyword`, `string`, `function`, `important`, `operator`, `property`, `punctuation`, `tag`, `value`. Omitted tokens keep the editor's syntax palette. |
+| `motion.feedback`, `motion.enter`, `motion.exit` | `feedback`, `pane-enter`, `pane-exit` | Integer 0–400 ms (120, 210, 165). Zero is immediate. System reduced motion wins. |
+| `motion.ease` | `pane-ease` | `standard` (default, cubic-bezier(.2,.78,.24,1)), `linear`, `ease-out`, `ease-in-out`. |
+
+### Layout and parts
+
+- A layout requires both `navigation` and `tab`. Arrange `workspace`, `tabs` and `tabs-menu` **once each**
+  in a row, or in a rail's column. In the column, the switcher and menu may share a nested row in either
+  order. No other nesting is allowed there. The switcher can dock in the open left panel when first in a row.
+- A rail needs `side` (`left` or `right`) and an integer `width` of 160–280 px. Vertex reserves at least
+  240 px for the desk, 192 px per open side and space for any strips. If even the narrowest rail cannot fit
+  or height is below 240 px, it temporarily uses B. Single-file windows always use the normal header.
+- A tab row places `icon`, `title`, `status` and `close` once each. Only a rail may replace `title` with
+  the exact `title`/`parent` stack above. The parent is omitted at the workspace root. The icon is optional
+  at render time for ordinary horizontal file tabs. Vertex owns drag targets, captions, focus, close behavior
+  and recovery. There are no arbitrary templates, commands, per-theme plugin lists or panel widths.
+- Style named parts with `[data-part="…"]`, not generated classes, element types or parent/child selectors.
+  Public v1 parts: `workspace`, `desk`, `page`, `paper`, `editor`, `tools`, `metadata`, `left`, `right`,
+  `bottom`, `panel-button`, `workspace-switcher`, `tabs`, `tabs-menu`, `tab-list`, `tab`, `tab-icon`,
+  `tab-title`, `tab-parent`, `tab-status`, `tab-close`. Optional or closed parts may be absent.
+- States: `workspace` has `data-rail="left|right"` only in rail mode. `tabs` has `data-orientation` horizontal
+  or vertical. `tab` exposes `data-active`, `data-dirty`, `data-failed` as `"true"` or `"false"` and `data-drop`
+  as `before` or `after` during reorder. Panel buttons use `aria-pressed`. `metadata` uses `aria-expanded`.
+  Interactive parts support `:focus-visible` and `:hover`; don't remove focus cues.
+
+If personal CSS hides the app, **View → Use Stock Appearance** bypasses it and the saved theme across
+windows until restart. Launch with `--safe-theme` to bypass them before the first window renders.
+Edit the offending setting in **Settings → Theme**, then choose **Restore saved appearance**. Neither
+recovery path clears the saved preset or CSS.

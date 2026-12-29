@@ -3,7 +3,7 @@ import type {AppAdvancedThemeConfig, AppThemeConfig} from "#shared/types/app/set
 // Theme values end up in CSS text (app.vue, Nuxt UI's color variables), and a workspace's settings come from
 // its folder, so anything that isn't plainly a value is dropped here rather than escaped at every use.
 const name = (value: unknown, fallback: string) => typeof value === 'string' && /^[a-z]+(-[a-z]+)*$/.test(value) ? value : fallback
-// Font names can be any installed family; cssFontName (useAppTheme) keeps them inside their quotes.
+// Font names can be any installed family; cssFontName keeps them inside their quotes.
 const font = (value: unknown, fallback: string) => typeof value === 'string' && value ? value : fallback
 
 export function defaultAppThemeConfig(data?: Partial<AppThemeConfig>): AppThemeConfig {
@@ -24,6 +24,7 @@ export function defaultAppThemeConfig(data?: Partial<AppThemeConfig>): AppThemeC
 
 export function defaultAppAdvancedThemeConfig(data?: Partial<AppAdvancedThemeConfig>): AppAdvancedThemeConfig {
     return {
-        customCss: typeof data?.customCss === 'string' ? data.customCss : ''
+        customCss: typeof data?.customCss === 'string' ? data.customCss : '',
+        preset: typeof data?.preset === 'string' ? data.preset : '',
     } satisfies AppAdvancedThemeConfig
 }

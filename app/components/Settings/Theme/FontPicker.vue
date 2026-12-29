@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {BUNDLED_FONTS, cssFontName, loadSystemFonts, type FontFamily} from "~/composables/app/useAppTheme";
+import {BUNDLED_FONTS, loadSystemFonts, type FontFamily} from "~/composables/app/useAppTheme";
+import {cssFontName} from '~/utils/themeStyle'
 
 /**
  * A font family picker (after Nuxt UI's ThemeStudioToolbarFontPicker): the bundled fonts first, then every

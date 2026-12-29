@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import {getFileExtensionFromPath} from "#shared/utils/fs/filenames";
+import {useThemePreset} from '~/composables/app/useAppTheme'
+import {codeTheme} from '~/utils/codeTheme'
 
 const fileName = defineModel<string>('fileName')
 const content = defineModel<string>({ default: '' })
 const contentSaved = defineModel<boolean>('contentSaved', {default: false})
 const $cm = useColorMode()
+const preset = useThemePreset()
+const lightTheme = computed(() => codeTheme(preset.value.editor?.code?.light, false))
+const darkTheme = computed(() => codeTheme(preset.value.editor?.code?.dark, true))
 
 const props = withDefaults(defineProps<{
     renaming: boolean,
@@ -33,6 +38,8 @@ const emit = defineEmits<{
             <CodeEditor
                 :disabled="disabled || renaming"
                 :colorMode="$cm.value"
+                :light-theme="lightTheme"
+                :dark-theme="darkTheme"
                 v-model="content"
                 class="w-full"
                 :language="getFileExtensionFromPath(props.filePath) === 'unknown' ? undefined : getFileExtensionFromPath(props.filePath)"
