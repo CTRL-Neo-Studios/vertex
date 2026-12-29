@@ -25,10 +25,10 @@ beforeEach(() => {
 })
 
 /** Only the disk is simulated. The actual index, graph, registrations and Vue state drive each batch. */
-async function build(files: Record<string, string | null>) {
+async function build(files: Record<string, string | null>, root = '/v') {
     // Nuxt's parser globals must be in place before this module captures them at import time.
     const {useActiveWorkspaceIndex} = await import('./useActiveWorkspaceIndex')
-    const index = useActiveWorkspaceIndex(session)
+    const index = useActiveWorkspaceIndex({...session, rootPath: root})
     const batches: (readonly WorkspaceChange[])[] = []
     onTestFinished(async () => {
         await index.stopWatcher()
@@ -43,18 +43,27 @@ async function build(files: Record<string, string | null>) {
     })
     invoke.mockImplementation(async (command: string, {rootPath, paths}: {rootPath: string, paths: string[]}) => {
         switch (command) {
-            case 'scan_directory_recursive': return Object.keys(files).filter(path => path.startsWith(`${rootPath}/`)).map(entry)
+            case 'scan_directory_recursive': return Object.keys(files).filter(path => path.startsWith(`${rootPath}/`) || path.startsWith(`${rootPath}\\`)).map(entry)
             case 'describe_paths': return paths.map(path => ({path, entry: path in files ? entry(path) : undefined}))
             case 'read_text_files_batch': return paths.map(path => ({path, content: files[path]}))
             default: throw new Error(command)
         }
     })
-    await index.buildIndex('/v')
+    await index.buildIndex(root)
     const stop = index.onChange(batch => batches.push(batch))
     return {index, batches, stop, useActiveWorkspaceIndex}
 }
 
 describe('committed workspace changes', () => {
+    it('restores slash-separated tab identities from Windows directory entries and keeps links resolvable', async () => {
+        const root = 'C:/Notes'
+        const first = `${root}\\A.md`, second = `${root}\\Sub\\B.md`
+        const {index} = await build({[first]: '[[Sub/B]]', [second]: ''}, root)
+        const a = index.getFileByPath(first)!, b = index.getFileByPath(second)!
+        expect([a.relativePath, b.relativePath]).toEqual(['A.md', 'Sub/B.md'])
+        expect(a.forelinks).toEqual([b.uuid])
+    })
+
     it('publishes a shared tab save once, distinguishing prose, body tags, frontmatter and unresolved targets', async () => {
         const {index, batches, stop, useActiveWorkspaceIndex} = await build({'/v/A.md': '[[B]] [[Missing]]', '/v/B.md': ''})
         const a = index.getFileByPath('/v/A.md')!, b = index.getFileByPath('/v/B.md')!

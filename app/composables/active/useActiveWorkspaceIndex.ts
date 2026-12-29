@@ -7,7 +7,7 @@ import {vertexInvoke} from "~/utils/vertexInvoke"
 import {defaultActiveWorkspaceFileIndex} from "#shared/utils/defaults/actives";
 import type {PossiblyRef} from "#shared/types/types";
 import type {ActiveSession} from "#shared/types/active/sessions";
-import {getFileExtensionFromPath, isPlainTextFile, isUnreadableAsText, isYamlFile} from "#shared/utils/fs/filenames";
+import {getFileExtensionFromPath, isPlainTextFile, isUnreadableAsText, isYamlFile, workspaceRelativePath} from "#shared/utils/fs/filenames";
 import {type ContentParsers, isPropertiesFile, parentPathOf, parseLinkTargets, parseNoteMeta, parseProperties, PROPERTIES_FILE_NAMES} from "#shared/utils/index/parse";
 import {LinkGraph} from "#shared/utils/index/linkGraph";
 import {RecentWrites} from "#shared/utils/index/selfWrites";
@@ -112,7 +112,10 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         return rt
     }
 
-    const relativeOf = (path: string) => path.slice(runtime().root.length).replace(/^\//, '')
+    const relativeOf = (path: string) => {
+        const {root} = runtime()
+        return workspaceRelativePath(root, path.slice(root.length))
+    }
 
     const mode = session?.workspaceSession ? 'workspace' : 'singlespace'
     const revision = (uuid: string) => runtime().revisions.get(uuid) ?? 0

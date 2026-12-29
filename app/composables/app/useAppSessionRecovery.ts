@@ -8,6 +8,7 @@ import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIn
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveLayouts} from "~/composables/active/useActiveLayouts";
 import {tabKinds} from "~/utils/views";
+import {workspaceRelativePath} from "#shared/utils/fs/filenames";
 
 /**
  * Brings a freshly created session window back to its persisted state:
@@ -36,7 +37,8 @@ export function useAppSessionRecovery() {
         const expandedFolders = useState<string[]>(StateKey.expandedFolders(activeSession.uuid), () => [])
         const context = appSession.context
         const byPath = new Map(getFilteredFiles(() => true).map(f => [f.relativePath, f.uuid]))
-        const uuids = (paths: string[]) => paths.map(p => byPath.get(p)).filter((u): u is string => !!u)
+        // Older Windows sessions saved a leading backslash and native separators.
+        const uuids = (paths: string[]) => paths.map(p => byPath.get(workspaceRelativePath(activeSession.rootPath!, p))).filter((u): u is string => !!u)
 
         expandedFolders.value = uuids(context.openedFolderPaths)
         const layouts = useActiveLayouts(activeSession)

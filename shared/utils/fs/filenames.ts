@@ -119,6 +119,12 @@ export function isUnreadableAsText(extension: PossiblyRef<string>) {
     return isImage(extension) || isPdf(extension) || isVideo(extension)
 }
 
+/** The suffix after a workspace root, or a saved relative path. Only Windows treats backslashes as separators. */
+export function workspaceRelativePath(root: string, suffix: string) {
+    if (suffix.includes('\\') && /^(?:[a-z]:[\\/]|\\\\|\/\/)/i.test(root)) suffix = suffix.replaceAll('\\', '/')
+    return suffix.startsWith('/') ? suffix.slice(1) : suffix
+}
+
 /** Last path segment (either separator); with `omitExtension`, drops the extension (a leading dot is not one). */
 export function fileNameFromPath(path: PossiblyRef<string>, omitExtension = false) {
     const p = unref(path)

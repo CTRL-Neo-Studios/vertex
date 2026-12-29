@@ -15,7 +15,8 @@ const root = resolve(import.meta.dirname, '../..')
 const site = join(root, '.output/public')
 const lab = realpathSync(mkdtempSync(join(tmpdir(), 'vertex-window-')))
 const native = join(lab, 'src-tauri')
-const id = `dev.vertex.window.${crypto.randomUUID()}`
+// Each segment of the Linux single-instance D-Bus name must start with a non-digit.
+const id = `dev.vertex.window.probe${crypto.randomUUID()}`
 const mac = process.platform === 'darwin'
 const windows = process.platform === 'win32'
 const data = join(mac ? join(homedir(), 'Library/Application Support') : windows ? process.env.APPDATA : process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), id)
