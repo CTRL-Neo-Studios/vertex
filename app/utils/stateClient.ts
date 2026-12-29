@@ -16,6 +16,8 @@ export const StateCommand = {
     sessionsRemove: 'sessions_remove',
     settingsGet: 'settings_get',
     settingsSet: 'settings_set',
+    appearanceUpdate: 'appearance_update',
+    exportTheme: 'export_theme',
     trustGet: 'trust_get',
     trustSet: 'trust_set',
     trustRevoke: 'trust_revoke',
@@ -55,6 +57,13 @@ export const stateClient = {
     setSettings: (settings: AppSettings) => invoke(StateCommand.settingsSet, {settings}),
     onSettingsChanged: (cb: (settings: Partial<AppSettings>) => void): Promise<UnlistenFn> =>
         listen<Partial<AppSettings>>(StateEvent.settingsChanged, e => cb(e.payload)),
+
+    /** Settings only. Round-trip the unmodified snapshot, not a serialization of the normalized mirror. */
+    captureAppearance: (root: string | null) => invoke<string>(StateCommand.appearanceUpdate, {root, edit: null}),
+    saveAppearance: (root: string | null, base: string, updates: [string, unknown][]) =>
+        invoke(StateCommand.appearanceUpdate, {root, edit: {base, updates}}),
+    /** One native Save dialog, no lasting file grant. `false` on cancellation. */
+    exportTheme: (design: object, title: string) => invoke<boolean>(StateCommand.exportTheme, {design, title}),
 
     /** Raw `trust.json`; normalise with `defaultTrustRecords`. */
     getTrust: () => invoke<unknown>(StateCommand.trustGet),

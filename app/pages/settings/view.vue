@@ -72,6 +72,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                 <SettingsRow setting="fileConfig.updateLinks" :label="t('app.settings.view.updateLinks')" :description="t('app.settings.view.updateLinksDescription')" :info="t('app.settings.view.updateLinksInfo')">
                     <USelect
                         :model-value="scope.value('fileConfig.updateLinks')"
+                        :aria-label="t('app.settings.view.updateLinks')"
                         :items="updateLinksItems"
                         class="w-52"
                         @update:model-value="scope.set({'fileConfig.updateLinks': $event})"
@@ -80,6 +81,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                 <SettingsRow setting="fileConfig.deletedFiles" :label="t('app.settings.view.deletedFiles')" :description="t('app.settings.view.deletedFilesDescription')" :info="t('app.settings.view.deletedFilesInfo')">
                     <USelect
                         :model-value="scope.value('fileConfig.deletedFiles')"
+                        :aria-label="t('app.settings.view.deletedFiles')"
                         :items="deletedFilesItems"
                         class="w-52"
                         @update:model-value="scope.set({'fileConfig.deletedFiles': $event})"
@@ -88,6 +90,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                 <SettingsRow setting="fileConfig.attachmentsFolder" :label="t('app.settings.view.attachmentsFolder')" :description="t('app.settings.view.attachmentsFolderDescription')" :info="t('app.settings.view.attachmentsFolderInfo')">
                     <UInput
                         :model-value="scope.value('fileConfig.attachmentsFolder')"
+                        :aria-label="t('app.settings.view.attachmentsFolder')"
                         :placeholder="t('app.settings.view.attachmentsFolderTop')"
                         class="w-52"
                         @change="scope.set({'fileConfig.attachmentsFolder': folderPath($event)})"
@@ -103,6 +106,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                 <SettingsRow setting="viewConfig.editorPanel.showStatusBar" :label="t('app.settings.view.statusBar')" :description="t('app.settings.view.statusBarDescription')">
                     <USelect
                         :model-value="scope.value('viewConfig.editorPanel.showStatusBar')"
+                        :aria-label="t('app.settings.view.statusBar')"
                         :items="statusBarItems"
                         class="w-52"
                         @update:model-value="scope.set({'viewConfig.editorPanel.showStatusBar': $event})"
@@ -117,6 +121,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                 >
                     <USwitch
                         :model-value="scope.value(`viewConfig.editorPanel.${key}`)"
+                        :aria-label="t(`app.settings.view.${key}`)"
                         @update:model-value="scope.set({[`viewConfig.editorPanel.${key}`]: $event})"
                     />
                 </SettingsRow>
@@ -129,6 +134,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                 >
                     <USelect
                         :model-value="scope.value(`viewConfig.editorPanel.${key}`)"
+                        :aria-label="t(`app.settings.view.${key}`)"
                         :items="headerToolsItems"
                         class="w-52"
                         @update:model-value="scope.set({[`viewConfig.editorPanel.${key}`]: $event})"

@@ -52,27 +52,21 @@ const shownTitle = computed(() => nestedTitle.value?.text ?? props.title ?? t('a
             <slot/>
         </fieldset>
     </template>
-    <div v-else class="relative w-full h-screen overflow-hidden">
-        <!-- Header over the content, which fades out under it as a note does under its header. -->
-        <div class="absolute inset-x-0 top-0 z-10 bg-linear-to-b from-default from-60% to-transparent" data-tauri-drag-region>
-            <div class="px-6 pt-4 pb-6" data-tauri-drag-region>
-                <div class="flex items-center justify-between gap-2" data-tauri-drag-region>
-                    <div class="flex items-center gap-1 min-w-0" data-tauri-drag-region>
-                        <span class="contents" :data-settings-header="`${id}-leading`"/>
-                        <slot name="header-leading"/>
-                        <h1 class="font-semibold select-none truncate">{{ shownTitle }}</h1>
-                    </div>
-                    <div class="flex items-center gap-2 h-8">
-                        <span class="contents" :data-settings-header="`${id}-trailing`"/>
-                        <slot name="header-trailing"/>
-                    </div>
-                </div>
+    <div v-else class="flex h-full min-h-0 flex-col bg-default">
+        <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-3" data-tauri-drag-region>
+            <div class="flex items-center gap-1 min-w-0" data-tauri-drag-region>
+                <span class="contents" :data-settings-header="`${id}-leading`"/>
+                <slot name="header-leading"/>
+                <h1 class="font-semibold text-highlighted select-none truncate focus:outline-none" tabindex="-1" data-settings-heading>{{ shownTitle }}</h1>
             </div>
-        </div>
+            <div class="flex items-center flex-wrap gap-2 min-h-8">
+                <span class="contents" :data-settings-header="`${id}-trailing`"/>
+                <slot name="header-trailing"/>
+            </div>
+        </header>
 
-        <!-- Scrollable content: under the header, with room at the bottom. -->
-        <UScrollArea class="h-full w-full" orientation="vertical">
-            <div class="px-6 pt-18 pb-24">
+        <UScrollArea class="min-h-0 flex-1 w-full" orientation="vertical">
+            <div class="mx-auto w-full min-w-0 max-w-5xl px-4 pt-1 pb-16">
                 <UAlert
                     v-if="locked"
                     class="mb-4"
@@ -82,7 +76,6 @@ const shownTitle = computed(() => nestedTitle.value?.text ?? props.title ?? t('a
                     :title="$t('app.settings.scope.globalOnlyPage')"
                     :actions="[{label: $t('app.settings.scope.editUser'), color: 'neutral', variant: 'outline', onClick: () => scope.open(null)}]"
                 />
-                <!-- `min-w-0`: a fieldset is as wide as its content at least, and a row's one-line description doesn't wrap. -->
                 <fieldset class="min-w-0" :disabled="locked" :class="locked && 'opacity-60'">
                     <slot/>
                 </fieldset>

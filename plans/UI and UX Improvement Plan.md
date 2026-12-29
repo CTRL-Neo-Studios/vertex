@@ -1,6 +1,6 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX4 implemented and checked on macOS, 29 Dec.** B remains the default. Physical input and other desktop checks remain. UX5 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+28 Dec 2026. **UX5 implemented and checked on macOS, 29 Dec.** B remains the default. Physical input and other desktop checks remain. UX6 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -418,10 +418,58 @@ No new standalone browser or other OS timings.
   Try a spacious manuscript and compact technical workspace first; names and styling follow UX1.
 
 ### Acceptance
-- [ ] Search for a plugin field in English and Chinese, jump to the exact row, change scope and return. Test a
+- [x] Search for a plugin field in English and Chinese, jump to the exact row, change scope and return. Test a
   disabled plugin, locked setting, failed save and concurrent change while previewing. No silent overwrite.
-- [ ] Mix the typography from one preset with another's layout, pin a palette, try all three switching policies,
+- [x] Mix the typography from one preset with another's layout, pin a palette, try all three switching policies,
   cancel, apply, restart and reset. Two workspaces can look different. A new user can finish without opening CSS.
+
+### UX5 results · 29 Dec 2026
+
+[Before: UX4 Settings](assets/ux4/theme-settings.webp) · [Gallery](assets/ux5/appearance-gallery.webp) ·
+[Mix and live preview](assets/ux5/appearance-mix.webp) · [Conflict](assets/ux5/appearance-conflict.webp) ·
+[Contrast](assets/ux5/design-colors.webp) · [Tab arrangement](assets/ux5/design-layout.webp) ·
+[Snippets](assets/ux5/appearance-snippets.webp)
+
+`node scripts/ux1/run.mjs --record --settings` used a disposable macOS app identity, synthetic settings,
+the built Navigator and three launches on the same origin. Native WebKit windows, dispatched keys and clicks.
+
+- [Chinese search in English](assets/ux5/settings-search.webp) and English search in Chinese landed on
+  [Canvas → Content zoom threshold](assets/ux5/settings-chinese.webp). Switching scope kept the query.
+  Disabled Now Playing led to its switch, not a dead field. Automatic updates were locked in the workspace
+  and editable in User. At 600 × 360, Back from [detail](assets/ux5/settings-detail.webp) restored the
+  [list](assets/ux5/settings-list.webp), scroll position and focus, or the highlighted result.
+- The sample editor updated Outline; clicking the heading returned to its position. Escape restored the
+  menu trigger. Cancel and switching scope removed the preview without a write. A read-only directory
+  kept the draft available for retry. A competing radius change survived a rejected Apply.
+- Mixed Manuscript typography and Technical navigation, pinned the stock palette, remembered Choose parts,
+  switched with Keep and Author, and restored the previous mix. Named a copy, rejected bad contrast, set
+  a right rail, reordered controls and tab parts, added a field, reset Motion alone and reopened the copy
+  after a full reset. Advanced stayed closed for this path. Snippet precedence followed order, switches and
+  the CSS pause. The v1 serializer and native JSON writer were tested separately, not the system Save dialog.
+- Killed the isolated process during a new preview. Both settings files were byte-identical to their
+  pre-preview contents. On relaunch, [Estuary](assets/ux5/applied-estuary.webp) used a left rail and 28 px
+  controls; [Harbour](assets/ux5/applied-harbour.webp) used top tabs and 36 px controls. Both followed
+  the User editor at 36 rem. Harbour kept its dark mode and square corners but not its untrusted CSS or preset.
+
+**macOS arm64 WebKit, ms**, one B sample per size with `--record` and `--record --large`, as in UX1.
+
+| Notes | Reopen | First focus / result | Warm focus / result | Typing p95 | Left reversal p95 / max | Right reversal p95 / max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 562 | 45 / 152 | 42 / 156 | 17 | 18 / 19 | 18 / 18 |
+| 10,000 | 1166 | 78 / 201 | 67 / 183 | 21 | 22 / 26 | 18 / 19 |
+
+Compared with UX1 B, warm results took 18 / 24 ms longer; typing p95 was 8 / 5 ms lower. The large
+left reversal p95 rose 4 ms. Full close/open used one text width per direction with 0 / 1 px drift;
+large-vault full opening reached 45 ms p95. Host CPU advanced 10 / 0 ms in one idle second (10 ms
+resolution, excludes WebKit). Only the caret blink remained; no additional frame requests, mounted test
+view or hidden tree. WebKit long-task entries were unavailable.
+
+[Smoke cases 158–162](../SMOKE.md) · [User guide](../Concepts%20and%20Structures.md#appearance-and-recovery) ·
+[Preset contract](../packages/vertex-plugin/docs/ui.md#theme-presets-v1). 201 focused tests, 30 Rust tests,
+scoped lint and SDK typecheck/build passed. App typecheck still reports seven existing `@type32/latex2vue`
+diagnostics. Desktop checks passed for Settings, 150% text, maximize/restore, tabs and Files. Recovery,
+reduced-motion panel behavior and zoomed menus passed in the recorder. Physical input, OS Save, screen
+reader announcements, system-wide reduced motion, Windows and Linux remain manual. No browser timings.
 
 ## UX6: Share, install and update themes
 

@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import {RADIUSES, useAppTheme} from "~/composables/app/useAppTheme";
+import {RADIUSES} from "~/composables/app/useAppTheme";
 
 /** Radius stops as buttons, each drawn with its own corner so the choice is visible before it is made. */
-const {theme, update} = useAppTheme()
+const radius = defineModel<number>({required: true})
 </script>
 
 <template>
     <UToggleGroup
         :items="RADIUSES.map(r => ({ value: r, square: true, 'aria-label': `${r}rem` }))"
-        :model-value="theme.roundedRadius"
+        :model-value="radius"
         size="sm"
         variant="outline"
         active-variant="subtle"
-        @update:model-value="v => RADIUSES.includes(v as never) && update({ roundedRadius: v as number })"
+        @update:model-value="v => typeof v === 'number' && RADIUSES.includes(v) && (radius = v)"
     >
         <template #default="{ item }">
             <UTooltip :text="`${item.value}rem`">

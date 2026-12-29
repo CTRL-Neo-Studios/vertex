@@ -1,0 +1,35 @@
+import {EditorView} from '@codemirror/view'
+
+// The caller has selected a preset in disposable Settings. All text stays in the sample editor.
+export default async function gallery({find, frame, until, key, check, shot, reachable}) {
+    const content = () => find('[data-theme-editor] .cm-content')
+    const heading = () => find('[data-theme-plugin] [data-heading="2"]')
+    const trigger = () => find('[data-theme-overlay]')
+    const popover = () => find('[data-theme-popover]')
+    await until(() => content() && heading() && trigger(), 'live preview and Outline')
+    const view = EditorView.findFromDOM(content())
+    const original = view.state.doc.toString()
+    const from = original.indexOf('## ') + 3
+    check(from >= 3 && content().isContentEditable && content().getAttribute('aria-label'), 'missing editable sample or heading')
+    view.dispatch({changes: {from, insert: 'East '}, userEvent: 'input.type'})
+    await until(() => heading()?.textContent.includes('East '), 'Outline follows the edited heading')
+    heading().scrollIntoView({block: 'center'})
+    await frame()
+    check(reachable(heading()), 'preview heading clipped')
+    heading().click()
+    await until(() => document.activeElement === view.contentDOM && view.hasFocus === document.hasFocus() && view.state.selection.main.head === from - 3, 'Outline jumps back to the editor')
+    find('[data-theme-preview]').scrollIntoView({block: 'center'})
+    await frame()
+    check(reachable(trigger()), 'sample menu clipped')
+    trigger().focus()
+    trigger().click()
+    await until(() => reachable(find('[data-theme-reset]')), 'sample popover')
+    await shot('theme-preview')
+    key('Escape')
+    await until(() => !popover() && document.activeElement === trigger(), 'Escape restores the sample trigger')
+    check(view.state.doc.toString().includes('East '), 'dismissing menu discarded sample text')
+    trigger().click()
+    await until(() => reachable(find('[data-theme-reset]')), 'reopen sample menu')
+    find('[data-theme-reset]').click()
+    await until(() => !popover() && view.state.doc.toString() === original && heading() && !heading().textContent.includes('East '), 'sample reset')
+}

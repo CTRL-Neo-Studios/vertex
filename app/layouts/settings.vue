@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {NavigationMenuItem} from "#ui/components/NavigationMenu.vue";
+import type {CommandPaletteItem, NavigationMenuItem} from "@nuxt/ui";
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {SplitterGroup, SplitterPanel, SplitterResizeHandle} from "reka-ui";
 import {Routes} from "#shared/constants/app";
@@ -16,7 +16,7 @@ import {settingsSearchGroups} from "~/utils/settingsSearch";
 import {settingsIndex} from "#build/settings-index.mjs";
 import {platform} from "@tauri-apps/plugin-os";
 
-const {t, te, locale} = useI18n()
+const {t, te, locale, loadLocaleMessages} = useI18n()
 const $route = useRoute()
 const scope = useSettingsScope()
 const {appSessions} = useAppSessions()
@@ -24,17 +24,24 @@ const {appSessions} = useAppSessions()
 const navPages = computed(() => [...settingsPages.items.values()].map(def => ({def, owner: contributionPlugin(def)})))
 const navPlugins = computed(() => scopeEntries().map(entry => ({entry, on: pluginEnabled(entry.manifest, scope.effective.value?.plugins.enabled ?? {})})))
 
-/** Vertex's own pages, then Core plugins and Community plugins (`pluginNavGroups`), each group under its heading. */
+/** Keep the original routes and plugin groups, but put related tasks together. */
 const links = computed<NavigationMenuItem[][]>(() => {
     const {core, community} = pluginNavGroups(navPages.value, navPlugins.value, {t, locale: locale.value, base: Routes.settings, path: $route.path})
     return [
         [
-            {label: t('app.settings.nav.about'), icon: 'i-lucide-info', to: Routes.settings},
-            {label: t('app.settings.nav.general'), icon: 'i-lucide-settings', to: `${Routes.settings}/general`},
+            {label: t('app.settings.navigation.personalize'), type: 'label'},
             {label: t('app.settings.nav.theme'), icon: 'i-lucide-palette', to: `${Routes.settings}/theme`},
             {label: t('app.settings.nav.view'), icon: 'i-lucide-layout-grid', to: `${Routes.settings}/view`},
-            {label: t('app.settings.nav.trust'), icon: 'i-lucide-shield-check', to: `${Routes.settings}/trust`},
+        ],
+        [
+            {label: t('app.settings.navigation.manage'), type: 'label'},
             {label: t('app.settings.nav.plugins'), icon: 'i-lucide-puzzle', to: `${Routes.settings}/plugins`, active: $route.path === `${Routes.settings}/plugins`},
+            {label: t('app.settings.nav.trust'), icon: 'i-lucide-shield-check', to: `${Routes.settings}/trust`},
+        ],
+        [
+            {label: t('app.settings.navigation.application'), type: 'label'},
+            {label: t('app.settings.nav.general'), icon: 'i-lucide-settings', to: `${Routes.settings}/general`},
+            {label: t('app.settings.nav.about'), icon: 'i-lucide-info', to: Routes.settings, exact: true},
         ],
         ...[{label: t('app.settings.plugins.core'), items: core}, {label: t('app.settings.plugins.community'), items: community}]
             .filter(group => group.items.length)
@@ -52,94 +59,213 @@ const scopes = computed(() => {
         ...[...roots].map(root => ({label: fileNameFromPath(root), value: root, icon: 'i-lucide-folder'})),
     ]
 })
-const choose = (root: string | null) => scope.open(root === USER ? null : root).catch(e => console.error('[settings] could not open scope', e))
+const scopeError = ref(false)
+async function choose(root: string | null) {
+    const next = root === USER ? null : root
+    scopeError.value = false
+    try {
+        await scope.open(next)
+    } catch (error) {
+        if (scope.root.value === next) scopeError.value = true
+        console.error('[settings] could not open scope', error)
+    }
+}
+
+const narrow = useMediaQuery('(max-width: 767px)')
+const settingsListVisible = useState('settingsListVisible', () => false)
+const detailOnly = computed(() => narrow.value && !settingsListVisible.value)
+const list = useTemplateRef('list')
+const nav = useTemplateRef('nav')
+const term = ref('')
+const selected = shallowRef<CommandPaletteItem | null>(null)
+const searching = computed(() => !!term.value.trim())
+const searchInput = () => list.value?.querySelector<HTMLInputElement>('[data-settings-search] input')
+const inputProps = computed(() => ({size: 'sm', variant: 'outline', 'aria-label': t('app.settings.search.placeholder')} as const))
+const heading = () => document.querySelector<HTMLElement>('[data-settings-heading]')
+
+/** Keep the same list, including the palette's query and highlighted result, behind a narrow detail. */
+let origin: {link: HTMLAnchorElement, viewport: HTMLElement, top: number} | undefined
+watch(narrow, compact => {
+    settingsListVisible.value = compact && (searching.value || !!list.value?.contains(document.activeElement))
+    if (!compact) origin = undefined
+})
+watch(term, () => { selected.value = null })
+function openLink(event: MouseEvent) {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]')
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (!narrow.value) {
+        term.value = ''
+        return
+    }
+    const viewport = link.closest<HTMLElement>('[data-slot="viewport"]') ?? nav.value!
+    origin = {link, viewport, top: viewport.scrollTop}
+    settingsListVisible.value = false
+    nextTick(() => heading()?.focus({preventScroll: true}))
+}
+
+async function showList(search = false) {
+    settingsListVisible.value = narrow.value
+    await nextTick()
+    if (search) return searchInput()?.focus()
+    const row = origin?.link.isConnected ? origin.link : nav.value?.querySelector<HTMLElement>('a[aria-current="page"]')
+    const target = searching.value ? searchInput() : row ?? searchInput()
+    target?.focus({preventScroll: true})
+    if (origin?.viewport.isConnected) origin.viewport.scrollTop = origin.top
+    row?.scrollIntoView({block: 'nearest'})
+}
+
+defineShortcuts({meta_f: {usingInput: true, handler: () => showList(true)}})
+watch(() => $route.path, () => {
+    if (detailOnly.value) heading()?.focus({preventScroll: true})
+}, {flush: 'post'})
 
 const unlisten: (() => void)[] = []
-onBeforeUnmount(() => unlisten.forEach(stop => stop()))
+onBeforeUnmount(() => {
+    settingsListVisible.value = false
+    unlisten.forEach(stop => stop())
+})
 onMounted(async () => {
+    // Nuxt loads locales on demand. Search should also know the language not currently on screen.
+    void loadLocaleMessages(locale.value === 'en' ? 'zh-CN' : 'en')
     await choose(typeof $route.query.scope === 'string' ? $route.query.scope : null)
     // Settings opened again from another window: switch to that window's scope, and to the page it asked for.
     const window = getCurrentWebviewWindow()
     unlisten.push(await window.listen<string | null>(SETTINGS_SCOPE_EVENT, e => choose(e.payload)))
-    unlisten.push(await window.listen<string>(SETTINGS_ROUTE_EVENT, e => void navigateTo(e.payload)))
+    unlisten.push(await window.listen<string>(SETTINGS_ROUTE_EVENT, e => {
+        settingsListVisible.value = false
+        term.value = ''
+        origin = undefined
+        void navigateTo(e.payload)
+    }))
 })
 
-/**
- * Settings search (Settings Plan, U7): while there's a query, its results replace the nav, grouped by page and matched
- * in the UI's language and in English. ⌘F focuses it; Esc clears it; Enter opens the highlighted result.
- */
-const term = ref('')
 const mac = platform() === 'macos'
 const mod = mac ? '⌘' : 'Ctrl'
-const translate = (key: string, english = false) => (te(key, english ? 'en' : undefined) ? t(key, {mod}, english ? {locale: 'en'} : {}) : key)
-const searchGroups = computed(() => (term.value.trim()
-    ? settingsSearchGroups(settingsIndex, {t: key => translate(key), en: key => translate(key, true), pages: navPages.value, plugins: navPlugins.value, base: Routes.settings})
-        .map(group => ({...group, items: group.items.map(item => ({...item, onSelect: () => (term.value = '')}))}))
-    : []))
-defineShortcuts({meta_f: () => document.querySelector<HTMLInputElement>('[data-settings-search] input')?.focus()})
+const translate = (key: string, language = locale.value) => te(key, language) ? t(key, {mod}, {locale: language}) : key
+const searchGroups = computed(() => searching.value ? settingsSearchGroups(settingsIndex, {
+    t: key => translate(key),
+    alias: key => translate(key, locale.value === 'en' ? 'zh-CN' : 'en'),
+    pages: navPages.value,
+    plugins: navPlugins.value,
+    base: Routes.settings,
+}) : [])
 
-/** A result opened its page with `find` (and `in`, its section): that row, or section, scrolled to and marked. */
-watch(() => [$route.path, $route.query.find, $route.query.in], async ([, find, within]) => {
+/** Wait for lazy plugin content, but never let an abandoned search redirect a later navigation. */
+watch(() => $route.fullPath, async (_, __, onCleanup) => {
+    const {find, in: within, field} = $route.query
     if (typeof find !== 'string') return
-    const selector = (attr: string, text: string) => `[${attr}=${JSON.stringify(text)}]`
-    let target: Element | null = null
-    for (let tries = 0; tries < 40 && !target; tries++) {
-        const scopeEl = typeof within === 'string' ? document.querySelector(selector('data-settings-title', within)) : document
-        target = scopeEl?.querySelector(selector('data-settings-label', find)) ?? document.querySelector(selector('data-settings-title', find))
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
+    await nextTick()
+    const selector = (attr: string, text: string) => `[${attr}="${CSS.escape(text)}"]`
+    let target: HTMLElement | null = null
+    for (let tries = 0; tries < 40 && !cancelled && !target; tries++) {
+        if (typeof field === 'string') {
+            target = document.querySelector(selector('data-plugin-field', field))
+        } else if (typeof within === 'string') {
+            target = document.querySelector(`${selector('data-settings-title', within)} ${selector('data-settings-label', find)}`)
+        } else {
+            target = document.querySelector(`${selector('data-settings-title', find)}, ${selector('data-settings-label', find)}`)
+        }
         if (!target) await new Promise(r => setTimeout(r, 75))
     }
-    void navigateTo({path: $route.path, query: {...$route.query, find: undefined, in: undefined}}, {replace: true})
-    if (!target) return
-    target.scrollIntoView({block: 'center', behavior: 'smooth'})
-    target.classList.add('ring-2', 'ring-primary')
-    setTimeout(() => target.classList.remove('ring-2', 'ring-primary'), 1600)
+    if (cancelled) return
+    void navigateTo({path: $route.path, query: {...$route.query, find: undefined, in: undefined, field: undefined}}, {replace: true})
+    if (!target || settingsListVisible.value) return
+    for (let parent = target.closest('details:not([open])'); parent; parent = parent.parentElement?.closest('details:not([open])') ?? null) {
+        parent.setAttribute('open', '')
+    }
+    target.focus({preventScroll: true})
+    target.scrollIntoView({block: 'center'})
+    const mark = target.classList
+    mark.add('ring-2', 'ring-primary')
+    setTimeout(() => mark.remove('ring-2', 'ring-primary'), 1600)
 }, {immediate: true})
 </script>
 
 <template>
     <div class="w-full h-screen max-h-screen overflow-hidden">
         <!-- The sidebar's width is kept (`localStorage`) for every Settings window. -->
-        <SplitterGroup direction="horizontal" auto-save-id="vertex-settings-sidebar" class="w-full h-full">
-            <!-- Sidebar -->
-            <SplitterPanel id="settings-sidebar" :order="0" :default-size="25" :min-size="15" :max-size="45" class="bg-submuted h-full overflow-hidden flex flex-col" data-tauri-drag-region>
-                <div v-if="mac" class="h-(--ui-header-height) shrink-0" data-tauri-drag-region/>
-
-                <div class="w-full flex-1 min-h-0 overflow-y-auto px-4 pb-12">
-                    <!-- The scope stays at the top; the nav fades out under it as it scrolls, as a note does under its header. -->
-                    <!-- `pt-1`: the scroll area clips at its top edge, and the focused field's ring sits outside its border. -->
-                    <div class="sticky top-0 z-10 bg-submuted pt-1 pb-1 space-y-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-linear-to-b after:from-submuted after:to-transparent">
-                        <UCommandPalette
-                            v-model:search-term="term"
-                            :groups="searchGroups"
-                            :autofocus="false"
-                            :placeholder="t('app.settings.search.placeholder')"
-                            :fuse="{fuseOptions: {keys: ['label', 'suffix', 'also'], ignoreLocation: true, threshold: 0.2}, resultLimit: 50, matchAllWhenSearchEmpty: false}"
-                            :input="{size: 'sm', variant: 'soft'}"
-                            :ui="{root: 'bg-transparent divide-y-0', input: '[&>input]:h-8 border-0 px-0', content: term ? 'max-h-[calc(100vh-11rem)] overflow-y-auto' : 'hidden', group: 'p-0', item: 'px-1.5'}"
-                            data-settings-search
-                            @keydown.esc="term = ''"
-                        >
-                            <template #empty>
-                                <p class="py-3 text-xs text-muted text-center">{{ t('app.settings.search.noResults') }}</p>
-                            </template>
-                        </UCommandPalette>
-                        <UFormField v-show="!term" :label="t('app.settings.scope.label')" size="xs">
-                            <UTooltip :text="t('app.settings.scope.help')" :delay-duration="100" :content="{side: 'right'}">
-                                <USelect
-                                    class="w-full"
-                                    size="sm"
-                                    :items="scopes"
-                                    :model-value="scope.root.value ?? USER"
-                                    :icon="scope.root.value ? 'i-lucide-folder' : 'i-lucide-user'"
-                                    @update:model-value="choose($event as string)"
-                                />
-                            </UTooltip>
-                        </UFormField>
+        <SplitterGroup direction="horizontal" auto-save-id="vertex-settings-sidebar" :class="narrow && 'flex-col!'">
+            <SplitterPanel
+                id="settings-sidebar" :order="0" :default-size="25" :min-size="15" :max-size="45"
+                class="flex flex-col bg-submuted px-3"
+                :class="narrow ? (detailOnly ? 'flex-none!' : 'flex-1!') : 'min-w-48'"
+                data-tauri-drag-region
+            >
+                <div v-if="mac && !narrow" class="h-(--ui-header-height) shrink-0" data-tauri-drag-region/>
+                <div
+                    class="flex shrink-0 items-center gap-2 py-2"
+                    :class="narrow ? mac && 'ps-20' : 'flex-wrap'"
+                    data-tauri-drag-region
+                >
+                    <UButton
+                        v-if="detailOnly"
+                        data-settings-back
+                        icon="i-lucide-chevron-left"
+                        color="neutral"
+                        variant="ghost"
+                        size="sm"
+                        :label="t('app.settings.navigation.back')"
+                        @click="showList()"
+                    />
+                    <div class="flex gap-1.5 items-center text-xs font-medium text-toned" :class="!narrow && 'w-full'" data-tauri-drag-region>
+                        <span v-if="!detailOnly" data-tauri-drag-region>{{ t('app.settings.scope.label') }}</span>
+                        <SettingsInfo :text="t('app.settings.scope.help')" :subject="t('app.settings.scope.label')"/>
                     </div>
-                    <div v-show="!term">
+                    <div v-if="narrow" class="min-w-14 flex-1 self-stretch" data-tauri-drag-region/>
+                    <USelect
+                        data-settings-scope
+                        :class="narrow ? 'w-56 min-w-0' : 'w-full'"
+                        size="sm"
+                        :items="scopes"
+                        :model-value="scope.root.value ?? USER"
+                        :aria-label="t('app.settings.scope.label')"
+                        :title="scope.root.value ?? t('app.settings.scope.user')"
+                        :icon="scope.root.value ? 'i-lucide-folder' : 'i-lucide-user'"
+                        @update:model-value="choose($event as string)"
+                    />
+                </div>
+                <UAlert
+                    v-if="scopeError && !scope.loaded.value"
+                    color="error"
+                    variant="soft"
+                    :title="t('app.settings.navigation.unavailable')"
+                    :actions="[{label: t('app.settings.navigation.retry'), onClick: () => choose(scope.root.value)}]"
+                />
+                <div ref="list" v-show="!detailOnly" class="flex min-h-0 flex-1 flex-col gap-2 pt-1" @click="openLink">
+                    <UCommandPalette
+                        v-model:search-term="term"
+                        :model-value="detailOnly ? null : selected"
+                        by="id"
+                        selection-behavior="replace"
+                        :groups="searchGroups"
+                        :autofocus="false"
+                        :placeholder="t('app.settings.search.placeholder')"
+                        :fuse="{fuseOptions: {keys: ['label', 'suffix', 'also'], ignoreLocation: true, threshold: 0.2}, resultLimit: 50, matchAllWhenSearchEmpty: false}"
+                        :input="inputProps"
+                        :ui="{
+                            root: 'bg-transparent divide-y-0 gap-2',
+                            input: 'shrink-0 [&>input]:h-8',
+                            content: searching ? 'min-h-0' : 'hidden',
+                            group: 'p-0 py-1',
+                            item: 'px-1.5',
+                            itemLabel: 'whitespace-normal wrap-anywhere',
+                            itemLabelSuffix: 'block text-xs text-muted',
+                        }"
+                        data-settings-search
+                        @update:model-value="selected = $event"
+                        @keydown.esc="term = ''"
+                    >
+                        <template #empty>
+                            <p class="py-3 text-xs text-muted text-center">{{ t('app.settings.search.noResults') }}</p>
+                        </template>
+                    </UCommandPalette>
+                    <div ref="nav" v-show="!searching" class="flex-1 min-h-0 overflow-y-auto pb-8" data-settings-nav>
                         <UNavigationMenu
-                            class="mt-3"
                             :items="links"
+                            :aria-label="t('app.settings.title')"
+                            :ui="{label: 'text-muted font-medium', linkLabel: 'whitespace-normal wrap-anywhere', link: 'py-2'}"
                             orientation="vertical"
                             tooltip
                             popover
@@ -148,11 +274,17 @@ watch(() => [$route.path, $route.query.find, $route.query.in], async ([, find, w
                 </div>
             </SplitterPanel>
             <SplitterResizeHandle
+                v-show="!narrow"
+                :disabled="narrow"
+                :aria-label="t('app.settings.navigation.resize')"
                 class="relative shrink-0 w-px bg-default transition-colors data-[state=hover]:bg-primary data-[state=drag]:bg-primary after:absolute after:inset-y-0 after:-inset-x-1.5 cursor-ew-resize"
             />
 
-            <!-- Content area (non-scrollable container) -->
-            <SplitterPanel id="settings-content" :order="1" :min-size="40" class="h-screen">
+            <SplitterPanel
+                id="settings-content" v-show="!settingsListVisible" :order="1" :min-size="40"
+                class="min-h-0 min-w-0" :class="narrow && 'flex-1!'"
+                :inert="!scope.loaded.value"
+            >
                 <slot/>
             </SplitterPanel>
         </SplitterGroup>

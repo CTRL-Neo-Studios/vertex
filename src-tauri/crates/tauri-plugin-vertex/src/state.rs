@@ -135,6 +135,11 @@ pub fn write_atomic(path: &Path, value: &Value) -> Result<(), String> {
 /// Never truncate an existing temp file (or follow a link planted at its name).
 pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let _lock = lock_store(path, true)?;
+    replace_locked(path, bytes)
+}
+
+/// Caller holds the destination lock from before reading the value being replaced.
+fn replace_locked(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_file_name(format!(".vertex-{}.tmp", uuid::Uuid::new_v4()));
     let mut file = File::create_new(&tmp).map_err(|e| format!("{path:?}: {e}"))?;
     let written = file.write_all(bytes);
@@ -830,6 +835,28 @@ pub fn settings_get<R: Runtime>(
     Ok(settings)
 }
 
+fn check_programs<R: Runtime>(webview: &tauri::Webview<R>, state: &AppState, current: &Value, settings: &Value) -> Result<(), String> {
+    for pointer in state.program_settings.lock().map_err(|e| e.to_string())?.iter() {
+        let path = settings.pointer(pointer).and_then(Value::as_str).unwrap_or_default();
+        if !path.is_empty() && current.pointer(pointer).and_then(Value::as_str) != Some(path)
+            && !crate::reach::picked(webview.app_handle(), webview.label(), path)
+        {
+            return Err(format!("{path:?} wasn't picked in this window: choose the program in its dialog"));
+        }
+    }
+    Ok(())
+}
+
+fn settings_changed<R: Runtime>(app: &AppHandle<R>, state: &AppState, old: &Value, new: &Value) -> Result<(), String> {
+    if let Err(e) = changed(app, EVENT_SETTINGS_CHANGED, new) {
+        eprintln!("[settings] couldn't notify windows: {e}");
+    }
+    for f in state.settings_listeners.lock().map_err(|e| e.to_string())?.iter() {
+        f(old, new);
+    }
+    Ok(())
+}
+
 /// Saves the global settings, then runs the [`crate::api::on_settings_change`] callbacks with the old and new value
 /// before returning, so what they do (the AI plugin deleting stale keys) can't undo a call issued after this resolves.
 /// A new value of a program setting ([`crate::api::program_setting`]) must be a file picked in the saving window's
@@ -848,14 +875,7 @@ pub fn settings_set<R: Runtime>(
     let (old, new) = {
         let mut guard = state.settings.lock().map_err(|e| e.to_string())?;
         let current = loaded(&mut guard, || load_settings(&file))?;
-        for pointer in state.program_settings.lock().map_err(|e| e.to_string())?.iter() {
-            let path = settings.pointer(pointer).and_then(Value::as_str).unwrap_or_default();
-            if !path.is_empty() && current.pointer(pointer).and_then(Value::as_str) != Some(path)
-                && !crate::reach::picked(&app, webview.label(), path)
-            {
-                return Err(format!("{path:?} wasn't picked in this window: choose the program in its dialog"));
-            }
-        }
+        check_programs(&webview, &state, current, &settings)?;
         // The next settings save drops these records. Don't lose them if migration failed at launch.
         if current.pointer("/workflowConfig/trustedWorkspaces").is_some() {
             state.ensure_trust(&app)?;
@@ -863,13 +883,126 @@ pub fn settings_set<R: Runtime>(
         let old = commit(current, settings, |next| write_store(&file, &HashMap::from([(SETTINGS_ROOT, next)])))?;
         (old, current.clone())
     };
-    if let Err(e) = changed(&app, EVENT_SETTINGS_CHANGED, &new) {
-        eprintln!("[settings] couldn't notify windows: {e}");
+    settings_changed(&app, &state, &old, &new)
+}
+
+const APPEARANCE_KEYS: [&str; 2] = ["themeConfig", "advancedThemeConfig"];
+const APPEARANCE_CONFLICT: &str = "appearance_conflict";
+
+#[derive(serde::Deserialize)]
+pub(crate) struct AppearanceEdit {
+    base: String,
+    updates: Vec<(String, Value)>,
+}
+
+enum AppearanceResult {
+    Captured(String),
+    Saved(Value),
+}
+
+fn locked_object(path: &Path, exclusive: bool) -> Result<(Option<File>, Value), String> {
+    let Some(file) = lock_store(path, exclusive)? else { return Ok((None, Value::Object(Map::new()))) };
+    let value: Value = serde_json::from_reader(std::io::BufReader::new(&file)).map_err(|e| format!("{path:?}: {e}"))?;
+    if !value.is_object() {
+        return Err(format!("{path:?}: expected a settings object"));
     }
-    for f in state.settings_listeners.lock().map_err(|e| e.to_string())?.iter() {
-        f(&old, &new);
+    Ok((Some(file), value))
+}
+
+fn appearance_fields(settings: &Value) -> std::collections::BTreeMap<&'static str, &Value> {
+    APPEARANCE_KEYS.into_iter().filter_map(|key| settings.get(key).map(|value| (key, value))).collect()
+}
+
+/// One target per save. A workspace preview also depends on User, even if its patch touches only local keys.
+fn appearance_store(
+    file: &Path,
+    root: Option<&str>,
+    trusted: bool,
+    edit: Option<AppearanceEdit>,
+    check_user: impl FnOnce(&Value) -> Result<(), String>,
+) -> Result<AppearanceResult, String> {
+    let (_global_lock, mut store) = locked_object(file, edit.is_some() && root.is_none())?;
+    let user = store.get(SETTINGS_ROOT).filter(|v| v.is_object()).ok_or("User settings unavailable")?;
+    if root.is_some_and(|root| Path::new(root).components().any(|c| c == std::path::Component::ParentDir)) {
+        return Err("invalid workspace path".into());
     }
-    Ok(())
+    let workspace = root.map(workspace_settings_file).transpose()?;
+    let (_local_lock, mut local) = if let Some(path) = &workspace {
+        if path.is_symlink() || path.parent().unwrap().is_symlink() {
+            return Err("linked workspace settings".into());
+        }
+        locked_object(path, edit.is_some())?
+    } else {
+        (None, Value::Null)
+    };
+    // Keep the raw baseline opaque to JS: no defaults, numeric conversions or lost distinction between absent and null.
+    let base = serde_json::to_string(&(root, trusted, appearance_fields(user), appearance_fields(&local))).map_err(|e| e.to_string())?;
+    let Some(edit) = edit else { return Ok(AppearanceResult::Captured(base)) };
+    if edit.base != base {
+        return Err(APPEARANCE_CONFLICT.into());
+    }
+    let target = if workspace.is_some() { &mut local } else { &mut store[SETTINGS_ROOT] };
+    for (path, value) in edit.updates {
+        let key = path.split('.').next().unwrap();
+        if !APPEARANCE_KEYS.contains(&key) || path.split('.').count() > 32 {
+            return Err("expected an appearance setting".into());
+        }
+        if workspace.is_some() && !trusted && key == "advancedThemeConfig" && !value.is_null() {
+            return Err("advanced appearance requires a trusted workspace".into());
+        }
+        set_setting_path(target, &path, value)?;
+    }
+    let (path, data) = if let Some(path) = &workspace {
+        std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        (path.as_path(), &local)
+    } else {
+        check_user(&store[SETTINGS_ROOT])?;
+        (file, &store)
+    };
+    replace_locked(path, &serde_json::to_vec_pretty(data).map_err(|e| e.to_string())?)?;
+    Ok(AppearanceResult::Saved(if workspace.is_some() { local } else { store[SETTINGS_ROOT].take() }))
+}
+
+/// Settings only. With no edit, capture the same raw fields the conditional write will compare.
+#[tauri::command]
+pub(crate) fn appearance_update<R: Runtime>(
+    app: AppHandle<R>,
+    webview: tauri::Webview<R>,
+    state: tauri::State<'_, AppState>,
+    root: Option<String>,
+    edit: Option<AppearanceEdit>,
+) -> Result<Option<String>, String> {
+    let file = store_path(&app, SETTINGS_FILE)?;
+    let mut guard = state.settings.lock().map_err(|e| e.to_string())?;
+    if let Some(root) = root {
+        let mut cache = state.workspace.lock().map_err(|e| e.to_string())?;
+        let result = state.with_trust(&app, |trust| {
+            appearance_store(&file, Some(&root), folder_trusted(trust, &root), edit, |_| Ok(()))
+        }, false)?;
+        match result {
+            AppearanceResult::Captured(base) => return Ok(Some(base)),
+            AppearanceResult::Saved(local) => cache.insert(root.clone(), local),
+        };
+        drop(cache);
+        drop(guard);
+        if let Err(e) = workspace_changed(&app, &root) {
+            eprintln!("[settings] couldn't notify workspace: {e}");
+        }
+    } else {
+        let current = loaded(&mut guard, || load_settings(&file))?;
+        if edit.is_some() && current.pointer("/workflowConfig/trustedWorkspaces").is_some() {
+            state.ensure_trust(&app)?;
+        }
+        let result = appearance_store(&file, None, false, edit, |next| check_programs(&webview, &state, current, next))?;
+        let new = match result {
+            AppearanceResult::Captured(base) => return Ok(Some(base)),
+            AppearanceResult::Saved(new) => new,
+        };
+        let old = std::mem::replace(current, new.clone());
+        drop(guard);
+        settings_changed(&app, &state, &old, &new)?;
+    }
+    Ok(None)
 }
 
 #[tauri::command]
@@ -1046,6 +1179,108 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         test(&dir);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn appearance_base(file: &Path, root: Option<&str>, trusted: bool) -> String {
+        let AppearanceResult::Captured(base) = appearance_store(file, root, trusted, None, |_| Ok(())).unwrap()
+        else { panic!("capture wrote the settings") };
+        base
+    }
+
+    fn edit(base: &str, updates: &[(&str, Value)]) -> Option<AppearanceEdit> {
+        Some(AppearanceEdit {
+            base: base.into(),
+            updates: updates.iter().map(|(key, value)| (key.to_string(), value.clone())).collect(),
+        })
+    }
+
+    #[test]
+    fn appearance_user_compares_raw_fields_and_merges_other_edits_once() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            let mut stored = json!({"legacy": 1, "settings": {"themeConfig": {"roundedRadius": 0.0}, "plugins": {"enabled": {"graph": false}}}});
+            write_atomic(&file, &stored).unwrap();
+            let base = appearance_base(&file, None, false);
+            stored["settings"]["language"] = json!("zh-CN");
+            write_atomic(&file, &stored).unwrap();
+            let change = || edit(&base, &[("themeConfig.primaryColor", json!("red")), ("advancedThemeConfig.preset", json!("{}"))]);
+            let AppearanceResult::Saved(saved) = appearance_store(&file, None, false, change(), |_| Ok(())).unwrap()
+            else { panic!("not saved") };
+            stored["settings"]["themeConfig"]["primaryColor"] = json!("red");
+            stored["settings"]["advancedThemeConfig"] = json!({"preset": "{}"});
+            assert_eq!(saved, stored["settings"]);
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+            let stale = edit(&base, &[("themeConfig", Value::Null)]);
+            assert!(matches!(appearance_store(&file, None, false, stale, |_| Ok(())), Err(e) if e == APPEARANCE_CONFLICT));
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+        });
+    }
+
+    #[test]
+    fn appearance_workspace_rejects_stale_user_local_or_trust_and_never_copies_user_data() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            let root = Some(dir.to_str().unwrap());
+            let local = workspace_settings_file(root.unwrap()).unwrap();
+            let mut stored = json!({"settings": {"advancedThemeConfig": {"customCss": "private"}}});
+            write_atomic(&file, &stored).unwrap();
+            let base = appearance_base(&file, root, true);
+            let save = |base, trusted| appearance_store(&file, root, trusted, edit(base, &[
+                ("themeConfig.roundedRadius", json!(0)), ("advancedThemeConfig.preset", Value::Null)
+            ]), |_| Ok(()));
+            assert!(matches!(save(&base, false), Err(e) if e == APPEARANCE_CONFLICT));
+            stored["settings"]["themeConfig"] = json!({"primaryColor": "indigo"});
+            write_atomic(&file, &stored).unwrap();
+            assert!(matches!(save(&base, true), Err(e) if e == APPEARANCE_CONFLICT));
+            assert!(!local.exists());
+            let base = appearance_base(&file, root, true);
+            update_workspace_settings(&local, vec![("advancedThemeConfig.preset".into(), json!("changed"))]).unwrap();
+            assert!(matches!(save(&base, true), Err(e) if e == APPEARANCE_CONFLICT));
+            assert_eq!(read_object(&local).unwrap()["advancedThemeConfig"]["preset"], "changed");
+            let base = appearance_base(&file, root, false);
+            update_workspace_settings(&local, vec![("fileConfig.updateLinks".into(), json!("ask"))]).unwrap();
+            save(&base, false).unwrap();
+            assert_eq!(read_object(&local).unwrap(), json!({"fileConfig":{"updateLinks":"ask"}, "themeConfig":{"roundedRadius":0}}));
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+        });
+    }
+
+    #[test]
+    fn appearance_refused_or_locked_edits_leave_both_stores_intact() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            let root = Some(dir.to_str().unwrap());
+            let local = workspace_settings_file(root.unwrap()).unwrap();
+            let stored = json!({"settings": {"language": "en"}});
+            write_atomic(&file, &stored).unwrap();
+            let before = update_workspace_settings(&local, vec![("themeConfig.roundedRadius".into(), json!(0))]).unwrap();
+            let base = appearance_base(&file, root, false);
+            for key in ["plugins.enabled", "themeConfigX", "themeConfig..color", "advancedThemeConfig", "advancedThemeConfig.customCss"] {
+                let updates = edit(&base, &[("themeConfig", Value::Null), (key, json!("value"))]);
+                assert!(appearance_store(&file, root, false, updates, |_| Ok(())).is_err());
+            }
+            let change = |base| edit(base, &[("themeConfig.primaryColor", json!("red"))]);
+            let user = appearance_base(&file, None, false);
+            assert!(appearance_store(&file, None, false, change(&user), |_| Err("program refused".into())).is_err());
+            for (path, scope, snapshot) in [(&local, root, &base), (&file, None, &user)] {
+                let lock = File::open(path).unwrap();
+                lock.try_lock_shared().unwrap();
+                assert!(appearance_store(&file, scope, false, change(snapshot), |_| Ok(())).is_err());
+            }
+            assert_eq!(read_object(&local).unwrap(), before);
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn appearance_workspace_cannot_follow_a_linked_settings_folder() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            write_atomic(&file, &json!({"settings": {}})).unwrap();
+            std::os::unix::fs::symlink(dir, dir.join(".vertex")).unwrap();
+            assert!(appearance_store(&file, dir.to_str(), true, None, |_| Ok(())).is_err());
+        });
     }
 
     #[test]

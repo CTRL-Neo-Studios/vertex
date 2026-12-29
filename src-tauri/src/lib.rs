@@ -202,6 +202,8 @@ mod tests {
             assert!(acl.allows("plugin:vertex|theme_recovery", label), "theme status denied in {label}");
             assert_eq!(acl.allows("plugin:vertex|use_stock_theme", label), !label.starts_with("plugin:"), "{label}");
             assert_eq!(acl.allows("plugin:vertex|restore_theme", label), label == "settings", "{label}");
+            assert_eq!(acl.allows("plugin:vertex|appearance_update", label), label == "settings", "{label}");
+            assert_eq!(acl.allows("plugin:vertex|export_theme", label), label == "settings", "{label}");
         }
         assert!(!acl.allows("plugin:window|start_dragging", "unknown"));
         assert!(!acl.allows("plugin:vertex|theme_recovery", "unknown"));
@@ -232,6 +234,8 @@ mod tests {
         assert!(!acl.allows("plugin:dialog|open", "session-a"));
         assert!(acl.allows("plugin:dialog|message", "session-a"));
         assert!(acl.allows("plugin:vertex|dialog_save", "main"));
+        assert!(!acl.allows("plugin:vertex|dialog_save", "settings"));
+        assert!(!acl.allows("plugin:dialog|save", "settings"));
         // The opener's reveal checks no scope: only the kernel's, through the gate.
         assert!(!acl.allows("plugin:opener|reveal_item_in_dir", "session-a"));
         assert!(acl.allows("plugin:vertex|reveal_paths", "session-a"));

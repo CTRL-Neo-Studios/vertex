@@ -92,6 +92,7 @@ const addFile = () => attempt(async () => {
                     <USelect
                         class="w-56"
                         :items="fileTrustItems"
+                        :aria-label="t('app.settings.trust.fileTrust')"
                         :model-value="config.trustConfig.fileTrust"
                         @update:model-value="setFileTrust($event as AppTrustConfig['fileTrust'])"
                     />

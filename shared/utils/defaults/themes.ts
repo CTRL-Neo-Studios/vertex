@@ -1,4 +1,5 @@
 import type {AppAdvancedThemeConfig, AppThemeConfig} from "#shared/types/app/settings";
+import type {DeepPartial} from '#shared/types/types'
 
 // Theme values end up in CSS text (app.vue, Nuxt UI's color variables), and a workspace's settings come from
 // its folder, so anything that isn't plainly a value is dropped here rather than escaped at every use.
@@ -22,9 +23,19 @@ export function defaultAppThemeConfig(data?: Partial<AppThemeConfig>): AppThemeC
     } satisfies AppThemeConfig
 }
 
-export function defaultAppAdvancedThemeConfig(data?: Partial<AppAdvancedThemeConfig>): AppAdvancedThemeConfig {
+export const themeParts = ['palette', 'type', 'surfaces', 'layout', 'editor', 'motion'] as const
+export function defaultAppAdvancedThemeConfig(data?: DeepPartial<AppAdvancedThemeConfig>): AppAdvancedThemeConfig {
     return {
         customCss: typeof data?.customCss === 'string' ? data.customCss : '',
         preset: typeof data?.preset === 'string' ? data.preset : '',
+        ...(Array.isArray(data?.pins) && {pins: themeParts.filter(part => data.pins!.includes(part))}),
+        ...(Array.isArray(data?.inherit) && {inherit: themeParts.filter(part => data.inherit!.includes(part))}),
+        ...(data?.policy === 'author' || data?.policy === 'keep' || data?.policy === 'choose' ? {policy: data.policy} : {}),
+        ...(typeof data?.previous === 'string' && {previous: data.previous}),
+        ...(typeof data?.stylesOff === 'boolean' && {stylesOff: data.stylesOff}),
+        ...(Array.isArray(data?.designs) && {designs: data.designs.filter((item): item is string => typeof item === 'string')}),
+        ...(Array.isArray(data?.snippets) && {snippets: data.snippets.flatMap(item =>
+            typeof item?.name === 'string' && typeof item.css === 'string'
+                ? [{name: item.name, css: item.css, enabled: item.enabled === true}] : [])}),
     } satisfies AppAdvancedThemeConfig
 }

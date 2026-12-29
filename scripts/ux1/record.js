@@ -14,6 +14,7 @@ import overlays from '~/ux-overlays'
 import savesTrial from '~/ux-saves'
 import writingTrial from '~/ux-writing'
 import {themes, themeSettings, recovery} from '~/ux-themes'
+import runStudio from '~/ux-studio'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -578,6 +579,7 @@ async function restored() {
     await stateClient.quit()
 }
 async function run() {
+    if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()
     if (root.dataset.launch === 'recovery') return recovery(helpers)
     if (win.label === 'session-estuary') return restart ? restored() : workspace()

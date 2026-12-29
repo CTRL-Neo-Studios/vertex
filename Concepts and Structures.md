@@ -468,16 +468,42 @@ most recent ends up in front. One whose folder or file is gone isn't opened; the
 Remove from recents. Older settings files with `openLastOpenedWindows: true` migrate to `workspaces`. Sessions from
 before `open` existed count as closed, so the first launch after that change reopens nothing.
 
+### Finding a setting
+
+Use **Editing** to choose User (all workspaces) or an open workspace. Changing this selector doesn't write
+an override. **⌘F** (Ctrl+F) searches pages and individual settings, including translated plugin fields.
+Try `Content zoom threshold` or `内容缩放阈值` and press Enter to focus the Canvas control. For a disabled
+plugin, search its name to reach its switch instead. A lock explains when a setting is User-only.
+In a narrow window, **Back** returns to the same list position or highlighted search result.
+
 ### Appearance and recovery
+
+In **Settings → Theme**, compare Vertex (the default), Manuscript and Technical. Replay motion on a card
+or select it to try the sample note, its tab menu and the Outline plugin when enabled. The preview changes
+only Settings, not your open notes. **Cancel**, switching scope or exiting without **Apply** discards it.
+
+- **Keep my changes** preserves pinned parts, even a pinned default. **Use the author’s look** starts
+  with all six parts from the card, clears pins and turns personal CSS off without deleting it.
+- **Choose parts** starts with your current settings. For example, choose Manuscript for Editor, Technical
+  for Layout and pin Palette. Check the source beside each part before applying. **Remember my choice**
+  keeps the switching rule for this scope.
+- Reset one part from the header menu. In a workspace, **Follow User** tracks future changes instead of
+  copying the current value. **Restore previous** swaps back to the last setup in that scope. A failed save
+  keeps the preview; if appearance changed elsewhere, cancel and reopen before applying.
+- Duplicate a card or **Customize current**, name the copy, edit the controls and choose **Apply** to keep
+  the copy in the gallery. **Export theme** saves a v1 JSON design, not your notes, workspace, plugins,
+  personal CSS, pins or history. No CSS is needed.
 
 **Settings → Theme → Workspace layout** switches between top tabs (B) and a vertical tab rail without
 moving panel views or changing your saved widths. The rail returns to top tabs when space runs out.
 Use Up/Down to focus a rail tab and Alt+Up/Down to reorder. Left/Right still work.
 
-**Edit preset** accepts [version 1 JSON](packages/vertex-plugin/docs/ui.md#theme-presets-v1).
-Apply validates the entire document first. Your personal colors, fonts and radius still supply unspecified
-values; custom CSS applies last. Reset just **Theme preset** to remove it without clearing your other choices.
-Workspace presets and custom CSS apply only in trusted workspaces. Changing a preset does not grant trust.
+**Advanced → Edit preset** accepts [version 1 JSON](packages/vertex-plugin/docs/ui.md#theme-presets-v1).
+Apply validates the whole document. Unspecified values use the scope's colors, fonts, radius and Vertex
+defaults. Workspace presets and CSS require trust. User styles apply first, then workspace styles.
+An existing workspace stylesheet replaces the User stylesheet, not User snippets. Within each scope,
+enabled snippets follow the stylesheet in list order. Edit, reorder or switch snippets, then **Save snippets**.
+System reduced motion takes priority over preset motion.
 
 If a theme hides controls, use **View → Use Stock Appearance** from the native menu. To start that way,
 launch Vertex with `--safe-theme` (on macOS: `open -a Vertex --args --safe-theme`). Fix the preset or

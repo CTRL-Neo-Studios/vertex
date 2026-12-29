@@ -20,6 +20,11 @@ export interface NavGroups {
 
 export const PLUGIN_ICON = 'i-lucide-puzzle'
 
+/** An off plugin can remain registered until restart. Its gear still works, but don't advertise inactive fields. */
+export function activeSettingsPages(pages: readonly NavPage[], plugins: readonly NavPlugin[]) {
+    return pages.filter(page => !plugins.some(p => !p.on && p.entry.manifest.id === page.owner))
+}
+
 /**
  * The plugins' part of the Settings nav (Plugin Architecture Plan, K6; Settings Plan, U6): Core plugins, and Community
  * plugins (installed ones and a workspace's own). A plugin has one entry, its one page: the page it registers (with
@@ -39,7 +44,7 @@ export function pluginNavGroups(pages: readonly NavPage[], plugins: readonly Nav
     const groupOf = (id: string | undefined) => (byId.get(id ?? '')?.entry.source ?? 'core') === 'core' ? groups.core : groups.community
     const iconOf = (id: string | undefined) => byId.get(id ?? '')?.entry.manifest.icon ?? PLUGIN_ICON
 
-    for (const {def, owner} of pages) {
+    for (const {def, owner} of activeSettingsPages(pages, plugins)) {
         const to = `${base}/${def.id}`
         const icon = def.icon ?? iconOf(owner)
         groupOf(owner).push(def.children

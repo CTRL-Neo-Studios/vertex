@@ -84,10 +84,26 @@ export interface AppThemeConfig {
     colorMode: 'light' | 'dark' | 'system'
 }
 
+export type ThemePart = 'palette' | 'type' | 'surfaces' | 'layout' | 'editor' | 'motion'
+export type MixPolicy = 'keep' | 'author' | 'choose'
+export interface CssSnippet {
+    name: string
+    css: string
+    enabled: boolean
+}
+
 export interface AppAdvancedThemeConfig {
     customCss: string,
     /** One complete JSON document. Never recursively merge a workspace layout with a user layout. */
     preset: string,
+    /** Absent in older versions: infer personal changes once. An explicit [] unpins every part. */
+    pins?: ThemePart[]
+    inherit?: ThemePart[]
+    policy?: MixPolicy
+    previous?: string
+    designs?: string[]
+    snippets?: CssSnippet[]
+    stylesOff?: boolean
 }
 
 export interface AppViewConfig {

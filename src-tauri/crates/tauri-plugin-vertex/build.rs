@@ -8,6 +8,8 @@ const COMMANDS: &[&str] = &[
     "sessions_remove",
     "settings_get",
     "settings_set",
+    "appearance_update",
+    "export_theme",
     "theme_recovery",
     "use_stock_theme",
     "restore_theme",

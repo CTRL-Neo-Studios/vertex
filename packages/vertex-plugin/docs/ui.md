@@ -190,11 +190,16 @@ plugin's and writes nothing.
 
 ## Theme presets v1
 
-Open **Settings → Theme → Edit preset**, paste a JSON object and choose **Apply preset**. This applies to
-the selected scope. Workspace presets, like workspace CSS, require trust. A preset replaces the previous
-preset, not the underlying personal settings. Omitted fields use the current personal choices or the
-defaults below. Personal CSS is separate and still applies last. The reset in **Theme preset** removes
-that override. No import runs code, loads fonts from a URL or changes a plugin's grants.
+In **Settings → Theme**, duplicate a gallery card, name it and edit it visually, or use **Advanced →
+Edit preset**, paste a JSON object and choose **Apply preset**. The JSON replaces the selected scope's
+preset; omitted fields use its personal choices or the defaults below. Workspace presets and CSS require
+trust. A theme cannot run code, fetch fonts or change plugin grants.
+
+The gallery uses this same format. Users can keep pinned parts, use the author's six parts or mix sources
+before applying. A pinned stock value is an explicit choice. **Follow User** inherits a part dynamically.
+Enabled personal CSS applies after the design, User before workspace, with snippets in list order. A legacy
+workspace stylesheet replaces the User stylesheet, not the snippets. **Export theme** resolves the design
+to a standalone v1 document without CSS, inheritance, scope, pins, history or plugin settings.
 
 The root carries `data-vertex-theme="1"`. Match that version, not the Vertex release. `version` is the
 only required top-level key. All objects reject unknown fields. Use at most 32,768 UTF-16 code units.
@@ -221,6 +226,10 @@ Each top-level section can also be used on its own with `version`.
 ```json
 {
   "version": 1,
+  "name": "Harbour",
+  "fields": [
+    {"label": "Reading space", "target": "surfaces.density", "choices": ["compact", "regular"]}
+  ],
   "palette": {
     "mode": "system",
     "light": {"surface": "#fffffa", "ink": "#153834", "accent": "#137654"},
@@ -246,6 +255,12 @@ Each top-level section can also be used on its own with `version`.
 ```
 
 ### Fields and resolved properties
+
+Optional `name` and shortcut `label` values must be nonblank, at most 80 characters after trimming.
+`fields` accepts up to four controls, each with a unique `target`: `palette.mode`, `surfaces.density`,
+`surfaces.elevation` or `motion.ease`. Give each two to four distinct `choices` from that target's
+allowed values below. These are shortcuts for existing settings, not additional settings or arbitrary
+paths. They follow their part when mixing.
 
 Each property below has the prefix `--vertex-`. Measurements use CSS pixels or `rem` as indicated.
 `ctx.ui.theme.value('--vertex-accent')` reads the resolved accent. Read it inside a reactive effect to

@@ -3,23 +3,24 @@ import type {SettingsSectionEmits, SettingsSectionProps} from "#shared/plugin/co
 
 /**
  * One settings group: a header (with a reset button while the group differs from its defaults) over a stack of
- * `SettingsRow`s, and nothing else: a row is what pads. Its description is one line, as a row's; `info` holds what
+ * `SettingsRow`s, and nothing else: a row is what pads. As in a row, `info` holds what
  * takes more, `empty` what to say while there are no rows. Published to plugins.
  */
 defineProps<SettingsSectionProps>()
 
 defineEmits<SettingsSectionEmits>()
+const id = useId()
 </script>
 
 <template>
-    <section class="rounded-lg ring ring-default bg-default transition-shadow" :data-settings-title="title">
-        <header class="flex items-center gap-2 px-4 pt-3 pb-1">
-            <div class="flex-1 min-w-0">
-                <h2 class="text-sm font-semibold text-highlighted flex items-center gap-1.5">
-                    <span class="truncate">{{ title }}</span>
-                    <SettingsInfo v-if="info" :text="info"/>
-                </h2>
-                <p v-if="description" class="text-xs text-muted truncate" :title="description">{{ description }}</p>
+    <section class="rounded-lg motion-safe:transition-shadow" :aria-labelledby="id" :data-settings-title="title" tabindex="-1">
+        <header class="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2.5">
+            <div class="flex-1 basis-40 min-w-0">
+                <div class="flex items-center gap-1.5">
+                    <h2 :id="id" class="text-sm font-semibold text-highlighted wrap-anywhere">{{ title }}</h2>
+                    <SettingsInfo v-if="info" :text="info" :subject="title"/>
+                </div>
+                <p v-if="description" class="mt-0.5 text-xs/5 text-muted wrap-anywhere">{{ description }}</p>
             </div>
             <UTooltip v-if="dirty" :text="$t('app.settings.resetSection')">
                 <UButton
@@ -33,7 +34,7 @@ defineEmits<SettingsSectionEmits>()
             </UTooltip>
             <slot name="actions"/>
         </header>
-        <div class="divide-y divide-default">
+        <div class="divide-y divide-muted">
             <p v-if="empty" class="px-4 py-2.5 text-sm text-muted" data-settings-empty>{{ empty }}</p>
             <slot/>
         </div>

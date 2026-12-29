@@ -46,6 +46,9 @@ const valueOf = <F extends ConfigField>(field: F) => sanitizeField(field, scope.
 const set = (field: ConfigField, value: unknown) => scope.set({[at(field)]: value})
 // The color picker reports every step of a drag.
 const setSoon = useDebounceFn(set, 250)
+// A delayed final drag must never write to the next workspace or plugin.
+watch([scope.root, () => props.plugin], () => setSoon.cancel(), {flush: 'sync'})
+onBeforeUnmount(() => setSoon.flush())
 
 /** In User: a field stored with something other than its default. In a workspace: any field it overrides. */
 const dirty = computed(() => fields.value.some(f => (scope.root.value
@@ -63,7 +66,7 @@ async function pick(field: Extract<ConfigField, {type: 'path'}>) {
     const root = scope.root.value
     if (!root) return
     const chosen = await pickToOpen({directory: field.kind === 'folder', defaultPath: root})
-    if (!chosen) return
+    if (!chosen || scope.root.value !== root) return
     if (chosen !== root && !chosen.startsWith(`${root}/`)) return $qt.error(t('app.settings.plugins.pickOutside'))
     await set(field, chosen.slice(root.length + 1))
 }
@@ -126,9 +129,10 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
                     :info="field.info ? tField(field.info) : undefined"
                     :data-plugin-field="field.key"
                 >
-                    <USwitch v-if="field.type === 'switch'" :model-value="valueOf(field)" @update:model-value="set(field, $event)"/>
+                    <USwitch v-if="field.type === 'switch'" :aria-label="tField(field.label)" :model-value="valueOf(field)" @update:model-value="set(field, $event)"/>
                     <UInput
                         v-else-if="field.type === 'text'"
+                        :aria-label="tField(field.label)"
                         class="w-56"
                         :model-value="valueOf(field)"
                         :placeholder="field.placeholder"
@@ -136,6 +140,7 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
                     />
                     <UInputNumber
                         v-else-if="field.type === 'number'"
+                        :aria-label="tField(field.label)"
                         class="w-36"
                         :model-value="valueOf(field)"
                         :min="field.min"
@@ -145,6 +150,7 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
                     />
                     <USelect
                         v-else-if="field.type === 'select'"
+                        :aria-label="tField(field.label)"
                         class="w-48"
                         :items="field.options.map(o => ({label: tField(o.label), value: o.value}))"
                         :model-value="valueOf(field)"
@@ -152,13 +158,14 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
                     />
                     <UInputTags
                         v-else-if="field.type === 'list'"
+                        :aria-label="tField(field.label)"
                         class="w-64"
                         :model-value="valueOf(field)"
                         :placeholder="field.placeholder"
                         @update:model-value="set(field, $event)"
                     />
                     <UPopover v-else-if="field.type === 'color'">
-                        <UButton color="neutral" variant="outline" size="sm" :label="valueOf(field) || field.placeholder">
+                        <UButton color="neutral" variant="outline" size="sm" :aria-label="tField(field.label)" :label="valueOf(field) || field.placeholder">
                             <template #leading>
                                 <span class="size-3.5 rounded-sm ring ring-default" :style="{background: valueOf(field)}"/>
                             </template>
@@ -168,7 +175,7 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
                         </template>
                     </UPopover>
                     <template v-else-if="field.type === 'path'">
-                        <UInput class="w-56" :model-value="valueOf(field)" @change="set(field, inputValue($event))"/>
+                        <UInput class="w-56" :aria-label="tField(field.label)" :model-value="valueOf(field)" @change="set(field, inputValue($event))"/>
                         <UButton
                             v-if="scope.root.value"
                             size="sm"

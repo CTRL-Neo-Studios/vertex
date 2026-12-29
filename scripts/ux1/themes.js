@@ -17,14 +17,18 @@ export async function themeSettings({find, part, frame, until, shot, win, check,
         await until(blocked, 'CSS restored in Settings')
         await until(() => !blocked() && part('theme-recovery'), 'menu recovered Settings too')
     } else {
-        await until(() => reachable(find('[data-theme-layout=rail]')), 'layout settings')
+        await until(() => find('[data-theme-layout=rail]'), 'layout settings')
+        find('[data-theme-layout=rail]').scrollIntoView({block: 'center'})
+        await until(() => reachable(find('[data-theme-layout=rail]')), 'reachable layout settings')
         find('[data-theme-layout=rail]').click()
         await until(() => find('[data-theme-layout=rail]').getAttribute('aria-pressed') === 'true', 'choose rail')
         await pause(200)
         await shot('theme-settings')
         const field = find('textarea[data-theme-json], [data-theme-json] textarea')
-        field.closest('details').querySelector('summary').click()
+        const advanced = field.closest('details')
+        if (!advanced.open) advanced.querySelector('summary').click()
         await frame()
+        field.scrollIntoView({block: 'center'})
         const before = JSON.stringify(await stateClient.getSettings())
         for (const value of ['{', '{"version":42}', JSON.stringify({version: 1, layout: {navigation: {kind: 'row', items: ['tabs', 'tabs']}}})]) {
             field.value = value
@@ -166,7 +170,11 @@ export async function themes({all, part, find, until, editor, check, update, rep
     await until(() => rail('left') && reachable(active()) && token('--vertex-sheet-radius') === '8px', 'rail via Settings')
     intact()
     await shot('rail')
-    await update(next => { next.advancedThemeConfig.preset = settings.advancedThemeConfig.preset })
+    const saved = await stateClient.getSettings()
+    const {previous, preset, ...untouched} = saved.advancedThemeConfig
+    check(previous && JSON.parse(previous)['advancedThemeConfig.preset'] && JSON.parse(preset).surfaces.sheetRadius === 8, 'missing previous appearance')
+    check(JSON.stringify({...untouched, preset:settings.advancedThemeConfig.preset}) === JSON.stringify(settings.advancedThemeConfig), 'switch changed other appearance settings')
+    await update(next => { next.advancedThemeConfig = settings.advancedThemeConfig })
     await until(() => row() && reachable(active()), 'return to personal theme')
     intact()
     const after = await stateClient.getSettings()

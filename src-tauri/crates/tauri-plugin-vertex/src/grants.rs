@@ -312,6 +312,8 @@ const KERNEL: Grants = &[
             "vertex:allow-theme-recovery",
             "vertex:allow-use-stock-theme",
             "vertex:allow-restore-theme",
+            "vertex:allow-appearance-update",
+            "vertex:allow-export-theme",
             "vertex:allow-trust-get",
             "vertex:allow-trust-set",
             "vertex:allow-trust-revoke",

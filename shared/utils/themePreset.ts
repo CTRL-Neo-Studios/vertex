@@ -5,6 +5,27 @@ const color = z.string().regex(/^#[\da-f]{6}$/i, 'Expected #RRGGBB')
 const family = z.string().trim().min(1).max(128).regex(/^[\p{L}\p{M}\p{N} ._+()-]+$/u, 'Expected one font family name')
 const fonts = {font: family.optional(), mono: family.optional()}
 const ms = z.int().min(0).max(400)
+const label = z.string().trim().min(1).max(80)
+const mode = z.enum(['system', 'light', 'dark'])
+const density = z.enum(['compact', 'regular', 'roomy'])
+const elevation = z.enum(['none', 'soft'])
+const ease = z.enum(['standard', 'linear', 'ease-out', 'ease-in-out'])
+export const themeChoices = {
+    'palette.mode': mode.options, 'surfaces.density': density.options,
+    'surfaces.elevation': elevation.options, 'motion.ease': ease.options,
+}
+
+// Author shortcuts can only offer a subset of an existing control's own choices.
+function field<T extends string, V extends string>(target: T, values: z.ZodType<V>) {
+    return z.strictObject({
+        label, target: z.literal(target),
+        choices: z.array(values).min(2).max(4).refine(items => new Set(items).size === items.length, 'Duplicate choice'),
+    })
+}
+const fields = z.array(z.discriminatedUnion('target', [
+    field('palette.mode', mode), field('surfaces.density', density),
+    field('surfaces.elevation', elevation), field('motion.ease', ease),
+])).max(4).refine(items => new Set(items.map(item => item.target)).size === items.length, 'Duplicate field target')
 
 function luminance(hex: string) {
     const channel = (start: number) => {
@@ -14,14 +35,18 @@ function luminance(hex: string) {
     return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
 }
 
+export function themeContrast(surface: string, foreground: string) {
+    const a = luminance(surface), b = luminance(foreground)
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
+}
+
 const colors = z.strictObject({
     surface: color.optional(), ink: color.optional(), accent: color.optional(), secondary: color.optional(),
     success: color.optional(), info: color.optional(), warning: color.optional(), error: color.optional(),
 }).superRefine(({surface, ink}, ctx) => {
     if (!surface && !ink) return
     if (!surface || !ink) return ctx.addIssue({code: 'custom', message: 'Set surface and ink together'})
-    const a = luminance(surface), b = luminance(ink)
-    if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < 4.5) {
+    if (themeContrast(surface, ink) < 4.5) {
         ctx.addIssue({code: 'custom', message: 'Ink and surface need at least 4.5:1 contrast'})
     }
 })
@@ -33,11 +58,13 @@ const code = z.strictObject({
 /** A preset is data, never CSS, template source, plugin state or an instruction to fetch assets. */
 export const themeSchema = z.strictObject({
     version: z.literal(1),
-    palette: z.strictObject({mode: z.enum(['system', 'light', 'dark']).optional(), light: colors.optional(), dark: colors.optional()}).optional(),
+    name: label.optional(),
+    fields: fields.optional(),
+    palette: z.strictObject({mode: mode.optional(), light: colors.optional(), dark: colors.optional()}).optional(),
     type: z.strictObject({...fonts, size: z.number().min(.875).max(1.25).optional()}).optional(),
     surfaces: z.strictObject({
-        density: z.enum(['compact', 'regular', 'roomy']), radius: z.number().min(0).max(2),
-        inset: z.int().min(0).max(20), sheetRadius: z.int().min(0).max(28), elevation: z.enum(['none', 'soft']),
+        density, radius: z.number().min(0).max(2),
+        inset: z.int().min(0).max(20), sheetRadius: z.int().min(0).max(28), elevation,
     }).partial().optional(),
     layout: layoutSchema.optional(),
     editor: z.strictObject({
@@ -45,7 +72,7 @@ export const themeSchema = z.strictObject({
         lineHeight: z.number().min(1.3).max(2.2).optional(),
         code: z.strictObject({light: code.optional(), dark: code.optional()}).optional(),
     }).optional(),
-    motion: z.strictObject({feedback: ms, enter: ms, exit: ms, ease: z.enum(['standard', 'linear', 'ease-out', 'ease-in-out'])}).partial().optional(),
+    motion: z.strictObject({feedback: ms, enter: ms, exit: ms, ease}).partial().optional(),
 })
 export type ThemePreset = z.infer<typeof themeSchema>
 

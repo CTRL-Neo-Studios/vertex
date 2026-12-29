@@ -20,6 +20,7 @@ describe('the settings index of a page', () => {
             ['Plain', 'x.a', 'x.aHelp'],
         ])
         expect(entries.every(e => e.title === 'x.title' && e.page === '/settings/x')).toBe(true)
+        expect(entries.filter(e => e.pageLink).map(e => e.label)).toEqual(['x.title'])
     })
 
     it('reads a row per value of a v-for over a constant array', () => {

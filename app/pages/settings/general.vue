@@ -93,6 +93,7 @@ async function setToken(token: string) {
                 <SettingsRow :label="t('app.settings.general.recovery.label')" :description="t('app.settings.general.recovery.description')" :info="t('app.settings.general.recovery.info')">
                     <USelect
                         :model-value="config.recoverSessions"
+                        :aria-label="t('app.settings.general.recovery.label')"
                         :items="recoveryItems"
                         class="w-52"
                         @update:model-value="setRecovery($event as SessionRecoveryMode)"
@@ -104,6 +105,7 @@ async function setToken(token: string) {
                 <SettingsRow :label="t('app.settings.general.language.label')" :description="t('app.settings.general.language.description')">
                     <USelect
                         :model-value="config.language"
+                        :aria-label="t('app.settings.general.language.label')"
                         :items="languageItems"
                         class="w-52"
                         @update:model-value="setLanguage($event as string)"
@@ -119,6 +121,7 @@ async function setToken(token: string) {
                 >
                     <USelect
                         :model-value="config.updateChannel"
+                        :aria-label="t('app.settings.updates.channel.label')"
                         :items="channelItems"
                         :loading="channelsLoading"
                         class="w-52"
@@ -135,7 +138,7 @@ async function setToken(token: string) {
                         {{ t('app.settings.updates.token.remove') }}
                     </UButton>
                     <UFieldGroup v-else class="w-52">
-                        <UInput v-model="tokenDraft" type="password" class="flex-1" @keydown.enter="setToken(tokenDraft)"/>
+                        <UInput v-model="tokenDraft" type="password" class="flex-1" :aria-label="t('app.settings.updates.token.label')" @keydown.enter="setToken(tokenDraft)"/>
                         <UButton color="neutral" variant="outline" :disabled="!tokenDraft.trim()" @click="setToken(tokenDraft)">
                             {{ t('app.settings.updates.token.save') }}
                         </UButton>

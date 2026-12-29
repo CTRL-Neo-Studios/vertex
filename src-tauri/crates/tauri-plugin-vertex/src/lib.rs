@@ -282,6 +282,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             state::sessions_remove,
             state::settings_get,
             state::settings_set,
+            state::appearance_update,
+            dialogs::export_theme,
             state::theme_recovery,
             state::use_stock_theme,
             state::restore_theme,

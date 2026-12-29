@@ -1,4 +1,4 @@
-// node scripts/ux1/run.mjs [--record] [--large] · macOS, local dependencies and built sibling Navigator.
+// node scripts/ux1/run.mjs [--record] [--large | --settings] · macOS, local dependencies and built sibling Navigator.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -9,9 +9,11 @@ import {extname, join, resolve, sep} from 'node:path'
 import {notebook} from './notebook.mjs'
 
 assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
-assert(process.argv.slice(2).every(arg => ['--record', '--large'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large]')
+assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings]')
 const record = process.argv.includes('--record')
 const large = process.argv.includes('--large')
+const settings = process.argv.includes('--settings')
+assert(!settings || (record && !large), 'use --settings with --record on the small fixture')
 const here = import.meta.dirname
 const root = resolve(here, '../..')
 const navigator = resolve(root, '../vertex-plugin-navigator/dist')
@@ -49,7 +51,7 @@ function prepare() {
     patch('src-tauri/src/lib.rs', '.build(context())', '.build(context)')
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -90,11 +92,17 @@ const server = createServer(async (req, res) => {
             for await (const chunk of req) body += chunk
             const info = JSON.parse(body)
             if (info.error) throw new Error(info.error)
+            if (settings && typeof info.appearanceWritable === 'boolean') {
+                const folder = join(lab, 'Estuary/.vertex')
+                assert.equal(realpathSync(folder), folder)
+                chmodSync(folder, info.appearanceWritable ? 0o700 : 0o500)
+            }
             if (typeof info.readOnly === 'boolean') {
                 const note = join(lab, 'Estuary/Research/Interview.md')
                 assert.equal(realpathSync(note), note)
                 chmodSync(note, info.readOnly ? 0o400 : 0o600)
             }
+            if (settings && launch === 'settings-studio' && info.beginPreview) beforePreview = appearanceFiles()
             if (info.idle) {
                 const cpu = () => execFileSync('ps', ['-p', String(app.pid), '-o', 'time='], {encoding: 'utf8'}).trim()
                 const before = cpu()
@@ -111,6 +119,7 @@ const server = createServer(async (req, res) => {
             results.push({launch, ...info})
             save(join(output, 'measurements.json'), results)
             res.end()
+            if (settings && launch === 'settings-studio' && info.abandonPreview) app.kill('SIGKILL')
         } catch (e) {
             error ??= e
             res.writeHead(500).end()
@@ -129,6 +138,8 @@ const server = createServer(async (req, res) => {
     }
     res.end(readFileSync(file))
 })
+let beforePreview
+const appearanceFiles = () => [read(join(data, 'settings.json')), read(join(lab, 'Estuary/.vertex/settings.json'))]
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
@@ -147,6 +158,12 @@ try {
             themeConfig: {colorMode: 'dark', primaryColor: 'emerald', roundedRadius: 0, appFont: 'Missing Harbour Font'},
             advancedThemeConfig: {customCss: 'body{display:none!important}', preset: '{"version":1,"palette":{"mode":"light"}}'},
         })
+        if (settings) {
+            const workspace = join(lab, 'Estuary')
+            mkdirSync(join(workspace, '.vertex'), {recursive:true})
+            save(join(data, 'trust.json'), {folders:{[workspace]:{trustedAt:'2026-12-29',nested:false,files:{}}}, files:{}})
+            openedSessions.push({uuid:'harbour', sessionType:'workspace', rootFileOrFolderAbsolutePath:join(lab,'Harbour'), context:{openedFilePaths:[], openedFolderPaths:[]}})
+        }
         const plugin = join(data, 'plugins/ux2')
         mkdirSync(plugin)
         save(join(plugin, 'plugin.json'), {id: 'ux2', name: 'UX2', version: '1.0.0', apiVersion: 1, windows: ['session']})
@@ -156,7 +173,9 @@ try {
     save(join(data, 'sessions.json'), {data: {openedSessions}})
     save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: {colorMode: 'light'}, plugins: {enabled, checkUpdates: false}}})
     // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
-    for (launch of record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']) {
+    const launches = settings ? ['settings-flow', 'settings-studio', 'settings-restart'] : record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']
+    let searchError
+    for (launch of launches) {
         const bypass = launch === 'recovery'
         if (bypass) {
             save(join(data, 'settings.json'), {settings: {
@@ -169,11 +188,24 @@ try {
         app = spawn(join(lab, 'Vertex'), bypass ? ['--safe-theme'] : [], {cwd: lab, stdio: 'inherit', timeout: record ? 120000 : 0, killSignal: 'SIGKILL'})
         if (!record) console.log('Vertex preview. Open Estuary. Edit only the samples; ⌘Q discards this workspace.')
         const [code, signal] = await once(app, 'exit')
+        if (error && launch === 'settings-flow') {
+            searchError = error
+            console.error(error)
+            error = undefined
+            continue
+        }
         if (error) throw error
-        assert.equal(code, 0, `Unexpected exit: ${signal ?? code} after ${Math.round(performance.now() - launched)} ms`)
+        if (launch === 'settings-studio') {
+            assert.equal(signal, 'SIGKILL')
+            assert(results.some(r => r.launch === launch && r.abandonPreview))
+            assert.deepEqual(appearanceFiles(), beforePreview, 'unapplied preview changed saved appearance')
+        } else assert.equal(code, 0, `Unexpected exit: ${signal ?? code} after ${Math.round(performance.now() - launched)} ms`)
         if (record) assert(results.some(r => r.launch === launch && r.finished), `Incomplete ${launch} trial`)
     }
+    if (searchError) throw searchError
 } finally {
     server.close()
+    const folder = join(lab, 'Estuary/.vertex')
+    if (settings && existsSync(folder) && realpathSync(folder) === folder) chmodSync(folder, 0o700)
     for (const path of [lab, data]) rmSync(path, {recursive: true, force: true})
 }

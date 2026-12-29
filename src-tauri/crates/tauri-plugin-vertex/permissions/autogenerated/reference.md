@@ -10,6 +10,32 @@
 <tr>
 <td>
 
+`vertex:allow-appearance-update`
+
+</td>
+<td>
+
+Enables the appearance_update command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-appearance-update`
+
+</td>
+<td>
+
+Denies the appearance_update command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-clipboard-files-get`
 
 </td>
@@ -185,6 +211,32 @@ Enables the dialog_save command without any pre-configured scope.
 <td>
 
 Denies the dialog_save command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-export-theme`
+
+</td>
+<td>
+
+Enables the export_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-export-theme`
+
+</td>
+<td>
+
+Denies the export_theme command without any pre-configured scope.
 
 </td>
 </tr>

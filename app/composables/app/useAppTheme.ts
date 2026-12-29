@@ -2,9 +2,10 @@ import colors from 'tailwindcss/colors'
 import {vertexInvoke} from '~/utils/vertexInvoke'
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {defaultAppThemeConfig} from "#shared/utils/defaults/themes";
-import type {AppThemeConfig} from "#shared/types/app/settings";
 import {useThemeRecovery} from './useThemeRecovery'
-import {parsePreset, stockPreset, type ThemePreset} from '#shared/utils/themePreset'
+import {stockPreset, type ThemePreset} from '#shared/utils/themePreset'
+import {resolveAppearance, stockDesign, type Design} from '#shared/utils/appearance'
+import {useAppSettings} from './useAppSettings'
 import {themeStyle} from '~/utils/themeStyle'
 
 /** Tailwind's gray ramps; only these may be the neutral, and none of them the primary. */
@@ -30,6 +31,8 @@ export interface FontFamily {
 
 // One validated preset per webview. Layout changes never change the identity of the mounted page.
 const applied = shallowRef<ThemePreset>(stockPreset)
+// A webview-local draft, never part of persisted settings or a cross-window event.
+export const themePreview = shallowRef<(Design & {stylesOff: boolean}) | null>(null)
 export function useThemePreset() {
     return computed(() => applied.value)
 }
@@ -57,34 +60,32 @@ export function useAppTheme() {
     const scope = useSettingsScope()
     const defaults = defaultAppThemeConfig()
     const {active} = useThemeRecovery()
-    const source = computed(() => active.value ? '' : scope.effective.value?.advancedThemeConfig.preset ?? '')
-    const parsed = computed(() => parsePreset(source.value))
-
-    const theme = computed(() => scope.effective.value?.themeConfig ?? defaults)
-    const customCss = computed(() => scope.effective.value?.advancedThemeConfig.customCss ?? '')
-    const paths = (keys: (keyof AppThemeConfig)[]) => keys.map(key => `themeConfig.${key}` as const)
+    const {config} = useAppSettings()
+    const saved = computed(() => config.value && resolveAppearance(config.value,
+        scope.root.value ? scope.local.value : undefined, scope.trusted.value))
+    const parsed = computed<Design & {error?: string}>(() => active.value ? stockDesign : saved.value ?? stockDesign)
+    let previewing = false
 
     function apply() {
-        const t = active.value ? defaults : theme.value
-        const {preset} = parsed.value
+        const preview = !active.value && themePreview.value
+        const {theme: t, preset} = preview || parsed.value
         appConfig.ui.colors.primary = PRIMARY_COLORS.includes(t.primaryColor) ? t.primaryColor : defaults.primaryColor
         appConfig.ui.colors.neutral = NEUTRAL_COLORS.includes(t.neutralColor) ? t.neutralColor : defaults.neutralColor
-        colorMode.preference = preset.palette?.mode ?? t.colorMode
+        const mode = preset.palette?.mode ?? t.colorMode
+        if (!preview) colorMode.preference = mode
+        // Writing colorMode.preference would also write the preview into shared browser storage.
+        if (preview || previewing) {
+            const dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark'
+            document.documentElement.classList.toggle('dark', dark)
+            document.documentElement.classList.toggle('light', !dark)
+        }
+        previewing = !!preview
         document.documentElement.dataset.vertexTheme = String(preset.version)
         sheet('vertex-preset', themeStyle(t, preset))
-        sheet('vertex-custom-css', active.value ? '' : customCss.value)
+        const stylesOff = active.value || (preview ? preview.stylesOff : saved.value?.options.stylesOff)
+        sheet('vertex-custom-css', stylesOff ? '' : saved.value?.personalCss ?? '')
         applied.value = preset
     }
 
-    /** Saving broadcasts the settings; the init plugin's watcher re-applies them in every window, this one included. */
-    async function update(patch: Partial<AppThemeConfig>) {
-        await scope.set(Object.fromEntries(Object.entries(patch).map(([key, value]) => [`themeConfig.${key}`, value])))
-    }
-
-    /** Whether any of `keys` differs (User: from the stock theme; workspace: from the global one). */
-    const isDirty = (keys: (keyof AppThemeConfig)[]) => scope.isDirty(paths(keys))
-
-    const reset = (keys: (keyof AppThemeConfig)[] = Object.keys(defaults) as (keyof AppThemeConfig)[]) => scope.reset(paths(keys))
-
-    return {theme, customCss, parsed, defaults, apply, update, isDirty, reset}
+    return {parsed, saved, apply}
 }

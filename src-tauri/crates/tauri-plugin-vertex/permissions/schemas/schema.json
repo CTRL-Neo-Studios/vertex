@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the appearance_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-appearance-update",
+          "markdownDescription": "Enables the appearance_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the appearance_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-appearance-update",
+          "markdownDescription": "Denies the appearance_update command without any pre-configured scope."
+        },
+        {
           "description": "Enables the clipboard_files_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-clipboard-files-get",
@@ -377,6 +389,18 @@
           "type": "string",
           "const": "deny-dialog-save",
           "markdownDescription": "Denies the dialog_save command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-theme",
+          "markdownDescription": "Enables the export_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_theme command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-theme",
+          "markdownDescription": "Denies the export_theme command without any pre-configured scope."
         },
         {
           "description": "Enables the http_fetch command without any pre-configured scope.",
