@@ -6,6 +6,7 @@ import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import {useTabLabel} from "~/composables/active/useTabLabel";
 import type { DropdownMenuItem } from '@nuxt/ui'
+import {platform} from '@tauri-apps/plugin-os'
 import {usePanels} from "~/composables/active/usePanels";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 import SpaceOnOs from "~/components/SpaceOnOs.vue";
@@ -31,6 +32,7 @@ const panels = usePanels($sesh.getSession(sessionId))
 const leftClosed = computed(() => !panels.areas.value.left.open)
 const buttons = computed(() => panels.style.value === 'buttons')
 const $win = useAppWebviewWindows()
+const mac = platform() === 'macos'
 
 const isWorkspace = computed(() => $sesh.isSessionWorkspace(sessionId))
 
@@ -148,7 +150,7 @@ function scrollToItem(index: number) {
             <!-- A strip already covers part of the traffic lights. -->
             <SpaceOnOs detect-os="macos" :show-on-os="true" :class="buttons ? 'w-16' : 'w-6'"/>
             <WorkspaceSwitcher/>
-            <SidebarCollapserButton v-if="buttons" class="z-20" side="left" :disabled="!panels.areas.value.left.panes.length"/>
+            <SidebarCollapserButton v-if="buttons" class="z-20" side="left" data-panel-toggle="left" :disabled="!panels.areas.value.left.panes.length"/>
         </div>
         <UScrollArea
             ref="scrollArea"
@@ -168,6 +170,7 @@ function scrollToItem(index: number) {
             </div>
             <div
                 v-else
+                data-tauri-drag-region="false"
                 :class="['rounded-md w-fit relative inline-flex items-center justify-center group transition after:absolute after:transition-all after:duration-300 ', 'h-fit', tabId == item.id ? 'after:absolute after:transition after:w-full shadow shadow-primary/20' : '']"
             >
                 <UButton
@@ -185,18 +188,18 @@ function scrollToItem(index: number) {
                 </UTooltip>
             </div>
         </UScrollArea>
-        <div v-else class="col-start-2">
-            <div class="absolute top-2 left-1/2 -translate-x-1/2">
-                <UDashboardSearchButton
-                    :kbs="['meta', 'p']"
-                    variant="subtle"
-                    :label="firstTabItem?.label"
-                    :icon="firstTabItem?.icon"
-                    size="sm"
-                />
-            </div>
-        </div>
-        <div v-if="isWorkspace || (buttons && !panels.areas.value.right.open)" class="col-start-3 justify-self-end h-full w-fit z-20 px-2 inline-flex justify-end items-center gap-1" data-tauri-drag-region>
+        <UDashboardSearchButton
+            v-else
+            class="col-start-2 min-w-0 truncate"
+            :kbs="['meta', 'p']"
+            variant="subtle"
+            :label="firstTabItem?.label"
+            :icon="firstTabItem?.icon"
+            size="sm"
+        />
+        <div class="col-start-3 justify-self-end h-full w-fit z-20 px-2 inline-flex justify-end items-center gap-1" data-tauri-drag-region>
+            <!-- A non-scrolling part of the macOS title bar, even when the tabs overflow. -->
+            <div v-if="mac" class="h-full w-14 shrink-0 cursor-grab" data-window-grip data-tauri-drag-region/>
             <UDropdownMenu :items="dropdownItems" size="sm">
                 <UButton icon="i-lucide-chevron-down" variant="ghost" color="neutral" class="text-muted" size="sm" v-if="isWorkspace"/>
             </UDropdownMenu>

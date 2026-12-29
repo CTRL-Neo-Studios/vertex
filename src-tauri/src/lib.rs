@@ -2,7 +2,6 @@
 //! windows at launch, and hands files the OS asks it to open to the kernel. Every command lives in a plugin, and the
 //! kernel makes every window (`windows.rs` there) and decides what it may call (`grants.rs`).
 
-use tauri_plugin_decorum::WebviewWindowExt;
 use tauri_plugin_vertex::api;
 use url::Url;
 
@@ -32,9 +31,18 @@ pub fn run() {
         }));
         // Each session window (`session-{uuid}`, stable per session) and Settings reopen at their last size and
         // place, pulled back on screen when that monitor is gone. `main`, the start window, stays centred.
-        builder = builder.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&[api::MAIN_WINDOW]).build());
+        // The window plan owns the frame. Older Windows sessions saved decorated=false after Decorum ran.
+        use tauri_plugin_window_state::{Builder, StateFlags};
+        builder = builder.plugin(Builder::new()
+            .with_state_flags(StateFlags::all() - StateFlags::DECORATIONS)
+            .with_denylist(&[api::MAIN_WINDOW])
+            .build());
         builder = builder.plugin(tauri_plugin_drag::init());
     }
+
+    // Only the macOS traffic-light positioner. Windows and Linux keep their native caption and resize edges.
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_decorum::init());
 
     builder
         .plugin(tauri_plugin_process::init())
@@ -43,13 +51,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_decorum::init())
         .setup(|app| {
-            // After every plugin is set up (window state, decorum, the core crates' grants), so the start window gets
-            // them as any other. Every window the kernel builds gets the overlay title bar.
-            api::set_window_style(app.handle(), |window| {
-                let _ = window.create_overlay_titlebar();
-            });
             api::set_plugins(app.handle(), PLUGINS)?;
             api::open_launch_windows(app.handle())?;
 
@@ -143,6 +145,7 @@ mod tests {
                 ("session-a", WindowKind::Session),
                 ("settings", WindowKind::Settings),
                 ("about", WindowKind::About),
+                ("plugin:tasks:list:a", WindowKind::Plugin),
             ] {
                 let on = api::plugins_on(kind, catalog, &global, None);
                 let root = (kind == WindowKind::Session).then(|| api::Entry { path: std::env::temp_dir(), recursive: true });
@@ -170,6 +173,11 @@ mod tests {
     #[test]
     fn each_window_kind_gets_its_grant_and_no_more() {
         let mut acl = Granted::new(&app_plugins(), json!({}));
+        for label in ["main", "session-a", "settings", "about", "plugin:tasks:list:a"] {
+            assert!(acl.allows("plugin:window|start_dragging", label), "drag denied in {label}");
+            assert!(acl.allows("plugin:window|internal_toggle_maximize", label), "zoom denied in {label}");
+        }
+        assert!(!acl.allows("plugin:window|start_dragging", "unknown"));
         assert!(acl.allows("plugin:vertex-git|git_status", "session-a"));
         assert!(!acl.allows("plugin:vertex-git|git_status", "settings"));
         assert!(acl.allows("plugin:vertex-git|git_clone", "main"));

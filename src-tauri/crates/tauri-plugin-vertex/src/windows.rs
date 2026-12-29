@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
-use tauri::{AppHandle, Emitter, Manager, Runtime, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Webview, WebviewUrl, WebviewWindowBuilder};
 
 /// A plugin's own windows are labelled `plugin:{plugin}:{window id}:{session uuid}`: one per id and session window.
 pub const PLUGIN_WINDOW_PREFIX: &str = "plugin:";
@@ -65,10 +65,6 @@ pub fn plugin_window_parts(label: &str) -> Option<(&str, &str, &str)> {
     let mut parts = label.strip_prefix(PLUGIN_WINDOW_PREFIX)?.splitn(3, ':');
     Some((parts.next()?, parts.next()?, parts.next().filter(|s| !s.is_empty())?))
 }
-
-/// What the app does to each window once it's built (its overlay title bar), given by the app crate, which knows the
-/// runtime the styling plugin works with ([`crate::api::set_window_style`]).
-pub struct WindowStyle<R: Runtime>(pub Box<dyn Fn(&WebviewWindow<R>) + Send + Sync>);
 
 /// The start window. `tauri.conf.json` describes it (`create: false`); [`open_launch_windows`] builds it.
 pub const MAIN_WINDOW: &str = "main";
@@ -332,13 +328,16 @@ fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String
     if plan.bare {
         hide_window_buttons(&window);
     }
-    opened(app, &window);
+    if let Some(uuid) = window.label().strip_prefix(SESSION_WINDOW_PREFIX) {
+        sync_main_visibility(app, None);
+        app.state::<AppState>().session_window(app, uuid, true);
+    }
     Ok(())
 }
 
 /// Hides a window's close, minimize and zoom buttons (on the main thread, where AppKit wants it).
 #[cfg(target_os = "macos")]
-fn hide_window_buttons<R: Runtime>(window: &WebviewWindow<R>) {
+fn hide_window_buttons<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     let handle = window.clone();
     let _ = window.run_on_main_thread(move || {
         use objc2::{msg_send, runtime::AnyObject};
@@ -362,8 +361,7 @@ fn hide_window_buttons<R: Runtime>(window: &WebviewWindow<R>) {
 pub fn open_launch_windows<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let config = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).ok_or("no `main` window in tauri.conf.json")?;
     crate::grants::grant_window(app, MAIN_WINDOW)?;
-    let window = WebviewWindowBuilder::from_config(app, config).and_then(|b| b.build()).map_err(|e| e.to_string())?;
-    opened(app, &window);
+    WebviewWindowBuilder::from_config(app, config).and_then(|b| b.build()).map_err(|e| e.to_string())?;
     if crate::state::take_restart(app) {
         for (uuid, root) in app.state::<AppState>().reopenable(app) {
             let title = std::path::Path::new(&root).file_name().map_or(root.clone(), |n| n.to_string_lossy().into_owned());
@@ -381,18 +379,6 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = main.unminimize();
         let _ = main.show();
         let _ = main.set_focus();
-    }
-}
-
-/// After a window is built: the app's style, and for a session window, the start window hidden and the session marked
-/// open.
-fn opened<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
-    if let Some(style) = app.try_state::<WindowStyle<R>>() {
-        (style.0)(window);
-    }
-    if let Some(uuid) = window.label().strip_prefix(SESSION_WINDOW_PREFIX) {
-        sync_main_visibility(app, None);
-        app.state::<AppState>().session_window(app, uuid, true);
     }
 }
 

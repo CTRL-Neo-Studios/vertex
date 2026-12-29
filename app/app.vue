@@ -123,13 +123,6 @@ useEventListener(window, 'drop', (event: DragEvent) => {
 <style>
 @reference "~/assets/css/main.css";
 
-div[data-tauri-decorum-tb] {
-    pointer-events: none;
-    div[data-tauri-drag-region] {
-        pointer-events: none;
-    }
-}
-
 .page-enter-active,
 .page-leave-active {
     transition: all 0.15s;

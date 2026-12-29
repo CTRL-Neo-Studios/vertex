@@ -117,13 +117,6 @@
     --ncm-text-xmuted: var(--ui-text-muted);
     --ncm-overlay-bg: rgba(var(--ui-bg), 0.98);
 
-    div[data-tauri-decorum-tb] {
-        pointer-events: none;
-        div[data-tauri-drag-region] {
-            pointer-events: none;
-        }
-    }
-
     .cm-content {
         .cm-line {
             &:has(.cm-heading-1) {

@@ -1,6 +1,7 @@
 # Creative Writing Plan
 
-26 Dec 2026. Proposed, not built. CW0 comes first. The experiment decides which parts of the design to keep.
+26 Dec 2026. Proposed, not built. Paused 28 Dec 2026 for the [Vertex UI/UX Improvement Pass](UI%20and%20UX%20Improvement%20Plan.md).
+When work resumes, CW0 comes first. The experiment decides which parts of the design to keep.
 
 **Start with a thought, give directions conversationally, read and edit a continuous manuscript.** The writer shouldn't
 have to remember which version of a fictional world a model last saw. The existing Markdown workspace stays usable

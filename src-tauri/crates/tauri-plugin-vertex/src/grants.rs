@@ -171,7 +171,6 @@ const SHARED: &[&str] = &[
     "core:webview:allow-webview-close",
     "core:webview:allow-webview-hide",
     "core:webview:allow-webview-show",
-    "decorum:allow-show-snap-overlay",
     // `ask` too (it's the `message` command); Open and Save are the kernel's (`dialogs.rs`), whose picks join one
     // window's reach only.
     "dialog:allow-message",

@@ -29,11 +29,6 @@ pub fn set_plugins<R: Runtime>(app: &AppHandle<R>, manifests: &[&str]) -> Result
     Ok(())
 }
 
-/// What the app does to each window the kernel builds (its title bar style): set once, before [`open_launch_windows`].
-pub fn set_window_style<R: Runtime>(app: &AppHandle<R>, style: impl Fn(&tauri::WebviewWindow<R>) + Send + Sync + 'static) {
-    app.manage(crate::windows::WindowStyle(Box::new(style)));
-}
-
 /// The service every keychain entry of the app is saved under; entries differ by account.
 pub const KEYRING_SERVICE: &str = "dev.ctrl-neo.vertex";
 /// Session windows are labelled `session-{uuid}`, stable per session.

@@ -69,7 +69,8 @@ onMounted(async () => {
  * in the UI's language and in English. ⌘F focuses it; Esc clears it; Enter opens the highlighted result.
  */
 const term = ref('')
-const mod = platform() === 'macos' ? '⌘' : 'Ctrl'
+const mac = platform() === 'macos'
+const mod = mac ? '⌘' : 'Ctrl'
 const translate = (key: string, english = false) => (te(key, english ? 'en' : undefined) ? t(key, {mod}, english ? {locale: 'en'} : {}) : key)
 const searchGroups = computed(() => (term.value.trim()
     ? settingsSearchGroups(settingsIndex, {t: key => translate(key), en: key => translate(key, true), pages: navPages.value, plugins: navPlugins.value, base: Routes.settings})
@@ -101,7 +102,7 @@ watch(() => [$route.path, $route.query.find, $route.query.in], async ([, find, w
         <SplitterGroup direction="horizontal" auto-save-id="vertex-settings-sidebar" class="w-full h-full">
             <!-- Sidebar -->
             <SplitterPanel id="settings-sidebar" :order="0" :default-size="25" :min-size="15" :max-size="45" class="bg-submuted h-full overflow-hidden flex flex-col" data-tauri-drag-region>
-                <SpaceOnOs detectOs="macos" showOnOs class="h-(--ui-header-height) shrink-0"/>
+                <div v-if="mac" class="h-(--ui-header-height) shrink-0" data-tauri-drag-region/>
 
                 <div class="w-full flex-1 min-h-0 overflow-y-auto px-4 pb-12">
                     <!-- The scope stays at the top; the nav fades out under it as it scrolls, as a note does under its header. -->
