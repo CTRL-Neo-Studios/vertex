@@ -1,6 +1,6 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX0 implemented; native input acceptance open.** UX1 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+28 Dec 2026. **UX0 implemented; three native drag checks passed 29 Dec. Manual display and controls checks remain.** UX1 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass. The choice of default is open until UX1.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -54,11 +54,12 @@ Tauri `2.12.5`, Decorum `1.1.1`. Keep [Settings](Settings%20Plan.md), [Performan
   launch and input probe where an interactive desktop is available. Start with Windows; record runner limitations.
 
 ### Acceptance
-- [ ] On Windows, a real pointer drag from the empty grip changes the window's screen position. Record before/after.
-  Test restored and maximized states, double-click, snap/restore, caption controls, resize edges, 100% and 150% scale.
+- [x] On Windows, a real pointer drag from the empty grip changes the window's screen position. Record before/after.
+  Test restored and maximized states, double-click, snap/restore, caption targets and resizing at 100% scale.
   Drag a tab or box-select files instead: the window stays put. Test crowded, empty and narrow headers.
-- [ ] Check macOS traffic lights and Linux window controls separately. Report build, launch and actual input as
-  different results. If a hosted runner cannot exercise window management, keep a native manual check open.
+- [x] Check title-bar movement with native input on macOS and Linux separately. Report build, launch and actual input.
+- [ ] Finish the manual display and controls checks: Windows at 150% OS scale, caption button clicks, remaining
+  resize edges, macOS traffic-light actions and Linux window controls. See [SMOKE 145–146](../SMOKE.md).
 
 ### Results and limits (28 Dec 2026)
 
@@ -69,8 +70,8 @@ Tauri `2.12.5`, Decorum `1.1.1`. Keep [Settings](Settings%20Plan.md), [Performan
   Bare plugin windows stay bare. No additional grant. The old Windows hit path was traced in source, not on a device.
 - [Windows](../.github/workflows/windows-check.yml), [macOS](../.github/workflows/macos-check.yml) and
   [Linux](../.github/workflows/linux-check.yml) have independent PR/manual entry points into
-  [shared checks](../.github/workflows/desktop-check.yml). No release or write permissions. Not dispatched:
-  the new workflows are local. The old remote Windows check does not exercise these changes.
+  [shared checks](../.github/workflows/desktop-check.yml). No release or write permissions. A draft PR runs all
+  three even before a new workflow is available for manual dispatch on the default branch.
 - After a frozen install and with native dependencies cached, run `node scripts/desktop/run.mjs` for the
   [isolated launch](../scripts/desktop/run.mjs). Only on a dedicated test desktop, add `--input` for pointer
   automation. It records the actual window bounds around drags, checks that tab and Files presses reach the
@@ -85,9 +86,24 @@ Tauri `2.12.5`, Decorum `1.1.1`. Keep [Settings](Settings%20Plan.md), [Performan
 - 81 focused Vitest and 17 Rust tests, Nuxt generation, changed-file ESLint, actionlint, Swift typechecking,
   Bash syntax and PowerShell parsing/C# compilation passed. Windows x64 Rust app and kernel test targets passed
   `cargo check` using Zig, not a link or native launch. App typecheck still reports seven existing `latex2vue` errors.
-- **Still open:** macOS denied automated pointer input. Windows and Linux desktop runs are unavailable locally.
-  Keep [smoke cases 145–146](../SMOKE.md) open for real movement, controls, resizing, snap, display scaling and
-  the negative drags. Xvfb/Openbox exercises X11, not Wayland. Large text is not a Windows DPI test.
+
+### Hosted results (29 Dec 2026)
+
+[Draft #63](https://github.com/CTRL-Neo-Studios/vertex/pull/63), `0df6028`. All three jobs built Vertex, launched
+eight isolated window fixtures and drove the workspace with OS pointer events. Tab drags and Files box selection
+left the window stationary on each system. Each webview received both presses and selected three rows.
+
+| Native run | Caption drag: start → end (screen coordinates) | Other evidence |
+| --- | --- | --- |
+| [Windows](https://github.com/CTRL-Neo-Studios/vertex/actions/runs/52454392270) | (54, 34) → (118, 66) px | 96 DPI. Left edge resized 916 → 876 px. Double-click maximized and restored. Top-edge snap maximized; dragging down restored to (108, 72). Native minimize, maximize and close hit tests passed. |
+| [macOS](https://github.com/CTRL-Neo-Studios/vertex/actions/runs/52454392265) | (62, 51) → (86, 91) pt | WindowServer gesture on the integrated grip. Local pointer permission wasn't needed. |
+| [Linux](https://github.com/CTRL-Neo-Studios/vertex/actions/runs/52454392275) | (600, 307) → (504, 355) px | Xvfb, Openbox and X11 input, not Wayland. |
+
+Windows first opened an empty workspace instead of the saved tabs. The scan returned native separators where
+the saved names used `/`. `7b26c83` normalized workspace-relative paths for the index and recovery, including
+older Windows records, and gave the disposable Linux D-Bus name a non-numeric prefix. 96 focused path and index
+tests passed locally. `0df6028` moved the macOS probe from process-only events to the hosted WindowServer and
+added the Windows snap check. The 150% **text** case does not establish 150% **display** scaling.
 
 ## UX1: Choose the default by using it
 
