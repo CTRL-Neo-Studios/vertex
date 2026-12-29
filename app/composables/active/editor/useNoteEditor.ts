@@ -73,7 +73,7 @@ export function useNoteEditor(session: ActiveSession | undefined, notePath: Mayb
     const links = useInternalLinkList(session, mountOf)
     const markdown = computed<MarkdownOptions>(() => ({extensions: [...markdownSyntax.items]}))
 
-    const own = tabId === undefined ? undefined : useActiveEditorExtensions(session, tabId)
+    const own = tabId === undefined ? undefined : useActiveEditorExtensions(session, tabId, readOnly)
     // Registered slash and toolbar items are labelled by id, as the kernel's are (`LABEL_KEYS`).
     const actionLabels = computed(() => {
         void locale.value

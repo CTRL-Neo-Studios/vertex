@@ -785,6 +785,10 @@ pub fn sessions_remove<R: Runtime>(
     state.with_sessions(
         &app,
         |l| {
+            // A stale toast or another window's recent list must not drop a live session's context.
+            if l.iter().any(|s| session_uuid(s) == Some(uuid.as_str()) && flag(s, "open")) {
+                return Err("cannot remove an open session".into());
+            }
             l.retain(|s| session_uuid(s) != Some(uuid.as_str()));
             Ok(())
         },

@@ -123,6 +123,9 @@ export interface PanelLayout {
 }
 
 export interface AppPanelsConfig extends PanelLayout {
-    /** `buttons`: in the side panels (a list on the left, icons in the right's header); `strip`: icon strips at the window's edges. The bottom area always has its buttons in its own header. */
+    /** `buttons`: in the panels; `strip`: icons at the window's edges. */
     style: 'buttons' | 'strip',
+    /** Left in-panel buttons only. A narrow pane may fit fewer than `columns` per row. */
+    navigation: 'grid' | 'list',
+    columns: number,
 }

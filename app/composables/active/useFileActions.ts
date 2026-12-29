@@ -15,7 +15,7 @@ import {useAppOpener} from "~/composables/app/useAppOpener";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 import {fileMenuItems, fileTypes} from "~/utils/contributions";
 import {dragImage, dragImagePng} from "~/utils/dragImage";
-import {FILES_DRAG, dragOut, outsideItems, outsideItemsAt, type OutsideItem} from "~/utils/outsideItems";
+import {FILES_DRAG, draggedRows, dragOut, outsideItems, outsideItemsAt, trackRowDrag, type OutsideItem} from "~/utils/outsideItems";
 import {vertexInvoke} from "~/utils/vertexInvoke";
 
 type Added = ((uuids: string[]) => void) | undefined
@@ -33,7 +33,7 @@ export function useFileActions(session: ActiveSession) {
     const $qt = useQuickToasts()
     const {openTab, openTabs} = useActiveTabs(session)
     const {getFileByUuid, getFileByPath, getPropertiesFile} = useActiveWorkspaceIndex(session)
-    const {createFile, importItems, deleteFiles, deletedFiles, undo, redo, undoLabel, redoLabel} = useActiveWorkspaceTools(session)
+    const {createFile, importItems, moveFiles, deleteFiles, deletedFiles, undo, redo, undoLabel, redoLabel} = useActiveWorkspaceTools(session)
     const newFileModal = $ovl.create(NewFileModal)
     const deleteFilesModal = $ovl.create(DeleteFilesModal)
     const renameFileModal = $ovl.create(RenameFileModal)
@@ -47,7 +47,8 @@ export function useFileActions(session: ActiveSession) {
     /** The given rows minus those inside another of them (they go with their folder). */
     function topOf(ids: Iterable<string>) {
         const nodes = [...ids].map(id => getFileByUuid(id)).filter(n => !!n)
-        return nodes.filter(n => !nodes.some(o => o.isFolder && n.relativePath.startsWith(`${o.relativePath}/`)))
+        const folders = nodes.filter(node => node.isFolder)
+        return folders.length ? nodes.filter(n => !folders.some(o => n.relativePath.startsWith(`${o.relativePath}/`))) : nodes
     }
 
     function iconFor(name: string) {
@@ -57,8 +58,9 @@ export function useFileActions(session: ActiveSession) {
     }
 
     async function remove(uuids: string[]) {
-        if (deletedFiles() === 'permanent') return deleteFilesModal.open({fileIndexIds: uuids})
-        return deleteFiles(uuids)
+        const ids = topOf(uuids).map(file => file.uuid)
+        if (deletedFiles() === 'permanent') return deleteFilesModal.open({fileIndexIds: ids})
+        return deleteFiles(ids)
     }
 
     async function copy(uuids: string[]) {
@@ -73,9 +75,9 @@ export function useFileActions(session: ActiveSession) {
     }
 
     /** Brings `items` into `folder` through `importItems`; the new uuids. */
-    async function addInto(folder: string, items: OutsideItem[], options: {copy?: boolean, inPlace?: boolean}) {
+    async function addInto(folder: string, items: Promise<OutsideItem[]>, inPlace = false) {
         try {
-            return await importItems(items, absOf(folder), options) || []
+            return await importItems(await items, absOf(folder), inPlace)
         } catch (error) {
             $qt.error(t('app.editor.ui.filetree.importFailed'), String(error))
             return []
@@ -89,7 +91,7 @@ export function useFileActions(session: ActiveSession) {
             $qt.info(t('app.editor.ui.filetree.nothingToPaste'))
             return []
         }
-        return addInto(folder, await outsideItemsAt(paths), {copy: true, inPlace: true})
+        return addInto(folder, outsideItemsAt(paths), true)
     }
 
     /** Copies of the rows next to them ("Note 2.md"), as pasting them into their own folders would make. */
@@ -100,14 +102,29 @@ export function useFileActions(session: ActiveSession) {
             byFolder.set(dir, [...byFolder.get(dir) ?? [], node.fullPath])
         }
         const made: string[] = []
-        for (const [dir, paths] of byFolder) made.push(...await addInto(dir, await outsideItemsAt(paths), {copy: true, inPlace: true}))
+        for (const [dir, paths] of byFolder) made.push(...await addInto(dir, outsideItemsAt(paths), true))
         if (made.length) added?.(made)
     }
 
     async function importDrop(transfer: DataTransfer, folder: string, options: {copy?: boolean} = {}) {
-        // Taken while the event lasts.
-        const pending = outsideItems(transfer)
-        return addInto(folder, await pending, {copy: options.copy})
+        const refs = draggedRows(transfer, session.rootPath)
+        if (!refs) return addInto(folder, outsideItems(transfer))
+        const rows = refs.flatMap(ref => getFileByPath(absOf(ref.replace(/\/$/, ''))) ?? [])
+        if (!rows.length || rows.some(row => row.isFolder && (folder === row.relativePath || folder.startsWith(`${row.relativePath}/`)))) return []
+        if (options.copy) return addInto(folder, outsideItemsAt(rows.map(row => row.fullPath)), true)
+        let failure: unknown
+        try {
+            if (!await moveFiles(rows.map(row => row.uuid), absOf(folder))) return []
+        } catch (error) {
+            failure = error
+        }
+        const moved = rows.flatMap(row => {
+            const next = getFileByUuid(row.uuid)
+            return next && parentPathOf(next.relativePath) === folder && next.relativePath !== row.relativePath ? [row.uuid] : []
+        })
+        // Partial moves already report the changed and failed paths together, with Undo.
+        if (failure && !moved.length) $qt.error(t('app.editor.ui.moveFailed', {file: rows.map(n => n.fileName).join(', ')}), String(failure))
+        return moved
     }
 
     async function openInTab(uuid: string) {
@@ -242,7 +259,7 @@ export function useFileActions(session: ActiveSession) {
         const image = grab ? dragImage(grab, nodes.length, t('app.editor.ui.filetree.itemCount', {count: nodes.length})) : undefined
         // In Vertex, a native drag instead, which Finder or Explorer takes as files; back over Vertex it's still these rows
         // (`draggedRows`). The page never sees its `dragend`, so it ends through `dragOut`.
-        if (isTauri() && image && session.rootPath) {
+        if (event.isTrusted && isTauri() && image && session.rootPath) {
             event.preventDefault()
             const root = session.rootPath
             void dragImagePng(image).then(icon => dragOut(root, refs, icon, ended)).catch(error => {
@@ -257,6 +274,18 @@ export function useFileActions(session: ActiveSession) {
         event.dataTransfer.setData('text/plain', nodes.map(n => n.relativePath).join('\n'))
         event.dataTransfer.setData(FILES_DRAG, JSON.stringify(refs))
         if (image) event.dataTransfer.setDragImage(image, 12, 12)
+        const end = trackRowDrag(session.rootPath ?? '', refs, FILES_DRAG, ended)
+        // A virtualized row can detach mid-drag, so listen on the source too.
+        const source = event.target
+        const finish = () => {
+            window.removeEventListener('drop', finish)
+            window.removeEventListener('dragend', finish, true)
+            source?.removeEventListener('dragend', finish)
+            end()
+        }
+        window.addEventListener('drop', finish)
+        window.addEventListener('dragend', finish, true)
+        source?.addEventListener('dragend', finish)
     }
 
     return {iconFor, menuFor, newItems, copy, paste, remove, importDrop, dragStart}

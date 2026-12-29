@@ -6,9 +6,9 @@ import type {PanelDrag} from "~/composables/utility/usePanelDrag";
 import {panelViews} from "~/utils/panelViews";
 
 /**
- * One list of panel view buttons, in one of three looks: `list` (labelled rows: the left panel's buttons, and the
- * Settings editor), `pills` (icons in the right panel's header) or `strip` (icons at a window edge). Buttons, separators
- * and splits drag (`drag`, shared by the lists that trade slots) and have a right-click menu (`menu`, by the slot's
+ * One list of panel view buttons: `grid` or `list` on the left, `list` in Settings, `pills` in a right or bottom
+ * header, or `strip` at a window edge. Buttons, separators and splits drag (`drag`, shared by the lists that
+ * trade slots) and have a right-click menu (`menu`, by the slot's
  * index in its list; none for the empty space). `slots` holds registered views only (and markers). A split (a new
  * pane) shows only in the strips and the Settings editor; elsewhere each pane has its own list.
  */
@@ -18,7 +18,8 @@ const props = defineProps<{
     slots: { slot: PanelSlot, index: number }[]
     /** The layout list's length: where a drop past the last slot goes. */
     end: number
-    variant: 'list' | 'pills' | 'strip'
+    variant: 'grid' | 'list' | 'pills' | 'strip'
+    columns?: number
     /** The views shown: one per pane. */
     active?: readonly PanelViewId[]
     /** Whether the active view's panel shows (a strip marks it only then). */
@@ -32,20 +33,34 @@ const {t} = useI18n()
 
 const menuIndex = ref<number>()
 const items = computed(() => props.menu(menuIndex.value))
-function onContextmenu(event: MouseEvent) {
+function targetMenu(event: Event) {
     const index = (event.target as Element).closest<HTMLElement>('[data-panel-slot]')?.dataset.panelSlot?.split(':')[1]
     menuIndex.value = index === undefined ? undefined : Number(index)
 }
-
-const dropIndex = computed(() => props.drag.dropAt.value?.list === props.list ? props.drag.dropAt.value.index : undefined)
-const lineBefore = (k: number) => dropIndex.value !== undefined && dropIndex.value <= props.slots[k]!.index && (k === 0 || dropIndex.value > props.slots[k - 1]!.index)
-const lineAtEnd = computed(() => dropIndex.value !== undefined && (!props.slots.length || dropIndex.value > props.slots.at(-1)!.index))
+function openMenu(event: Event) {
+    const slot = (event.target as Element).closest<HTMLElement>('[data-panel-slot]')
+    if (!slot) return
+    const rect = slot.getBoundingClientRect()
+    slot.focus({preventScroll: true})
+    slot.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom,
+    }))
+}
 
 const isActive = (id: PanelViewId) => !!props.active?.includes(id) && (props.variant !== 'strip' || props.open)
 const view = (id: PanelViewId) => panelViews.get(id)!
 // A strip's tooltips point away from its window edge; the bottom area's buttons sit in the left strip.
 const tooltipSide = computed(() => props.variant === 'strip' ? (props.list === 'right' ? 'left' : 'right') : 'bottom')
-const LINE = {list: 'h-0.5 w-full', pills: 'w-0.5 h-5', strip: 'h-0.5 w-6'}
+const fullWidth = computed(() => props.variant === 'grid' || props.variant === 'list')
+
+// Let a mouse wheel reach pills off the end of a narrow header. Trackpads already scroll sideways.
+function scrollPills(event: WheelEvent) {
+    if (props.variant !== 'pills' || event.deltaX || event.ctrlKey) return
+    const list = event.currentTarget as HTMLElement
+    if (list.scrollWidth <= list.clientWidth) return
+    event.preventDefault()
+    list.scrollLeft += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : list.clientHeight)
+}
 </script>
 
 <template>
@@ -53,67 +68,117 @@ const LINE = {list: 'h-0.5 w-full', pills: 'w-0.5 h-5', strip: 'h-0.5 w-6'}
         <div
             :data-panel-list="list"
             :data-panel-end="end"
-            :data-panel-axis="variant === 'pills' ? 'x' : 'y'"
+            :data-panel-variant="variant"
+            :style="variant === 'grid' ? { '--columns': columns } : undefined"
             :class="{
-                list: 'flex flex-col gap-px min-h-8',
-                pills: 'inline-flex items-center gap-0.5 rounded-md bg-elevated/50 p-0.5 min-w-8 min-h-7 overflow-x-auto no-scrollbar',
-                strip: 'flex flex-col items-center gap-1 min-h-8',
+                grid: 'grid',
+                list: 'flex flex-col gap-1',
+                pills: 'inline-flex items-center gap-1 min-w-8 min-h-7 overflow-x-auto no-scrollbar',
+                strip: 'flex flex-col items-center gap-1 min-h-8 overflow-y-auto no-scrollbar',
             }[variant]"
-            @contextmenu.capture="onContextmenu"
+            @contextmenu.capture="targetMenu"
+            @wheel="scrollPills"
+            @keydown.shift.f10.stop.prevent="openMenu"
+            @keydown.context-menu.stop.prevent="openMenu"
             v-on="drag.listeners"
-			data-tauri-drag-region
+            data-tauri-drag-region
         >
-            <template v-for="(s, k) in slots" :key="s.index">
-                <div v-if="lineBefore(k)" :class="['shrink-0 rounded-full bg-primary', LINE[variant]]"/>
-                <div
-                    v-if="s.slot === 'separator'"
+            <template v-for="s in slots" :key="s.index">
+                <button
+                    v-if="s.slot === 'separator' || s.slot === 'split'"
+                    type="button"
                     :data-panel-slot="`${list}:${s.index}`"
+                    data-tauri-drag-region="false"
                     draggable="true"
-                    :class="['shrink-0 flex items-center justify-center cursor-grab', variant === 'pills' ? 'px-0.5 self-stretch' : 'py-1 w-full']"
-                    :aria-label="t('app.panels.separator')"
+                    :class="['col-span-full shrink-0 flex items-center justify-center gap-2 cursor-grab', variant === 'pills' ? 'px-1 self-stretch' : 'py-1 w-full']"
+                    aria-haspopup="menu"
+                    :aria-label="t(`app.panels.${s.slot}`)"
+                    @click="openMenu"
                 >
-                    <div :class="['bg-accented', variant === 'pills' ? 'w-px h-4' : variant === 'strip' ? 'h-px w-6' : 'h-px w-full']"/>
-                </div>
-                <div
-                    v-else-if="s.slot === 'split'"
-                    :data-panel-slot="`${list}:${s.index}`"
-                    draggable="true"
-                    :class="['shrink-0 w-full flex items-center justify-center gap-2 cursor-grab', variant === 'strip' ? 'py-3' : 'py-1.5']"
-                    :aria-label="t('app.panels.split')"
-                >
-                    <div :class="['border-t border-dashed border-accented', variant === 'strip' ? 'w-6' : 'flex-1']"/>
-                    <template v-if="variant === 'list'">
-                        <span class="text-xs text-dimmed select-none">{{ t('app.panels.split') }}</span>
-                        <div class="flex-1 border-t border-dashed border-accented"/>
+                    <span v-if="s.slot === 'separator'" :class="['bg-accented', variant === 'pills' ? 'w-px h-4' : variant === 'strip' ? 'h-px w-6' : 'h-px w-full']"/>
+                    <template v-else>
+                        <span :class="['border-t border-dashed border-accented', variant === 'strip' ? 'w-6' : 'flex-1']"/>
+                        <template v-if="variant === 'list'">
+                            <span class="text-xs text-toned select-none">{{ t('app.panels.split') }}</span>
+                            <span class="flex-1 border-t border-dashed border-accented"/>
+                        </template>
                     </template>
-                </div>
-                <UTooltip v-else :text="t(view(s.slot).label)" :kbds="kbds?.[s.slot]" :content="{ side: tooltipSide }" :disabled="variant === 'list'">
+                </button>
+                <UTooltip v-else :text="t(view(s.slot).label)" :kbds="kbds?.[s.slot]" :content="{ side: tooltipSide }">
                     <UButton
                         :data-panel-slot="`${list}:${s.index}`"
+                        data-tauri-drag-region="false"
                         draggable="true"
                         color="neutral"
                         variant="ghost"
-                        :size="variant === 'strip' ? 'md' : variant === 'pills' ? 'xs' : 'md'"
+                        :size="variant === 'pills' ? 'xs' : 'md'"
                         :icon="view(s.slot).icon"
                         :label="variant === 'list' ? t(view(s.slot).label) : undefined"
                         :aria-label="t(view(s.slot).label)"
-                        :aria-pressed="isActive(s.slot)"
-                        :block="variant === 'list'"
-                        :class="[
-                            variant === 'list' ? 'group justify-start' : '',
-                            isActive(s.slot) ? (variant === 'pills' ? 'bg-default text-highlighted shadow-xs' : 'bg-elevated text-highlighted') : 'text-muted',
-                        ]"
-                        @click="emit('select', s.slot)"
+                        :aria-pressed="active ? isActive(s.slot) : undefined"
+                        :aria-haspopup="!active ? 'menu' : undefined"
+                        :block="fullWidth"
+                        :ui="fullWidth ? { leadingIcon: 'size-4' } : undefined"
+                        :class="['panel-button shrink-0 select-none cursor-grab active:cursor-grabbing', {
+                            grid: 'min-w-0 h-[31px] p-0 rounded-[7px]',
+                            list: 'group min-w-0 h-[31px] text-[13px] justify-start',
+                            pills: 'size-7 justify-center',
+                            strip: 'size-8 justify-center',
+                        }[variant]]"
+                        @click="active ? emit('select', s.slot) : openMenu($event)"
                     >
                         <template v-if="variant === 'list' && kbds?.[s.slot]?.length" #trailing>
-                            <span class="ms-auto flex items-center gap-px opacity-0 group-hover:opacity-100 transition-opacity">
+                            <span class="ms-auto flex items-center gap-px opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
                                 <UKbd v-for="kbd in kbds[s.slot]" :key="kbd" :value="kbd" size="sm" variant="soft" class="bg-accented/50"/>
                             </span>
                         </template>
                     </UButton>
                 </UTooltip>
             </template>
-            <div v-if="lineAtEnd" :class="['shrink-0 rounded-full bg-primary', LINE[variant]]"/>
         </div>
     </UContextMenu>
 </template>
+
+<style scoped>
+[data-panel-variant=grid] {
+    --gap: 4px;
+    gap: var(--gap);
+    /* Keep even an incomplete row on the same tracks. Fit fewer columns below a 3rem target. */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(3rem, (100% + var(--gap)) / var(--columns) - var(--gap))), 1fr));
+}
+
+.panel-button {
+    color: var(--ui-text);
+    box-shadow: inset 0 0 0 1px var(--vertex-edge);
+    transition: background-color var(--vertex-feedback), color var(--vertex-feedback), box-shadow var(--vertex-feedback);
+}
+
+[data-panel-list=left]:is([data-panel-variant=grid], [data-panel-variant=list]) .panel-button[aria-pressed=false] {
+    box-shadow: none;
+}
+
+.panel-button[aria-pressed=true] {
+    color: var(--ui-text-highlighted);
+    background-color: var(--vertex-surface);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 48%, var(--vertex-edge));
+}
+
+[data-panel-slot]:focus-visible {
+    outline: 2px solid var(--ui-primary);
+    outline-offset: -2px;
+}
+
+/* Paint the drop edge inside the target; adding a grid item would move the target under the pointer. */
+[data-panel-drop] { position: relative; }
+[data-panel-drop]::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    background: var(--ui-primary);
+    border-radius: 2px;
+}
+[data-panel-drop=left]::after { inset: 0 auto 0 0; width: 3px; }
+[data-panel-drop=right]::after { inset: 0 0 0 auto; width: 3px; }
+[data-panel-drop=top]::after { inset: 0 0 auto; height: 3px; }
+[data-panel-drop=bottom]::after { inset: auto 0 0; height: 3px; }
+</style>

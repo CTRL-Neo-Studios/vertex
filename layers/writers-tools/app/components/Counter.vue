@@ -21,7 +21,7 @@ const paragraphCount = computed(() => $du.getParagraphs(text.value || ''))
 </script>
 
 <template>
-    <div class="text-center flex justify-center items-center gap-3 text-default text-xs select-none">
+    <div class="text-center flex justify-center items-center gap-3 text-toned text-xs whitespace-nowrap select-none @max-[335px]:gap-1.5 @max-[335px]:text-[11px]">
         <template v-if="words">
             <div class="font-mono!">{{ wordCount }} {{ $t('plugins.writers-tools.words') }}</div>
             <USeparator orientation="vertical" class="h-3 w-fit last:hidden"/>

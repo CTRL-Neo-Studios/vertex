@@ -28,6 +28,7 @@ const statusBarDisplayMode = computed(() => effective.value?.viewConfig.editorPa
 // The viewer's registered status items (default: viewers that load text): `bar` ones in the status bar after the
 // viewer's own, `side` ones (the line outline) over the content's right edge. None until their props are ready.
 const shown = inject(SHOWN_VIEWER, null)
+const markdown = computed(() => shown?.viewer.value?.id === 'markdown')
 const status = computed(() => shown?.status.value)
 const items = computed(() => {
     const viewer = shown?.viewer.value
@@ -62,6 +63,7 @@ const emit = defineEmits<Pick<ViewerLayoutEmits, 'on-rename'>>()
 // Compute classes based on props
 const contentClasses = computed(() => {
     const classes = ['flex flex-col', 'w-full']
+    if (markdown.value) classes.push('note-page')
 
     // Alignment
     if (props.contentAlignment === 'center') {
@@ -103,7 +105,9 @@ const contentClasses = computed(() => {
 const viewportClasses = computed(() => {
     const classes = ['w-full']
 
-    if (props.scrollMode === 'vertical') {
+    if (markdown.value) {
+        classes.push('flex-1 min-h-0')
+    } else if (props.scrollMode === 'vertical') {
         classes.push('flex-none h-full')
     } else if (props.scrollMode === 'both') {
         classes.push('flex-none')
@@ -121,13 +125,15 @@ const viewportClasses = computed(() => {
 
 <template>
     <DefineHeaderRow>
-        <div class="group/header w-full h-full flex items-center p-2 relative">
+        <div data-part="tools" class="group/header w-full h-full flex items-center p-2 relative">
             <slot name="header-left"/>
-            <div class="grow"/>
-            <!-- Only the breadcrumbs fade: hidden until the header is pointed at (or they're being renamed). -->
+            <div class="grow" v-if="!markdown || !showBreadcrumbs"/>
+            <!-- The filename stays in the tools, not a second title above the note's own heading. -->
             <div
                 v-if="showBreadcrumbs"
-                class="absolute inset-y-0 left-1/2 -translate-x-1/2 max-w-1/2 flex items-center justify-center opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity duration-300"
+                data-part="breadcrumbs"
+                class="flex items-center opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 motion-safe:transition-opacity"
+                :class="markdown ? 'flex-1 min-w-0 overflow-x-auto no-scrollbar justify-center-safe' : 'absolute inset-y-0 left-1/2 -translate-x-1/2 max-w-1/2 justify-center'"
             >
                 <EditorHeaderBreadcrumbs
                     :renaming="renaming"
@@ -176,14 +182,15 @@ const viewportClasses = computed(() => {
     <ScrollAreaRoot
         v-else
         class="w-full h-full flex flex-col relative"
+        :class="{'markdown-sheet': markdown}"
     >
-        <!-- Header (with scroll) -->
-        <div v-if="showHeader" class="absolute z-10 bg-linear-to-t from-transparent via-default to-default left-0 right-0 top-0 h-10">
+        <!-- The document scrolls between its tools and status, never underneath them. -->
+        <div v-if="showHeader" :class="markdown ? 'h-10 shrink-0' : 'absolute z-10 bg-linear-to-t from-transparent via-default to-default left-0 right-0 top-0 h-10'">
             <HeaderRow/>
         </div>
 
         <!-- Scroll Viewport -->
-        <ScrollAreaViewport :class="viewportClasses">
+        <ScrollAreaViewport data-part="paper" :class="viewportClasses">
             <div :class="contentClasses">
                 <slot :content-width-class="contentMaxWidth"/>
             </div>
@@ -193,7 +200,8 @@ const viewportClasses = computed(() => {
 		<div
 			v-if="showStatusBar"
 			:class="[
-				'group/sb absolute z-10 left-0 right-0 bottom-2 flex justify-center items-end',
+				'group/sb z-10 flex justify-center items-end',
+				markdown ? 'note-status relative shrink-0' : 'absolute left-0 right-0 bottom-2',
 				statusBarDisplayMode == 'always-hidden' ? 'hidden' : ''
 			]"
 		>
@@ -218,7 +226,7 @@ const viewportClasses = computed(() => {
 		</div>
 
         <!-- Side items -->
-        <div v-if="sideItems.length" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
+        <div v-if="sideItems.length" data-part="side-status" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
             <PluginMount v-for="item in sideItems" :key="item.id" :ui="item" :props="status!"/>
         </div>
 
@@ -250,5 +258,40 @@ const viewportClasses = computed(() => {
 </template>
 
 <style scoped>
+.markdown-sheet { container-type: inline-size; }
+.markdown-sheet [data-part=tools] {
+    color: var(--vertex-hint);
+    padding-inline: clamp(4px, 2cqw, 14px);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.markdown-sheet [data-part=tools] :deep(button:not([aria-pressed=true])) { color: inherit; }
+.markdown-sheet [data-part=breadcrumbs] { transition-duration: var(--vertex-feedback); }
+.note-page {
+    padding-inline: clamp(24px, 8cqw, 82px);
+    margin-top: clamp(8px, 9vh - 2.5rem, 48px);
+}
+.markdown-sheet [data-part=side-status] {
+    right: 12px;
+    max-width: calc(min(8cqw, 82px) - 12px);
+    max-height: calc(100% - 6rem);
+    overflow: auto;
+    scrollbar-width: none;
+}
 
+/* A real flex row, so even a taller plugin status bar never covers the last line. */
+.note-status > div:last-child {
+    max-width: 100%;
+    overflow-x: auto;
+    color: var(--vertex-hint);
+    background: var(--vertex-surface);
+    border: 0;
+    border-radius: 0;
+    padding-bottom: 8px;
+}
+
+@container (width < 500px) {
+    .note-page { padding-inline: 16px; }
+    .markdown-sheet [data-part=side-status] { display: none; }
+}
 </style>

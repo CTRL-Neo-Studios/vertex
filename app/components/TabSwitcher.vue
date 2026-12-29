@@ -14,17 +14,15 @@ import {useAppNavigator} from "~/composables/app/useAppNavigator";
  * before the page, so the editor never indents and the prompt never gets a tab.
  */
 const props = defineProps<{ session: ActiveSession }>()
-const {tabs, activeTabUuid, openTab} = useActiveTabs(props.session)
+const {tabs, activeTabUuid, openTab, recent} = useActiveTabs(props.session)
 const labelOf = useTabLabel(props.session)
 const $navi = useAppNavigator()
 const mac = platform() === 'macos'
 /** How long Ctrl+Tab is held before the list shows; a quicker press just switches. */
 const SHOW_AFTER = 200
 
-// The shown tab moves to the front; closed tabs drop out when a switch starts.
-const recent = ref<string[]>([])
 watch(activeTabUuid, id => {
-    if (id) recent.value = [id, ...recent.value.filter(r => r !== id)]
+    if (id && recent.value[0] !== id) recent.value = [id, ...recent.value.filter(r => r !== id)]
 }, {immediate: true})
 
 /** The tabs as this switch began (frozen while it lasts), and the highlighted one; -1 when not switching. */
@@ -62,6 +60,7 @@ function step(by: number) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing || event.defaultPrevented) return
     const swallow = () => {
         event.preventDefault()
         event.stopPropagation()
@@ -71,8 +70,7 @@ function onKeydown(event: KeyboardEvent) {
     if ((event.key === 'Tab' || back) && event.ctrlKey && !event.metaKey && !event.altKey) {
         swallow()
         if (at.value === -1) {
-            const open = tabs.value.map(t => t.fileUuid), seen = recent.value.filter(id => open.includes(id))
-            order.value = [...seen, ...open.filter(id => !seen.includes(id))]
+            order.value = [...new Set([...recent.value, ...tabs.value.map(t => t.fileUuid)])]
             if (rows.value.length < 2) return
             at.value = 0
             showTimer = setTimeout(() => shown.value = true, SHOW_AFTER)
@@ -129,7 +127,7 @@ watch([at, shown], async () => {
                     :aria-selected="index === at"
                     :class="['flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm cursor-default select-none', index === at ? 'bg-elevated text-highlighted' : 'text-default']"
                     @mousemove="at = index"
-                    @mousedown.prevent="finish"
+                    @mousedown.left.prevent="at = index; finish()"
                 >
                     <UIcon :name="row.icon" class="size-4 shrink-0"/>
                     <span class="truncate">{{ row.label }}</span>

@@ -1,7 +1,7 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX0 implemented; three native drag checks passed 29 Dec. Manual display and controls checks remain.** UX1 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
-[Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass. The choice of default is open until UX1.
+28 Dec 2026. **UX3 implemented and checked on macOS, 29 Dec.** Standalone B is the default. Physical input and other desktop checks remain. UX4 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+[Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
 then share what they made.** Moving between a note, a tool and another workspace should never cost them their place.
@@ -120,10 +120,96 @@ added the Windows snap check. The 150% **text** case does not establish 150% **d
   again. Include Home → reopen workspace and the first unsaved edit. Use synthetic material, not the supplied notes.
 
 ### Acceptance
-- [ ] Show A/B next to today's Vertex at 900 × 600 (current initial session and Settings size), 1440 × 900 and a
+- [x] Show A/B next to today's Vertex at 900 × 600 (current initial session and Settings size), 1440 × 900 and a
   narrow 720 × 480 stress case. Determine the smallest usable sizes; there is no declared minimum for those two windows.
-- [ ] The user chooses what to retain, change or reject after trying both. Record that choice, screenshots and
+- [x] The user chooses what to retain, change or reject after trying both. Record that choice, screenshots and
   baseline timings here **before** replacing the default. Don't pick a winner based on the dark screenshots.
+
+### Decision (29 Dec 2026)
+
+**Final choice: B.** After trying the revised study, the user chose standalone B with the subtle document
+shadow, clearer draggable navigation buttons and configurable layout. This supersedes the initial choice below.
+
+**First review: Original + B**, not A. Give the document room to breathe. Use contrast between large surfaces before
+adding a border; reserve dividers for major regions such as left, middle and right. Don't outline every tab,
+button or section. Keep selection and keyboard focus legible. With the last sidebar closed, the window and
+writing surface become one: same background, no inset, raised edge, shadow or rounded sheet silhouette.
+The user noted that an earlier B-like design felt cramped. Preserve the original's space rather than putting
+the editor inside a smaller card.
+
+The revised study keeps centred tabs, labelled navigation and the original wide reading measure, with B's
+contextual tools and folding properties. With a sidebar open it uses a 4 px inset and a background change
+rather than a ring. With both shut, even the inset goes away. [Light](assets/ux1/original-b-light.webp) ·
+[Dark](assets/ux1/original-b-dark.webp) — clockwise from upper left: neither, Files, both, Outline.
+The same closed-state rule now applies to B. The first-round screenshots below retain the options as reviewed.
+
+### Study archive (29 Dec 2026)
+
+The four-way switcher and study controls were temporary. The [launcher](../scripts/ux1/run.mjs) now
+opens the production layout on synthetic data; see UX2 for current instructions.
+
+### Results and limits (29 Dec 2026)
+
+First review, before the decision. Native WebKit captures, **Today | A | B**, left to right. Each uses the same synthetic text, Geist, Zinc/Indigo,
+three tabs, 240/208 px panes and plugins. The webview image excludes native traffic lights. The sample path on
+Home is abbreviated and icons are bundled locally in all three. These are examples, not evidence of motion.
+
+![Writing with Files: Today, A, B](assets/ux1/rest.webp)
+
+| Both panes | Light | Dark |
+| --- | --- | --- |
+| 900 × 600 | [Compare](assets/ux1/light-900.webp) | [Compare](assets/ux1/dark-900.webp) |
+| 1440 × 900 | [Compare](assets/ux1/light-1440.webp) | [Compare](assets/ux1/dark-1440.webp) |
+| 720 × 480 | [Compare](assets/ux1/light-720.webp) | [Compare](assets/ux1/dark-720.webp) |
+
+[Home](assets/ux1/home.webp) · [Single file](assets/ux1/single.webp) · [Navigator](assets/ux1/navigator.webp) ·
+[Palette](assets/ux1/palette.webp) · [Appearance](assets/ux1/appearance.webp) · [Narrow settings](assets/ux1/appearance-720.webp) ·
+[No accent](assets/ux1/neutral.webp) · [First pending edit](assets/ux1/pending.webp) ·
+[Outline jump](assets/ux1/jump.webp) · [Resume](assets/ux1/resume.webp)
+
+**Size.** 720 × 480 was the smallest sampled workspace keeping the active tab, grip and text inside the
+two-pane layout. Writing width was only 262/230/212 px respectively. Close a side for sustained writing;
+900 × 600 is more comfortable. At 640 × 400 and 600 × 360 the active tab clipped in all three. Settings
+sections fit down to the smallest tested 600 × 360, but the search field was only 96–101 px and even at
+720 × 480 some scope and description text was truncated. These aren't enforced window minimums.
+
+**Historical native timings, ms.** The UX1 recorder used 9 files or 10,000 files including
+1,000 backlinks. One sample per layout and size of notebook on macOS arm64. Reopen: Home recent to editor,
+properties and Files. Palette: shortcut to focused field and to one matching file after filtering (includes
+search delay). Typing: p95 of eight CodeMirror input transactions to next frame, not physical key-to-photon.
+Pane: p95 / max frame interval over 440 ms, reversing at the first frame after 84 ms. Not a speed ranking.
+
+| Notes | Layout | Reopen | First focus / result | Warm focus / result | Typing | Pane |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 9 | Today | 548 | 59 / 177 | 26 / 140 | 21 | 18 / 24 |
+| 9 | A | 579 | 53 / 165 | 28 / 140 | 29 | 18 / 21 |
+| 9 | B | 574 | 59 / 177 | 28 / 138 | 25 | 18 / 20 |
+| 10,000 | Today | 1234 | 71 / 191 | 38 / 148 | 22 | 18 / 33 |
+| 10,000 | A | 1152 | 72 / 194 | 46 / 158 | 31 | 18 / 21 |
+| 10,000 | B | 1172 | 80 / 201 | 44 / 159 | 26 | 18 / 20 |
+
+Today went directly from 240 to 0 px. A and B reversed from 14 px in the small run, held the editor and
+returned to the same caret line. Reduced motion settled by the next frame. Today required two scripted
+repositions (tab return and leaving a heading); A and B needed neither. Returning immediately, before the
+heading scroll ran, first displaced the passage by 487/605 px in A/B. Replacing the queued scroll restored
+the line to 0 px drift in both runs. This measures position, not a person's attention.
+
+The UX1 trial passed both sizes, including pending text, jump, return and resumed typing.
+ESLint passed. After three more close/open cycles each had one editor, one tree and one running animation.
+Host process CPU advanced 10–20 ms over one idle second; excludes WebKit processes. WebKit didn't expose
+long-task entries. These studies clip mounted panes and resize live; UX2 must compare wrapping and release
+closed views. No heap, screen reader, Windows or Linux UX1 measurements. UX0's native tests don't cover these layouts.
+
+**After review.** All four layouts passed the two native runs. B and Original + B also passed the four sidebar
+combinations in both themes. With neither visible the sheet was full-width with the same computed background
+as the workspace, no border, inset, radius or shadow. Original + B kept a 662 px writing measure at 1440,
+402 px at 900 and 222 px at 720 with both sides open. Both navigation return and reversal had 0 px settled
+drift. The same timing method gave the following results for the new study:
+
+| Notes | Reopen | First focus / result | Warm focus / result | Typing | Pane |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 592 | 57 / 163 | 28 / 136 | 38 | 18 / 20 |
+| 10,000 | 1162 | 82 / 204 | 44 / 159 | 30 | 18 / 20 |
 
 ## UX2: Sidebar motion and workspace continuity
 
@@ -141,10 +227,57 @@ added the Windows snap check. The 150% **text** case does not establish 150% **d
   for a particular gap only. Compare keyboard access, reduced motion, license, added dependencies and native cost.
 
 ### Acceptance
-- [ ] Rapid toggle, reverse, resize mid-transition, change view, close during motion and relaunch. Last intent wins.
-  Verify both sides, bottom panel, strips, stacked panes, the 192 px Navigator case and a workspace with Files off.
-- [ ] A dirty note retains the same editor, selection, undo, visible passage and pending save. A pending custom-viewer
-  edit survives. No focus moves into a hidden pane. No idle animation loop or repeated hidden-view work.
+- [x] Rapid toggle, reverse, resize mid-transition, change view, close during motion and relaunch. Last intent wins.
+  Verified both sides, bottom panel, strips, stacked panes, 192 px Navigator and a workspace with Files off.
+- [x] A dirty note retains the same editor, selection, undo, visible passage and pending save. A pending custom-viewer
+  edit survives. No focus moves into a hidden pane. No idle panel animation loop or repeated hidden-view work.
+
+### B in the workspace (29 Dec 2026)
+
+[Files](assets/ux2/rest.webp) · [Both sides, dark](assets/ux2/dark-both.webp) · [Both closed](assets/ux2/light-closed.webp) ·
+[Two columns during drag](assets/ux2/reorder.webp) · [Labelled list](assets/ux2/list.webp)
+
+Tabs align left. Properties fold and **T** opens formatting. Only the document casts a shadow; closing both sides
+removes the inset, corners and shadow. The UX2 captures predate the UX3 correction: on the upper left,
+only the selected button has a ring. Keyboard focus is a separate cue.
+Settings → View → Side Panels offers an icon grid (three across by default, 1–6 as space allows), a labelled
+list or edge strips. Drag across rows and sides or open the menu with Shift+F10. Feedback takes 120 ms;
+panes enter in 210 ms and exit in 165 ms. Reduced motion skips the reveal. Existing controls suffice.
+
+On macOS with APFS, installed dependencies, cached Cargo dependencies and the sibling Navigator `dist/`,
+run `node scripts/ux1/run.mjs` and open **Estuary**. Use only the samples: the notebook is disposable,
+but opening another file would edit that real file. Add `--record` for the [native trial](../scripts/ux1/record.js)
+and `--record --large` for 10,000 files. Each run quits and relaunches with the same scratch identity.
+
+**Offscreen macOS WebKit, ms.** One sample per size, same fixture and timing definitions as UX1. The screen
+was asleep. The recorder kept its own window rendering. These are DOM focus and frame measurements, not
+foreground input latency. UX1 B was foreground; the two runs don't establish a speedup.
+
+| Notes | Reopen | First focus / result | Warm focus / result | Typing p95 | Left reversal p95 / max | Right reversal p95 / max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 498 | 40 / 150 | 26 / 137 | 17 | 20 / 20 | 18 / 19 |
+| 10,000 | 1074 | 74 / 213 | 50 / 162 | 17 | 19 / 19 | 18 / 20 |
+
+**900 × 600, close / open.** A reveal wraps the editor once instead of resizing the prose on every frame.
+The selected line moved 0 / 1 px in both modes at each size. Reversal drift was 0 px. The large close
+had a **6 ms worse** frame p95 despite fewer wraps; this is a continuity improvement, not a frame-rate claim.
+
+| Notes | Live widths | Reveal widths | Live frame p95 (ms) | Reveal frame p95 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 9 | 7 / 14 | 1 / 1 | 41 / 20 | 35 / 19 |
+| 10,000 | 8 / 14 | 1 / 1 | 38 / 48 | 44 / 45 |
+
+- Both restarts restored Navigator, the 60/40 stack, 192/272 px widths, Files off and right/bottom closed.
+  The custom viewer kept its private draft through collapse and wrote only on Save. Returning from that viewer
+  to a different tab did **not** restore the prior Markdown selection. This is distinct from toggling panels.
+- In one idle second after repeated toggles: one editor, no trees, only the caret blink, zero new frame requests.
+  The observer peaked at one mount and received no changes while hidden. Host CPU advanced 10 ms / 0 ms
+  (9 / 10,000 files, 10 ms resolution; excludes WebKit). Long-task entries unavailable.
+- Checked light/dark, 720 × 480 through 1440 × 900, 125% page zoom (1 px rounding), keyboard menus,
+  divider keys, drag events and focus recovery. Offscreen desktop checks also passed 24 tabs at 150% text,
+  maximize/restore, grip hit testing, tab exclusion and three-row Files selection.
+- Open: physical input, screen reader, OS focus and display scaling. Repeat Windows and Linux title-bar checks
+  on B; the UX0 native input results predate it. No new Windows or Linux timings.
 
 ## UX3: Everyday interaction pass
 
@@ -152,12 +285,53 @@ Each row is a separate reviewable change. Keep the immediate reaction distinct f
 
 | Surface | Response | Acceptance |
 | --- | --- | --- |
-| Tabs and navigation | Clear active, dirty, hover and keyboard focus states. Reveal close on focus as well as hover. Show a drag destination and keep the active tab in view. | [ ] Open, reorder, cancel, switch and close among many long, duplicate names. Preserve focus, history and saved plugin tabs on restart. No window drag from a tab. |
-| Files and panels | Distinguish selection from the open document, valid drop from refusal, copy from move. Retain context through rename, undo and pane changes. | [ ] Multi-select across scrolling, drag between panes, drop into a note, cancel, undo and recover a failed operation. Repeat with Navigator in place of Files. |
-| Writing | Tune line length, spacing, title, properties and heading hierarchy together. Keep the selection toolbar, slash menu, links and embeds out of the way of the text being edited. | [ ] Test a filename identical to the first heading without rewriting either. Type with IME, edit a table, callout and fenced block, undo and switch to read-only. No decoration over prose. |
-| Menus, pickers and dialogs | Open at the invoking control, place within the window, accept input immediately. Back/Escape dismisses the innermost layer and restores focus. | [ ] Keyboard-only and pointer flows agree at all four window edges, at zoom and with long translated labels. No click through on dismissal. |
-| Home and switching | Give New, Open, recent and already-open workspaces clear destinations. Distinguish loading, empty, missing and failed. | [ ] First launch, missing recent, slow open, failed restore and focusing a minimized workspace all leave a next action. No empty shell or flash of the wrong theme. |
-| Saving and feedback | Keep routine success quiet. Put pending, conflict, blocked and retry beside the affected work. Reserve interruptions for decisions or risk of loss. | [ ] Failed save stays dirty and retryable. Partial group edits identify what changed and retain Undo. An idle optional tool, e.g. Git outside a repository, doesn't repeatedly interrupt writing. |
+| Tabs and navigation | Active, dirty, failed and keyboard focus states. Close on focus or hover. Visible insertion mark and active tab. | [x] Open, reorder, cancel, switch and close among many long, duplicate names. Preserve focus, history and saved plugin tabs on restart. No window drag from a tab. |
+| Files and panels | Separate selection from the open document and distinguish move, copy and refused drops. | [x] Multi-select across scrolling, drag between panes, drop into a note, cancel, rename, undo and recover a failed operation in Files and Navigator. |
+| Writing | Tune measure, spacing, title, properties and heading hierarchy. Keep selection tools, slash menu, links and embeds clear of the text being edited. | [x] Matching filename and H1, synthetic IME composition, table, callout, fence, embed, Undo and read-only. Physical IME check remains. |
+| Menus, pickers and dialogs | Anchor to the invoking control, contain long labels, accept input on opening. Back/Escape restores focus one level at a time. | [x] Four pointer corners at two zoom levels, keyboard invocation at the selected row, nested cancellation and no click-through. |
+| Home and switching | Separate creation, opening, recents and running windows. Distinguish loading, empty, missing and failed. | [x] Empty Home, missing recent, slow dark workspace, failed restore, retry and focus of a minimized workspace. |
+| Saving and feedback | Quiet success. Show pending, blocked and retry states beside the affected document. | [x] Retain dirty drafts on failure, retry, report partial edits with Undo, keep idle Git quiet outside a repository. |
+
+### Results and limits (29 Dec 2026)
+
+[Grid](assets/ux3/rest.webp) · [Dark](assets/ux3/dark-both.webp) · [List](assets/ux3/list.webp) ·
+[Tabs](assets/ux3/tabs.webp) · [Cross-pane move](assets/ux3/files-move.webp) · [Read-only](assets/ux3/writing-reading.webp) ·
+[Nested picker](assets/ux3/picker-zoom.webp) · [Partial edit](assets/ux3/save-partial.webp)
+
+- The upper-left grid and list outline only the selected view. The separate keyboard focus cue remains.
+  The UX2 tab-return failure is fixed: an unchanged open note recovered its selection, focus and undo history.
+  Reopening the process restored the active tab, interleaved plugin tab, recent order and 60/40 split, not editor undo.
+- Both file browsers retained the first and last selection across 32 rows. Copy, move, note links, refusal,
+  clash cancellation, rename, Undo, partial import and retry passed. Redo left a replacement file intact.
+  An external drop now copies; matching another file's metadata no longer authorizes a move.
+- The 523 px text column at 1100 × 700 kept the selected text clear of the toolbar. Composition with `渡船`
+  did not trigger a slash command. The matching heading and filename, cell, callout, fence, Base and link
+  round-tripped to the original Markdown. A long translated picker title fit at 125% zoom.
+- The empty dark workspace appeared after 742 ms including a deliberate 600 ms scan delay. Its first observed
+  render was dark. A workspace replaced by a file preserved its saved tab list through Retry and Close.
+  A minimized session returned to the foreground without opening another window.
+- A real conflicting write blocked Close Tab, Close All and reload. Retry after reconciliation saved the draft.
+  A second, unwritable file left the first named and undoable. Git outside a repository was checked by unit test.
+
+**Native macOS arm64 WebKit, ms.** Same commands and definitions as UX2. Both sessions reported foreground
+focus. One sample per fixture; scripted DOM inputs, not physical key-to-photon latency. Both sizes ran the
+continuity, navigation and restart checks; the extra Home, writing, overlay, file and failure cases ran on the small fixture.
+
+| Notes | Reopen | First focus / result | Warm focus / result | Typing p95 | Left reversal p95 / max | Right reversal p95 / max |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 554 | 46 / 156 | 43 / 156 | 18 | 21 / 23 | 19 / 21 |
+| 10,000 | 1122 | 78 / 204 | 68 / 188 | 18 | 21 / 22 | 21 / 21 |
+
+Compared with UX1 B, warm results were **18 / 29 ms later** and typing p95 was **7 / 8 ms lower**.
+At 900 × 600 both live comparisons used 9 / 14 text widths closing / opening. Production used one each,
+with at most 1 px drift. Close p95 rose from 31 to 37 ms and 32 to 39 ms; open fell from 22 to 20 ms
+and 51 to 46 ms. One idle second: 10 / 0 ms host CPU (excludes WebKit), zero requested frames, one editor,
+caret blink only, no hidden tree or observer activity. WebKit long-task entries unavailable.
+
+[Smoke cases 149–154](../SMOKE.md). Desktop webview tests passed grip, maximize/restore, 24 tabs at 150% text,
+tab exclusion, three-row Files selection and framed/bare plugin windows. Still manual: physical drag and IME,
+screen reader, system pickers including Save a copy, Windows display scaling and Linux/Wayland. No new
+Windows/Linux or standalone browser measurements. No forced OS termination test.
 
 ## UX4: A public theme contract
 
@@ -307,7 +481,7 @@ Each row is a separate reviewable change. Keep the immediate reaction distinct f
 
 | Decision | Default | Alternative and cost |
 | --- | --- | --- |
-| Default appearance | Keep today's shell until the UX1 comparison. | Choosing from static references alone hides interaction and reflow problems. |
+| Default appearance | Standalone B, with adjustable navigation and a seamless closed state. | The labelled list remains available without maintaining a second shell. |
 | Layout freedom | Declarative arrangements of real components and named parts. Plugins own new behavior. | Arbitrary templates would make theme authors responsible for keyboard operation and trust. |
 | Preset switching | Keep personal changes initially; let the user set a different policy. Preview before replacement. | Always applying a complete preset makes experimentation destructive. |
 | Distribution | Explicit repository checks and staged updates. No automatic publishing or network activity. | A hosted gallery needs moderation and infrastructure before the package format is proven. |

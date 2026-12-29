@@ -182,8 +182,8 @@ clipboard's files into a folder; their new uuids.
 ### `session.files.importAttachments`, `session.files.importDrop`, `session.files.outside`
 
 Files from outside. `importAttachments(files)`: `File`s as workspace uuids, the workspace's own as they are, the rest
-copied into the attachments folder. `importDrop(transfer, folder)`: a drop's OS files copied into a folder (moved when
-they're the workspace's own; `{copy: true}` copies anyway); call it inside the `drop` event. `outside(source)` (a
+copied into the attachments folder. `importDrop(transfer, folder)` moves rows dragged within the current window
+or copies them with `{copy: true}`. OS files are copied. Call it inside the `drop` event. `outside(source)` (a
 drop, `'clipboard'`, or `File`s) describes them first (`own`, `items`, `folder`) and copies only what `import(chosen)`
 is given, to ask the user before.
 
@@ -252,7 +252,9 @@ The vault's property types (Obsidian's `types.json`: key → `text`, `multitext`
 ### `session.tabs.open`, `session.tabs.close`, `session.tabs.active`, `session.tabs.list`
 
 `open(uuid)` opens a file in a tab and shows it; `open(id, kind)` a tab of a [kind](context.md#ctxviewstabkind).
-`active()` is the shown tab's id; `list()` every tab's `{kind, id}` (no `kind` for a file's).
+`active()` is the shown tab's id; `list()` returns `{kind, id}` in strip order (no `kind` for a file).
+`await session.tabs.close(id)` requests a close, including a save of any registered buffer. If saving fails,
+the tab stays open. Check `list()` before removing data that depends on the tab having closed.
 
 ## Editors
 

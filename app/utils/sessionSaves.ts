@@ -1,4 +1,4 @@
-import type {InjectionKey} from 'vue'
+import {shallowReactive, type InjectionKey} from 'vue'
 import type {DocumentBuffer} from '#shared/plugin/api'
 
 type Write = (text: string) => Promise<void>
@@ -10,6 +10,14 @@ interface Edit {
     pending?: Promise<void>
 }
 
+export class SaveConflict extends Error {}
+interface SaveFailure {
+    kind: 'conflict' | 'failed'
+    detail: string
+    retrying: boolean
+}
+type Blocker = (reason: 'reload' | 'close') => boolean
+
 export interface SessionSaves {
     /** Mounted file tabs plus viewers that delay publishing their model to the tab. */
     tabs: Map<string, DocumentBuffer & {disk: string, blocked(): boolean}>
@@ -20,16 +28,19 @@ export interface SessionSaves {
     adopted(id: string, text: string): void
     serialize<T>(work: () => Promise<T>): Promise<T>
     edit(id: string, text: string, write: Write): void
-    save(id: string): Promise<void> | undefined
+    save(id: string): Promise<void>
+    trySave(id: string): Promise<boolean>
+    failures: ReadonlyMap<string, SaveFailure>
     dirty(id: string): boolean
-    blockers: Set<() => boolean>
-    flush(persist: () => Promise<boolean>): Promise<boolean>
+    blockers: Set<Blocker>
+    flush(persist: () => Promise<boolean>, reason?: 'reload' | 'close'): Promise<boolean>
 }
 
 /** A tab unmounts when another is shown. Its unsaved edit must still participate in a window reload. */
 export function createSessionSaves(markSaved: (id: string, saved: boolean) => void): SessionSaves {
     const edits = new Map<string, Edit>()
-    const blockers = new Set<() => boolean>()
+    const failures = shallowReactive(new Map<string, SaveFailure>())
+    const blockers = new Set<Blocker>()
     const tabs: SessionSaves['tabs'] = new Map()
     const buffers: SessionSaves['buffers'] = new Map()
     let sequence = 0
@@ -58,6 +69,7 @@ export function createSessionSaves(markSaved: (id: string, saved: boolean) => vo
         const tab = tabs.get(id)
         if (tab) tab.disk = text
         edits.delete(id)
+        failures.delete(id)
         markSaved(id, true)
     }
 
@@ -84,38 +96,57 @@ export function createSessionSaves(markSaved: (id: string, saved: boolean) => vo
         }
     }
 
-    function save(id: string) {
-        const buffer = buffers.get(id)
-        if (buffer) {
-            const text = buffer.read()
-            if (text !== tabs.get(id)?.read()) buffer.replace(text)
+    async function save(id: string) {
+        const failure = failures.get(id)
+        if (failure && !failure.retrying) failures.set(id, {...failure, retrying: true})
+        try {
+            const buffer = buffers.get(id)
+            if (buffer) {
+                const text = buffer.read()
+                if (text !== tabs.get(id)?.read()) buffer.replace(text)
+            }
+            const current = edits.get(id)
+            if (current) {
+                current.pending ??= serialize(() => drain(id, current)).finally(() => { current.pending = undefined })
+                await current.pending
+            } else if (failure && buffer) {
+                failures.delete(id)
+                markSaved(id, true)
+            }
+        } catch (error) {
+            failures.set(id, {
+                kind: error instanceof SaveConflict ? 'conflict' : 'failed',
+                detail: error instanceof Error ? error.message : String(error),
+                retrying: false,
+            })
+            markSaved(id, false)
+            throw error
         }
-        const current = edits.get(id)
-        if (!current) return
-        return current.pending ??= serialize(() => drain(id, current)).finally(() => { current.pending = undefined })
     }
 
-    function blocked() {
-        for (const check of blockers) if (check()) return true
-        return false
-    }
+    // UI callers show the retained failure next to the document. Flush still propagates the cause.
+    const trySave = (id: string) => save(id).then(() => true, () => false)
 
-    async function flush(persist: () => Promise<boolean>) {
+    async function flush(persist: () => Promise<boolean>, reason: 'reload' | 'close' = 'reload') {
+        function blocked() {
+            for (const check of blockers) if (check(reason)) return true
+            return false
+        }
         if (blocked()) return false
         await Promise.all(Array.from(new Set([...edits.keys(), ...buffers.keys()]), save))
         const drained = tail
         await drained
         // A different tab may have opened or changed while the files or the session were being written.
-        if (!await persist() || drained !== tail || edits.size || blocked()) return false
+        if (!await persist() || drained !== tail || edits.size || failures.size || blocked()) return false
         for (const [id, buffer] of buffers) if (buffer.read() !== tabs.get(id)?.read()) return false
         return true
     }
 
     return {
-        edit, save, flush, blockers, tabs, buffers, current, adopted, serialize,
+        edit, save, trySave, failures, flush, blockers, tabs, buffers, current, adopted, serialize,
         version,
         base: id => edits.get(id)?.disk ?? tabs.get(id)?.disk,
-        dirty: id => edits.has(id) || (buffers.has(id) && buffers.get(id)!.read() !== tabs.get(id)?.read()),
+        dirty: id => edits.has(id) || failures.has(id) || (buffers.has(id) && buffers.get(id)!.read() !== tabs.get(id)?.read()),
     }
 }
 

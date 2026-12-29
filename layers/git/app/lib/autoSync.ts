@@ -32,6 +32,8 @@ export function useGitAutoSync({session, views}: SessionContext) {
     let shown: string | undefined
 
     function fail(error: string) {
+        // A repository can vanish between the presence check and sync. Setup lives in the Git panel.
+        if (error === GitError.missing || error === GitError.notRepo) return
         if (error === GitError.auth) autoSyncPaused.add(root!)
         if (shown === error) return
         shown = error

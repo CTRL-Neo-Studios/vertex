@@ -1,5 +1,4 @@
-import {pluginWindowFromLabel, StateKey} from "#shared/constants/app";
-import type {AppSession} from "#shared/types/app/sessions";
+import {pluginWindowFromLabel} from "#shared/constants/app";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
@@ -7,11 +6,11 @@ import {useAppTheme} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {resolveLocale} from "#shared/utils/locale";
 import {startPlugins} from "~/utils/plugins/runtime";
+import {stateClient} from "~/utils/stateClient";
 
 /**
  * Runs once per window. Only wires services: every window mirrors the Rust-owned sessions/settings via
- * change events; the main window additionally recovers saved sessions. Anything that needs component
- * context (menus, toasts, the OS open queue) starts in app.vue.
+ * change events. Home restores saved sessions once mounted so it can show progress.
  */
 export default defineNuxtPlugin({
     name: 'initialize',
@@ -22,18 +21,16 @@ export default defineNuxtPlugin({
         const $theme = useAppTheme()
         const $scope = useSettingsScope()
 
-        const cfg = await $settings.load()
-        $theme.apply()
+        if ($win.isCurrentAppWindowSession()) await stateClient.listenForQuit()
+        await $settings.load()
         // Window lifetime == listener lifetime; Tauri drops webview listeners when the window is destroyed.
         await $settings.listen()
-        let sessionsLoaded = false
         // A plugin's own window knows no sessions (the kernel grants it none): the global settings draw it.
         if (!pluginWindowFromLabel($win.getCurrentAppWindow().label)) {
             await $asesh.listen()
             let session
             try {
                 session = await $asesh.initializeCurrentAppSession()
-                sessionsLoaded = true
             } catch (error) {
                 console.error('[initialize] sessions unavailable:', error)
             }
@@ -61,10 +58,16 @@ export default defineNuxtPlugin({
         // After the settings, their scope and the language: the first activation sees the right on/off and strings.
         await startPlugins((key, params) => i18n.t(key, params ?? {}))
 
-        if (!$win.isCurrentAppWindowMain()) return
-
-        if (sessionsLoaded && cfg && $settings.isLoaded.value) {
-            useState<AppSession[]>(StateKey.recoveryMissing).value = await $asesh.recoverSavedAppSessions(cfg.recoverSessions)
+        // These windows start hidden. Don't expose the webview's cached color mode or the
+        // user's global theme before workspace overrides and the first page are in place.
+        if ($win.isCurrentAppWindowMain() || $win.isCurrentAppWindowSession()) {
+            nuxtApp.hook('app:mounted', async () => {
+                if ($win.isCurrentAppWindowMain() && $asesh.appSessions.value.some(s => s.open)) return
+                const window = $win.getCurrentAppWindow()
+                if (await window.isVisible()) return
+                await window.show()
+                await window.setFocus()
+            })
         }
     }
 })

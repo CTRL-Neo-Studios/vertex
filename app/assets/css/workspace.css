@@ -1,0 +1,137 @@
+:root {
+    --vertex-feedback: 120ms;
+    --vertex-pane-enter: 210ms;
+    --vertex-pane-exit: 165ms;
+    --vertex-pane-ease: cubic-bezier(.2, .78, .24, 1);
+    --vertex-surface: var(--ui-bg);
+    --vertex-ground: color-mix(in oklab, var(--ui-bg) 46%, var(--ui-bg-elevated));
+    --vertex-edge: color-mix(in oklab, var(--ui-text-highlighted) 17%, transparent);
+    --vertex-hint: color-mix(in oklab, var(--ui-text) 84%, var(--ui-bg));
+    --vertex-elevation: 0 2px 8px rgb(0 0 0 / 5%);
+}
+:root.dark { --vertex-elevation: 0 2px 12px rgb(0 0 0 / 16%); }
+
+[data-part=workspace] {
+    --strip: 0px;
+    --lights: 0px;
+    --toggle: 2.25rem;
+    --header-start: calc(var(--lights) + var(--toggle) + 8px);
+    --side-limit: calc(100vw - 2 * var(--strip) - 240px);
+    background: var(--vertex-surface);
+    transition: background-color var(--vertex-pane-enter) var(--vertex-pane-ease);
+
+    &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); }
+    &[data-strip=true] { --strip: 2.75rem; --toggle: 0px; }
+    &[data-left=true][data-right=true] { --side-limit: calc(50vw - var(--strip) - 120px); }
+    &:not(:has(> [data-panel-toggle=left])) { --header-start: calc(var(--lights) + 8px); }
+
+    & > [data-panel-toggle] {
+        position: absolute;
+        inset-block-start: calc((var(--ui-header-height) - 2rem) / 2);
+        width: 2rem;
+        height: 2rem;
+        z-index: 30;
+        color: var(--vertex-hint);
+        transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
+        &[aria-expanded=true] { color: var(--ui-text-highlighted); }
+        &[data-panel-toggle=left] { left: calc(var(--lights) + 3px); }
+        &[data-panel-toggle=right] { right: 8px; }
+    }
+    & :is([data-panel-toggle], [data-part=tab] button):focus-visible {
+        outline: 2px solid var(--ui-primary);
+        outline-offset: -2px;
+    }
+
+    /* Only the outer clip changes during a reveal. The plugin and its splitter keep their saved measure. */
+    & > :is([data-part=left], [data-part=right]) {
+        --side-width: min(var(--width), max(192px, var(--side-limit)));
+        width: var(--side-width);
+        min-width: 0;
+        overflow: clip;
+        &[data-open=false] { width: 0; }
+        & > [data-slot=body], & > [data-slot=header] > * { width: var(--side-width); flex-shrink: 0; }
+    }
+    & > [data-part=left] {
+        align-items: flex-end;
+        & > [data-slot=header] > * { padding-left: var(--header-start); }
+        & > [data-slot=header] > * > [data-slot=center] { container-type: inline-size; }
+        & > [data-slot=header] button { padding-inline: 4px; gap: 5px; }
+        @container (width < 6rem) {
+            & [data-workspace-name] { display: none; }
+        }
+    }
+    & > [data-part=right] {
+        align-items: flex-start;
+        & > [data-slot=header] > * { padding-right: calc(8px + var(--toggle)); }
+    }
+    & [data-part=bottom][data-open=false] { max-height: 0; }
+    & [role=separator][inert] { visibility: hidden; }
+    & [data-part=desk] > [data-slot=body] {
+        background: var(--vertex-surface);
+        transition: border-radius var(--vertex-pane-enter) var(--vertex-pane-ease), box-shadow var(--vertex-pane-enter) var(--vertex-pane-ease);
+    }
+    &:is([data-left=true], [data-right=true]) {
+        background: var(--vertex-ground);
+        & [data-part=desk] { padding: 0 9px 9px; }
+        & [data-part=desk] > [data-slot=body] {
+            border-radius: 12px;
+            box-shadow: var(--vertex-elevation);
+        }
+    }
+    & [data-part=page], & [data-part=tabs] { container-type: inline-size; }
+    & [data-part=tabs] > .col-start-1 { padding-left: var(--header-start); }
+    & [data-part=tabs] > .col-start-1 button { max-width: min(10rem, 21vw); }
+    &[data-right=false] [data-part=tabs] > .col-start-3 { padding-right: calc(8px + var(--toggle)); }
+    & [data-part=tabs] > .col-start-2 { container-type: inline-size; }
+    & [data-part=tab] {
+        & > button:first-child {
+            height: 2rem;
+            max-width: min(100cqw, clamp(8.5rem, 60cqw, 16rem));
+            font-size: .8125rem;
+            letter-spacing: -.01em;
+            color: var(--vertex-hint);
+            transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
+        }
+        &[data-active=true] > button:first-child {
+            color: var(--ui-text-highlighted);
+            font-weight: 600;
+            background: color-mix(in oklab, var(--ui-primary) 11%, transparent);
+        }
+        &[data-active=true] > button:first-child::before, &[data-dirty=true]::after {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--ui-primary);
+            flex: none;
+        }
+        &[data-dirty=true]::after { position: absolute; right: 12px; background: var(--ui-text-highlighted); pointer-events: none; }
+        &[data-failed=true]::after {
+            content: '!';
+            width: 14px;
+            height: 14px;
+            right: 8px;
+            font: bold 11px/14px sans-serif;
+            text-align: center;
+            color: var(--ui-bg);
+            background: var(--ui-error);
+        }
+        &[data-drop]::before {
+            content: '';
+            position: absolute;
+            inset-block: 1px;
+            width: 3px;
+            background: var(--ui-primary);
+            border-radius: 2px;
+            z-index: 1;
+        }
+        &[data-drop=before]::before { left: 0; }
+        &[data-drop=after]::before { right: 0; }
+        &:is(:hover, :focus-within)::after { display: none; }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-part=workspace], [data-part=workspace] [data-part=desk] > [data-slot=body] { transition: none; }
+}
+:root[data-reduce] [data-part=workspace], :root[data-reduce] [data-part=workspace] [data-part=desk] > [data-slot=body] { transition: none; }

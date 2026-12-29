@@ -122,6 +122,9 @@ props.actions([{id: 'refresh', label: ctx.i18n.t('plugins.hello.refresh'), icon:
 
 - `defaultArea`: where it first goes (`left`, `right`, `bottom`, `hidden`) while the user's layout doesn't place it.
   The user moves it from there.
+  Supply a distinctive icon and a translated label: the same view can appear in an icon grid, list or edge strip.
+  A closing panel stops taking input immediately and unmounts after the reveal finishes unless reopened.
+  Clean up view-specific work on unmount; keep document edits in the session rather than in a sidebar.
 - `tab: true`: it may also open in a tab ([`session.views.openInTab`](session.md#sessionviewsshow-sessionviewsopenintab)),
   so it must work mounted twice at once.
 - `when(context)`: whether it can show in this window (`context.isWorkspace`, `context.activeFile`, `context.settings`).
@@ -146,7 +149,8 @@ ctx.views.tabKind({
 
 The component gets `TabProps`: `session` and `id`, the tab's id within the kind. `describe(id)` names the tab in the
 tab bar (already translated), `undefined` when what it shows is gone. `persist` reopens it after a relaunch, once
-`exists(id)` says it still has something to show.
+`exists(id)` says it still has something to show. Persistent tabs keep their position among the file tabs
+and participate in the window's recent-tab order. Mounts do not survive a tab switch.
 
 ### `ctx.views.fileViewer`
 

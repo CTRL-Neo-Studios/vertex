@@ -5,8 +5,10 @@ export interface AppSessionContext {
     openedFilePaths: string[],
     openedFolderPaths: string[],
     lastFocusedFilePath?: string,
-    /** Tabs of other kinds (`ActiveTab.kind`) whose kind persists them, reopened after the file tabs when their kind is registered. */
+    /** Tabs of registered kinds that opt into persistence. */
     openedTabs: SavedTab[],
+    /** Most recently shown first, as positions in the combined strip (file UUIDs change on restart). */
+    recentTabIndices?: number[],
     /** Set instead of `lastFocusedFilePath` when the focused tab was one of `openedTabs`. */
     lastFocusedTab?: SavedTab,
     /** The view each panel pane shows: a pane shows the first of its views listed here, else its first view. */
@@ -21,6 +23,8 @@ export interface AppSessionContext {
 export interface SavedTab {
     kind: string,
     id: string,
+    /** Missing in older sessions and for tabs following all files. */
+    index?: number,
 }
 
 /** A workspace or single file Vertex has opened: the recents list, and what each window restores. */

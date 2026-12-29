@@ -7,8 +7,12 @@ import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSessionRecovery} from "~/composables/app/useAppSessionRecovery";
 import {useAppSessionPersistence} from "~/composables/app/useAppSessionPersistence";
 import {useSessionCommands} from "~/composables/app/useSessionCommands";
-import {usePanels} from "~/composables/active/usePanels";
+import {SESSION_PANELS, usePanels} from "~/composables/active/usePanels";
 import {PANEL_DRAG, usePanelDrag} from "~/composables/utility/usePanelDrag";
+import {usePanelMotion} from "~/composables/utility/usePanelMotion";
+import SessionOpening from "~/components/SessionOpening.vue";
+import SidebarCollapserButton from "~/components/SidebarCollapserButton.vue";
+import {platform} from "@tauri-apps/plugin-os";
 import DashboardSidePanel from "~/components/LayoutComponents/DashboardSidePanel.vue";
 import DashboardCenterPanel from "~/components/LayoutComponents/DashboardCenterPanel.vue";
 import PanelStrip from "~/components/LayoutComponents/PanelStrip.vue";
@@ -36,33 +40,47 @@ const {recoverWorkspaceTabs} = useAppSessionRecovery()
 const $persistence = activeSesh ? useAppSessionPersistence(activeSesh) : undefined
 const {saves} = index
 provide(SESSION_SAVES, saves)
-useSessionCommands(activeSesh, saves.save)
+useSessionCommands(activeSesh, saves)
 const panels = usePanels(activeSesh)
+provide(SESSION_PANELS, panels)
+const {present, settle, startResize} = usePanelMotion(panels.areas)
+const mac = platform() === 'macos'
+const strip = computed(() => panels.style.value === 'strip')
+const left = computed(() => panels.areas.value.left)
+const right = computed(() => panels.areas.value.right)
 const context = activeSesh && useSessionContext(activeSesh, panels)
 // One drag state for the window's panel buttons, so a view can go from one side's list to the other's.
 provide(PANEL_DRAG, usePanelDrag(panels.move))
 // Plugins' overlays (the command palette), drawn once the session is handed to plugins.
 const shownOverlays = computed(() => [...overlays.items.values()].filter(def => !def.when || def.when(panels.context.value)))
 
+const ready = ref(false)
+const failure = ref('')
 let unregisterClose: (() => void) | undefined
 let disposed = false
 
 onMounted(async () => {
     // A webview reload drops in-memory sessions; /loading rebuilds this window from its persisted AppSession.
     if (!activeSesh?.rootPath || !context) return navigateTo(Routes.loading)
-    unregisterClose = await $persistence?.registerCloseHandlers()
-    if (disposed) return unregisterClose?.()
-    if (isWorkspace) {
-        await index.buildIndex(activeSesh.rootPath)
-        if (disposed) return index.clearIndex()
-        const appSesh = $asesh.getCurrentAppSession()
-        if (appSesh) await recoverWorkspaceTabs(activeSesh, appSesh)
-        if (disposed) return
+    try {
+        if (isWorkspace) {
+            await index.buildIndex(activeSesh.rootPath)
+            if (disposed) return index.clearIndex()
+            const appSesh = $asesh.getCurrentAppSession()
+            if (appSesh) await recoverWorkspaceTabs(activeSesh, appSesh)
+            if (disposed) return
+        }
+        // Singlespace: the navigator already opened the file's tab before routing here.
+        await index.startWatcher(activeSesh.rootPath)
+        if (disposed) return index.stopWatcher()
+        // Closing a failed or partial restore must never persist its empty tab list.
+        unregisterClose = await $persistence?.registerCloseHandlers()
+        if (disposed) return unregisterClose?.()
+    } catch (error) {
+        failure.value = String(error)
+        return
     }
-    // Singlespace: the navigator already opened the file's tab before routing here.
-    await index.startWatcher(activeSesh.rootPath)
-    if (disposed) return index.stopWatcher()
-    // Track changes only after restore, so the restored state is never overwritten by an empty one.
+    ready.value = true
     $persistence?.start()
     // Plugins' `onSession` callbacks: the index is built and the tabs are back.
     await pluginSessions.start(context, () => saves.flush(async () =>
@@ -83,23 +101,37 @@ onBeforeUnmount(async () => {
 </script>
 
 <template>
-    <UDashboardGroup class="w-full h-full transition-colors duration-200" unit="rem">
-        <PanelStrip v-if="panels.style.value === 'strip'" side="left"/>
-        <DashboardSidePanel side="left"/>
+    <SessionOpening v-if="!ready" :failure/>
+    <UDashboardGroup
+        v-else
+        data-part="workspace"
+        :data-mac="mac"
+        :data-strip="strip"
+        :data-left="left.open"
+        :data-right="right.open"
+        unit="rem"
+        storage="local"
+    >
+        <!-- The controls don't move with their panels. A second press reverses the same edge. -->
+        <template v-if="!strip">
+            <SidebarCollapserButton v-if="left.panes.length" side="left"/>
+            <SidebarCollapserButton v-if="right.panes.length" side="right"/>
+        </template>
+        <PanelStrip v-if="strip" side="left"/>
+        <DashboardSidePanel v-if="present.left" side="left" @resize-start="startResize('left')"/>
         <template v-if="pluginSession()">
             <PluginMount v-for="def in shownOverlays" :key="def.id" :ui="def" :props="{session: pluginSession()}"/>
         </template>
         <TabSwitcher v-if="isWorkspace && activeSesh" :session="activeSesh"/>
-        <DashboardCenterPanel>
+        <DashboardCenterPanel :bottom-present="present.bottom" @resize-start="settle">
             <slot/>
         </DashboardCenterPanel>
-        <DashboardSidePanel side="right"/>
-        <PanelStrip v-if="panels.style.value === 'strip'" side="right"/>
+        <DashboardSidePanel v-if="present.right" side="right" @resize-start="startResize('right')"/>
+        <PanelStrip v-if="strip" side="right"/>
     </UDashboardGroup>
 </template>
 
 <style>
-@reference "~/assets/css/main.css";
 :root {
     --ui-header-height: 3rem;
 }

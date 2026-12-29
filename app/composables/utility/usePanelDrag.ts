@@ -1,66 +1,99 @@
 import type {InjectionKey} from "vue";
 import type {PanelList, PanelSlotRef} from "#shared/utils/panelLayout";
 
-/**
- * Drag and drop of panel slots between lists (HTML5, as in ChatsPanel; windows set `dragDropEnabled: false` so it
- * works). A slot element carries `data-panel-slot="<list>:<index>"`; a list container `data-panel-list` and
- * `data-panel-end` (its length, for a drop past the last slot), and `data-panel-axis="x"` when it runs sideways.
- * `drop` gets the slot and where it goes (the index it's inserted before).
- */
-export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unknown) {
-    const dragging = ref<PanelSlotRef | null>(null)
-    /** Where a drop would land now. */
-    const dropAt = ref<PanelSlotRef | null>(null)
+export interface PanelDrag {
+    listeners: Record<'dragstart' | 'dragover' | 'dragleave' | 'dragend' | 'drop', (event: DragEvent) => void>
+}
 
-    const slotOf = (target: EventTarget | null) => {
-        const el = (target as Element | null)?.closest?.<HTMLElement>('[data-panel-slot]')
-        const [list, index] = el?.dataset.panelSlot?.split(':') ?? []
-        return el && list ? {el, ref: {list: list as PanelList, index: Number(index)}} : undefined
+const SLOT = '[data-panel-slot]'
+const indexOf = (slot: HTMLElement) => Number(slot.dataset.panelSlot!.split(':')[1])
+
+/** A gap between cells belongs to the next cell. A row break, including a short row, belongs to the previous row's end. */
+function gapTarget(list: HTMLElement, x: number, y: number) {
+    const variant = list.dataset.panelVariant
+    let previous: HTMLElement | undefined
+    for (const slot of list.querySelectorAll<HTMLElement>(SLOT)) {
+        const box = slot.getBoundingClientRect()
+        if (variant !== 'pills' && y < box.top) return previous ?? slot
+        const inRow = variant === 'pills' || y <= box.bottom
+        const inColumn = variant === 'list' || variant === 'strip' || x <= box.right
+        if (inRow && inColumn) return slot
+        previous = slot
     }
+    return previous
+}
+
+/** One drag per window. The marker belongs to the actual target, not every pane sharing the same layout list. */
+export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unknown): PanelDrag {
+    let from: PanelSlotRef | undefined
+    let to: PanelSlotRef | undefined
+    let marker: HTMLElement | undefined
 
     function onDragstart(event: DragEvent) {
-        const slot = slotOf(event.target)
+        const slot = (event.target as Element).closest<HTMLElement>(SLOT)
         if (!slot || !event.dataTransfer) return
-        dragging.value = slot.ref
+        from = {list: (event.currentTarget as HTMLElement).dataset.panelList as PanelList, index: indexOf(slot)}
         event.dataTransfer.effectAllowed = 'move'
         // WebKit starts a drag only with some data set.
-        event.dataTransfer.setData('text/plain', `${slot.ref.list}:${slot.ref.index}`)
+        event.dataTransfer.setData('text/plain', slot.dataset.panelSlot!)
+    }
+
+    function clearTarget() {
+        if (marker) delete marker.dataset.panelDrop
+        marker = undefined
+        to = undefined
     }
 
     function onDragover(event: DragEvent) {
-        if (!dragging.value) return
-        const slot = slotOf(event.target)
-        if (slot) {
-            const box = slot.el.getBoundingClientRect()
-            const sideways = !!slot.el.closest('[data-panel-axis="x"]')
-            const after = sideways ? event.clientX > box.left + box.width / 2 : event.clientY > box.top + box.height / 2
-            dropAt.value = {list: slot.ref.list, index: slot.ref.index + (after ? 1 : 0)}
-        } else {
-            const list = (event.target as Element | null)?.closest?.<HTMLElement>('[data-panel-list]')
-            dropAt.value = list ? {list: list.dataset.panelList as PanelList, index: Number(list.dataset.panelEnd)} : null
-        }
-        if (!dropAt.value) return
+        if (!from) return
         event.preventDefault()
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+        const list = event.currentTarget as HTMLElement
+        const {clientX: x, clientY: y} = event
+        const direct = (event.target as Element).closest<HTMLElement>(SLOT)
+        const slot = direct ?? gapTarget(list, x, y)
+        let index = Number(list.dataset.panelEnd)
+        let edge = 'top'
+        if (slot) {
+            const box = slot.getBoundingClientRect()
+            const grid = list.dataset.panelVariant === 'grid'
+            // A separator spans the grid. It and a one-column grid use the same axis as a list.
+            const sideways = list.dataset.panelVariant === 'pills' || (grid && box.width < list.clientWidth / 2)
+            let after = sideways ? x > box.left + box.width / 2 : y > box.top + box.height / 2
+            if (grid && (y < box.top || y > box.bottom)) after = y > box.bottom
+            edge = sideways ? (after ? 'right' : 'left') : (after ? 'bottom' : 'top')
+            // Past the last visible slot, keep any unseen entries before this pane's boundary.
+            if (direct || !after || slot.nextElementSibling) index = indexOf(slot) + Number(after)
+        }
+        const target = slot ?? list
+        if (marker === target && marker.dataset.panelDrop === edge && to?.index === index) return
+        clearTarget()
+        marker = target
+        marker.dataset.panelDrop = edge
+        to = {list: list.dataset.panelList as PanelList, index}
+    }
+
+    function onDragleave(event: DragEvent) {
+        const list = event.currentTarget as HTMLElement
+        if (marker && list.contains(marker) && !list.contains(event.relatedTarget as Node | null)) clearTarget()
     }
 
     function onDragend() {
-        dragging.value = null
-        dropAt.value = null
+        clearTarget()
+        from = undefined
     }
 
     function onDrop(event: DragEvent) {
-        const from = dragging.value
-        const to = dropAt.value
+        const source = from
+        const destination = to
         onDragend()
-        if (!from || !to) return
+        if (!source || !destination) return
         event.preventDefault()
-        void drop(from, to)
+        void drop(source, destination)
     }
 
-    return {dragging, dropAt, listeners: {dragstart: onDragstart, dragover: onDragover, dragend: onDragend, drop: onDrop}}
+    return {listeners: {dragstart: onDragstart, dragover: onDragover, dragleave: onDragleave, dragend: onDragend, drop: onDrop}}
 }
 
 /** The window's drag state, provided by the session layout to every list of panel buttons. */
 export const PANEL_DRAG: InjectionKey<PanelDrag> = Symbol('panelDrag')
-export type PanelDrag = ReturnType<typeof usePanelDrag>

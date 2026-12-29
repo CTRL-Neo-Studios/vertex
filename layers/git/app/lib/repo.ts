@@ -36,10 +36,13 @@ export function watchGitPresence(session: SessionContext) {
     const check = () => gitClient.status(root).then(() => void repoRoots.add(root), () => void repoRoots.delete(root))
     void check()
     const recheck = useDebounceFn(check, 500)
-    const gitDir = `${root}/.git`
+    const gitDir = `${root.replaceAll('\\', '/')}/.git`
     onScopeDispose(session.index.on(event => {
         if (event.type !== 'changed') return
-        if (event.paths.some(p => p === gitDir || (!repoRoots.has(root) && p.startsWith(`${gitDir}/`)))) void recheck()
+        if (event.paths.some(path => {
+            const p = path.replaceAll('\\', '/')
+            return p === gitDir || (!repoRoots.has(root) && p.startsWith(`${gitDir}/`))
+        })) void recheck()
     }))
 }
 
@@ -91,8 +94,12 @@ export function useGitRepo(session: SessionContext, options: { setup?: (step: Gi
     // A burst of events (a commit writes dozens of objects) is one refresh.
     const refreshSoon = useDebounceFn(refresh, 250)
     onBeforeUnmount(session.index.on(event => {
-        if (event.type === 'changed') void refreshSoon()
+        if (event.type === 'changed' && !problem.value) void refreshSoon()
     }))
+    // Outside a repository only presence, focus and explicit commands matter, not every note save.
+    watch(() => isGitRepo(root), present => {
+        if (present && problem.value) void refresh()
+    })
     // A commit made in a terminal, or a repository outside the watched folder.
     const focused = useWindowFocus()
     watch(focused, now => now && void refresh())

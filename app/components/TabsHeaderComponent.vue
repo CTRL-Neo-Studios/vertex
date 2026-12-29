@@ -1,213 +1,182 @@
 <script setup lang="ts">
-import type {ActiveTab} from "#shared/types/active/tabs";
-import type {PossiblyRef} from "#shared/types/types";
-import {useActiveTabs} from "~/composables/active/useActiveTabs";
-import {useActiveSessions} from "~/composables/active/useActiveSessions";
-import {useAppNavigator} from "~/composables/app/useAppNavigator";
-import {useTabLabel} from "~/composables/active/useTabLabel";
-import type { DropdownMenuItem } from '@nuxt/ui'
 import {platform} from '@tauri-apps/plugin-os'
-import {usePanels} from "~/composables/active/usePanels";
-import useQuickToasts from "~/composables/utility/useQuickToasts";
-import SpaceOnOs from "~/components/SpaceOnOs.vue";
-import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
+import {useActiveTabs} from '~/composables/active/useActiveTabs'
+import {useAppNavigator} from '~/composables/app/useAppNavigator'
+import {useTabLabel} from '~/composables/active/useTabLabel'
+import {SESSION_PANELS} from '~/composables/active/usePanels'
+import {SESSION_SAVES} from '~/utils/sessionSaves'
 
-const $route = useRoute()
-const sessionId = computed<string>(() => $route.params.sessionId as string), tabId = computed<string>(() => $route.params.tabId as string)
-const $navi = useAppNavigator()
-const $sesh = useActiveSessions()
+const panels = inject(SESSION_PANELS)!
+const session = panels.context.value.session
+const {tabs, activeTabUuid, openTab, requestClose} = useActiveTabs(session)
+const saves = inject(SESSION_SAVES)!
+const labelOf = useTabLabel(session)
+const navigator = useAppNavigator()
 const {t} = useI18n()
-const $qt = useQuickToasts()
-const {
-    closeTab,
-    openTab,
-    activeTabUuid,
-    tabs,
-    getActiveTab,
-    clearTabs
-} = useActiveTabs($sesh.getSession(sessionId))
-const labelOf = useTabLabel($sesh.getSession(sessionId))
-const panels = usePanels($sesh.getSession(sessionId))
-// The left panel's header holds the switcher (and the traffic lights' room) while it shows; this one otherwise.
-const leftClosed = computed(() => !panels.areas.value.left.open)
-const buttons = computed(() => panels.style.value === 'buttons')
-const $win = useAppWebviewWindows()
 const mac = platform() === 'macos'
+const scrollArea = useTemplateRef('scrollArea')
+const list = computed<HTMLElement | undefined>(() => scrollArea.value?.$el)
 
-const isWorkspace = computed(() => $sesh.isSessionWorkspace(sessionId))
-
-async function navigateTabInContext(sessionId: PossiblyRef<string | undefined>, tab?: ActiveTab) {
-    if (tab) {
-        if (unref(isWorkspace))
-            await $navi.toWorkspaceTab(sessionId, tab)
-        else
-            await $navi.toSinglespaceTab(sessionId, tab)
-    } else {
-        if (unref(isWorkspace))
-            await $navi.toWorkspaceEmptyTab(sessionId)
-        else
-            await $navi.toSinglespaceEmptyTab(sessionId)
+const items = computed(() => {
+    const rows = tabs.value.flatMap(tab => {
+        const description = labelOf(tab)
+        return description ? [{...description, tab}] : []
+    })
+    const names = new Set<string>(), duplicates = new Set<string>()
+    for (const {label} of rows) {
+        if (names.has(label)) duplicates.add(label)
+        names.add(label)
     }
-}
-
-async function clearAllTabs() {
-    if (!unref(isWorkspace)) return;
-    await navigateTabInContext(sessionId)
-    clearTabs()
-}
-
-async function toTab(tab: ActiveTab) {
-    openTab(tab.fileUuid)
-    await navigateTabInContext(sessionId, tab)
-}
-async function exitTab(tab: ActiveTab) {
-    closeTab(tab.fileUuid)
-    if (unref(tabs).length == 0) {
-        await navigateTabInContext(sessionId)
-    } else {
-        const uuid = unref(activeTabUuid)
-        if (!uuid) {
-            await navigateTabInContext(sessionId)
-            return;
-        }
-
-        const activeTab = getActiveTab(uuid)
-        if (activeTab) {
-            await navigateTabInContext(sessionId, activeTab)
-            return;
-        }
-
-        await navigateTabInContext(sessionId)
-        return;
-    }
-}
-
-const dropdownItems = computed<DropdownMenuItem[][]>(() => {
-    const items: DropdownMenuItem[][] = [
-        [{
-            label: t('app.editor.ui.newTab'),
-            icon: 'i-lucide-plus',
-            disabled: true, // not implemented yet
-        }], [], [{
-            label: t('app.editor.ui.clearAllTabs'),
-            icon: 'i-lucide-x',
-            color: 'error',
-            async onSelect() {
-                await clearAllTabs()
-            },
-            disabled: !unref(isWorkspace)
-        }]
-    ]
-
-    unref(tabs)?.forEach(i => {
-        const shown = labelOf(i)
-        if (shown) {
-            items[1]?.push({
-                label: shown.label,
-                icon: shown.icon,
-                id: i.fileUuid,
-                async toTab(index?: number) {
-                    await toTab(i)
-                    if (index)
-                        scrollToItem(index)
-                },
-                async exitTab() {
-                    if (i.changesSaved) {
-                        if (unref(isWorkspace))
-                            await exitTab(i)
-                        else
-                            // Closing a singlespace's only tab closes its window through the normal close path.
-                            await $win.getCurrentAppWindow().close()
-                    } else {
-                        $qt.warning(t('app.editor.ui.saving'))
-                    }
-                },
-                async onSelect() {
-                    await toTab(i);
-                }
-            })
+    return rows.map(({tab, label, folder, icon}) => {
+        const id = tab.fileUuid
+        const prefix = duplicates.has(label) && folder ? `${folder}/` : ''
+        const name = prefix + label
+        const failure = saves.failures.get(id)
+        const status = failure && t(failure.kind === 'conflict' ? 'app.editor.ui.saveConflict' : 'app.editor.ui.saveFailed')
+        return {
+            id, label: name, icon, dirty: !tab.changesSaved, status,
+            title: status ? `${name}: ${status}` : tab.changesSaved ? name : t('app.editor.ui.unsavedTab', {name}),
+            caption: prefix + (tab.kind ? label : label.replace(/\.md$/, '')),
+            tabIcon: tab.kind ? icon : undefined,
+            onSelect: () => navigator.toWorkspaceTab(session?.uuid, openTab(id)),
         }
     })
-
-    return items
 })
+const dropdown = computed(() => [items.value, [{
+    label: t('app.editor.ui.clearAllTabs'), icon: 'i-lucide-x', color: 'error' as const,
+    disabled: !tabs.value.length, onSelect: () => requestClose(saves),
+}]])
+const activeIndex = computed(() => items.value.findIndex(item => item.id === activeTabUuid.value))
+function reveal(index: number) {
+    if (index >= 0) scrollArea.value?.virtualizer?.scrollToIndex(index, {align: 'auto'})
+}
+watch([activeIndex, () => items.value.length, list], () => reveal(activeIndex.value), {flush: 'post'})
+useResizeObserver(list, () => reveal(activeIndex.value))
 
-const firstTabItem = computed(() => unref(dropdownItems)[1]?.[0])
+async function focusTab(index: number) {
+    if (index < 0 || index >= items.value.length) return
+    reveal(index)
+    await nextTick()
+    const target = () => list.value?.querySelector<HTMLButtonElement>(`[data-index="${index}"] [data-part=tab] > button`)
+    const button = target()
+    if (button) button.focus({preventScroll: true})
+    else requestAnimationFrame(() => target()?.focus({preventScroll: true}))
+}
+async function close(id: string) {
+    await requestClose(saves, id)
+    if (!items.value.some(item => item.id === id)) await focusTab(activeIndex.value)
+}
 
-const scrollArea = useTemplateRef('scrollArea')
-
-// Scroll to a specific item
-function scrollToItem(index: number) {
-    unref(scrollArea)?.virtualizer?.scrollToIndex(index, { align: 'center' })
+// Never mutate the strip on hover. The target can move or disappear while a native drag is in flight.
+let source: string | undefined
+const drop = shallowRef<{id: string, side: 'before' | 'after'}>()
+function start(event: DragEvent, id: string) {
+    if (!event.dataTransfer) return
+    source = id
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('application/x-vertex-tab', id)
+}
+function cancel() {
+    source = undefined
+    drop.value = undefined
+}
+function over(event: DragEvent, id: string) {
+    if (!source || !event.dataTransfer?.types.includes('application/x-vertex-tab')) return
+    event.preventDefault()
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const side = event.clientX < box.left + box.width / 2 ? 'before' : 'after'
+    if (drop.value?.id !== id || drop.value.side !== side) drop.value = {id, side}
+}
+function leave(event: DragEvent) {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) drop.value = undefined
+}
+function finish(event: DragEvent) {
+    const destination = drop.value
+    if (!source || !destination || !event.dataTransfer?.types.includes('application/x-vertex-tab')) return
+    event.preventDefault()
+    const from = tabs.value.findIndex(tab => tab.fileUuid === source)
+    const to = tabs.value.findIndex(tab => tab.fileUuid === destination.id)
+    cancel()
+    if (from < 0 || to < 0) return
+    move(from, to + Number(destination.side === 'after') - Number(from < to))
+}
+function move(from: number, to: number) {
+    if (from === to || to < 0 || to >= tabs.value.length) return
+    const [tab] = tabs.value.splice(from, 1)
+    tabs.value.splice(to, 0, tab!)
+    void focusTab(items.value.findIndex(item => item.id === tab!.fileUuid))
+}
+function navigate(event: KeyboardEvent, index: number) {
+    const dx = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!dx && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    if (dx && event.altKey) {
+        const from = tabs.value.findIndex(tab => tab.fileUuid === items.value[index]?.id)
+        if (from !== -1) move(from, from + dx)
+    } else void focusTab(dx ? index + dx : event.key === 'Home' ? 0 : items.value.length - 1)
 }
 </script>
 
 <template>
-    <!-- Equal side columns keep the tabs centred under the editor; when tabs run out of room, the sides shrink to their
-    content and the tabs take the rest (and scroll). -->
-    <div class="w-full h-full grid grid-cols-[1fr_minmax(0,max-content)_1fr] items-center" data-tauri-drag-region>
-        <div v-if="leftClosed" class="col-start-1 h-full w-fit gap-2 z-10 inline-flex justify-start items-center px-2" data-tauri-drag-region>
-            <!-- A strip already covers part of the traffic lights. -->
-            <SpaceOnOs detect-os="macos" :show-on-os="true" :class="buttons ? 'w-16' : 'w-6'"/>
+    <div data-part="tabs" class="w-full h-full grid grid-cols-[auto_minmax(0,1fr)_auto] items-center" data-tauri-drag-region>
+        <div v-if="!panels.areas.value.left.open" class="col-start-1 h-full inline-flex items-center pe-2 min-w-0" data-tauri-drag-region>
             <WorkspaceSwitcher/>
-            <SidebarCollapserButton v-if="buttons" class="z-20" side="left" data-panel-toggle="left" :disabled="!panels.areas.value.left.panes.length"/>
         </div>
         <UScrollArea
+            v-if="session?.workspaceSession"
             ref="scrollArea"
-            v-if="isWorkspace"
-            class="col-start-2 no-scrollbar min-w-0 h-full relative px-2 flex items-center justify-center-safe"
-            v-slot="{ item, index }: {item: DropdownMenuItem, index: number}"
-            :items="dropdownItems[1]"
+            v-slot="{item, index}"
+            :items="items"
             orientation="horizontal"
-            :virtualize="{ gap: 8 }"
-			:ui="{
-				item: 'flex items-center justify-center rounded'
-			}"
-			data-tauri-drag-region="deep"
+            :virtualize="{gap: 8}"
+            :ui="{item: 'flex items-center justify-center rounded'}"
+            class="col-start-2 no-scrollbar min-w-0 h-full relative flex items-center"
+            data-tauri-drag-region="deep"
+            @dragleave="leave"
+            @drop="finish"
+            @keydown.esc="cancel"
         >
-            <div v-if="tabs.length == 0" class="w-full items-center text-center">
-                <span class="text-sm text-dimmed">{{ $t('app.editor.ui.selectFileShort') }}</span>
-            </div>
             <div
-                v-else
+                :key="item.id"
                 data-tauri-drag-region="false"
-                :class="['rounded-md w-fit relative inline-flex items-center justify-center group transition after:absolute after:transition-all after:duration-300 ', 'h-fit', tabId == item.id ? 'after:absolute after:transition after:w-full shadow shadow-primary/20' : '']"
+                data-part="tab"
+                :data-active="item.id === activeTabUuid"
+                :data-dirty="item.dirty"
+                :data-failed="!!item.status"
+                :data-drop="drop && drop.id === item.id ? drop.side : undefined"
+                class="relative inline-flex items-center group"
+                @dragover="over($event, item.id)"
+                @keydown="navigate($event, index)"
             >
                 <UButton
-                    :key="index"
-                    size="sm"
-                    :class="['rounded-md cursor-pointer transition-all duration-300 h-fit py-2 align-middle', 'border-none pr-8 pl-3', tabId == item.id ? 'w-fit' : 'text-muted w-fit']"
-                    :color="tabId == item.id ? 'primary' : 'neutral'"
-                    :variant="tabId == item.id ? 'soft' : 'ghost'"
-                    :label="item.label"
-                    :icon="item.icon"
-                    @click="item.toTab()"
+                    size="sm" color="neutral" variant="ghost" draggable="true"
+                    :title="item.title" :aria-label="item.title"
+                    :aria-current="item.id === activeTabUuid ? 'page' : undefined"
+                    class="rounded-lg pe-7 ps-3 cursor-grab active:cursor-grabbing"
+                    :label="item.caption" :icon="item.tabIcon"
+                    @click="item.onSelect()"
+                    @dragstart="start($event, item.id)"
+                    @dragend="cancel"
                 />
-                <UTooltip :text="$t('app.editor.ui.closeTab')" :kbds="['meta', 'w']">
-                    <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" @click="item?.exitTab()" class="group-hover:visible invisible duration-200 transition-all absolute right-1 justify-self-center z-10"/>
+                <UTooltip :text="t('app.editor.ui.closeTab')" :kbds="['meta', 'w']">
+                    <UButton
+                        icon="i-lucide-x" size="xs" color="neutral" variant="ghost"
+                        :aria-label="`${t('app.editor.ui.closeTab')}: ${item.label}`"
+                        class="group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 absolute right-1 z-10"
+                        @click="close(item.id)"
+                    />
                 </UTooltip>
             </div>
         </UScrollArea>
         <UDashboardSearchButton
-            v-else
-            class="col-start-2 min-w-0 truncate"
-            :kbs="['meta', 'p']"
-            variant="subtle"
-            :label="firstTabItem?.label"
-            :icon="firstTabItem?.icon"
-            size="sm"
+            v-else class="col-start-2 min-w-0 truncate" :kbs="['meta', 'p']" variant="subtle"
+            :label="items[0]?.label" :icon="items[0]?.icon" size="sm"
         />
         <div class="col-start-3 justify-self-end h-full w-fit z-20 px-2 inline-flex justify-end items-center gap-1" data-tauri-drag-region>
-            <!-- A non-scrolling part of the macOS title bar, even when the tabs overflow. -->
             <div v-if="mac" class="h-full w-14 shrink-0 cursor-grab" data-window-grip data-tauri-drag-region/>
-            <UDropdownMenu :items="dropdownItems" size="sm">
-                <UButton icon="i-lucide-chevron-down" variant="ghost" color="neutral" class="text-muted" size="sm" v-if="isWorkspace"/>
+            <UDropdownMenu v-if="session?.workspaceSession" :items="dropdown" size="sm">
+                <UButton icon="i-lucide-chevron-down" variant="ghost" color="neutral" class="text-muted" size="sm" :aria-label="t('app.editor.ui.tabSwitcher')"/>
             </UDropdownMenu>
-            <SidebarCollapserButton side="right" v-if="buttons && !panels.areas.value.right.open" :disabled="!panels.areas.value.right.panes.length"/>
         </div>
     </div>
 </template>
-
-<style scoped>
-
-</style>

@@ -133,7 +133,7 @@ export function useSessionContext(session: ActiveSession, panels: ReturnType<typ
         },
         tabs: {
             open: (id, kind) => useAppNavigator().toWorkspaceTab(session.uuid, $tabs.openTab(id, kind)),
-            close: $tabs.closeTabElsewhere,
+            close: id => $tabs.requestClose(index.saves, id),
             active: () => $tabs.activeTabUuid.value,
             list: () => $tabs.tabs.value.map(t => ({kind: t.kind, id: t.fileUuid})),
         },

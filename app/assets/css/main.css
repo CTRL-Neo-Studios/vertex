@@ -14,6 +14,11 @@
     &::-webkit-scrollbar { display: none; }
 }
 
+/* Reka gives context triggers inline pointer-events:auto. Don't punch through a modal's body lock. */
+.vertex-context-trigger {
+    pointer-events: inherit !important;
+}
+
 /* Only a thin horizontal scrollbar (the file tree's wide rows); the vertical one stays hidden. */
 @utility scrollbar-x {
     &::-webkit-scrollbar { width: 0; height: 6px; }

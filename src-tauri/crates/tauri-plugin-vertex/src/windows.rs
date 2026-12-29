@@ -202,9 +202,7 @@ pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, req
     let windows = app.state::<PluginWindows>();
     let _opening = if plugin { Some(windows.opening.lock().await) } else { None };
     if let Some(window) = app.get_webview_window(&plan.label) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        window.unminimize().and_then(|()| window.show()).and_then(|()| window.set_focus()).map_err(|e| e.to_string())?;
         let instance = windows.current(&plan.label);
         if let Some(instance) = &instance {
             // An existing child may have announced readiness before any of today's handles existed.
@@ -295,6 +293,8 @@ pub async fn window_message<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, 
 fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String> {
     let mut builder = WebviewWindowBuilder::new(app, &plan.label, WebviewUrl::App(plan.route.clone().into()))
         .title(&plan.title)
+        // A session reveals itself with its scoped theme and loading page mounted.
+        .visible(!plan.label.starts_with(SESSION_WINDOW_PREFIX))
         .inner_size(plan.size.0, plan.size.1)
         .resizable(plan.resizable)
         .center()
@@ -329,7 +329,6 @@ fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String
         hide_window_buttons(&window);
     }
     if let Some(uuid) = window.label().strip_prefix(SESSION_WINDOW_PREFIX) {
-        sync_main_visibility(app, None);
         app.state::<AppState>().session_window(app, uuid, true);
     }
     Ok(())
@@ -361,7 +360,7 @@ fn hide_window_buttons<R: Runtime>(window: &tauri::WebviewWindow<R>) {
 pub fn open_launch_windows<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let config = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).ok_or("no `main` window in tauri.conf.json")?;
     crate::grants::grant_window(app, MAIN_WINDOW)?;
-    WebviewWindowBuilder::from_config(app, config).and_then(|b| b.build()).map_err(|e| e.to_string())?;
+    WebviewWindowBuilder::from_config(app, config).and_then(|b| b.visible(false).build()).map_err(|e| e.to_string())?;
     if crate::state::take_restart(app) {
         for (uuid, root) in app.state::<AppState>().reopenable(app) {
             let title = std::path::Path::new(&root).file_name().map_or(root.clone(), |n| n.to_string_lossy().into_owned());
@@ -386,8 +385,10 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
 /// its plugins' windows closed; for a plugin's window, its session window told.
 pub(crate) fn destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if let Some(uuid) = label.strip_prefix(SESSION_WINDOW_PREFIX) {
-        sync_main_visibility(app, Some(label));
         app.state::<AppState>().session_window(app, uuid, false);
+        if !app.webview_windows().keys().any(|l| l.starts_with(SESSION_WINDOW_PREFIX) && l != label) {
+            show_main(app);
+        }
         for (other, window) in app.webview_windows() {
             if plugin_window_parts(&other).is_some_and(|(_, _, session)| session == uuid) {
                 let _ = window.destroy();
@@ -400,16 +401,10 @@ pub(crate) fn destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     }
 }
 
-/// Hides `main` while a session window exists and shows it again when the last one is gone (`closing` is going), so
-/// the app never ends up with no visible window. Driven by real window events, not timers.
-fn sync_main_visibility<R: Runtime>(app: &AppHandle<R>, closing: Option<&str>) {
-    let has_sessions = app.webview_windows().keys().any(|l| l.starts_with(SESSION_WINDOW_PREFIX) && Some(l.as_str()) != closing);
-    if has_sessions {
-        if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
-            let _ = main.hide();
-        }
-    } else {
-        show_main(app);
+/// Keep Home available while a new window is still booting, including when startup fails.
+pub(crate) fn session_focused<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = main.hide();
     }
 }
 

@@ -214,8 +214,8 @@ export interface SessionContext {
         /** Deletes into a trash (with Undo), or asks first when deletes are for good (`fileConfig.deletedFiles`). */
         remove(uuids: string[]): Promise<unknown>
         /**
-         * The OS files of a drop into `folder`: copied, or moved when they're the workspace's own (`copy` copies them
-         * anyway). Call it inside the drop event. The new uuids.
+         * Drop into `folder`: move rows dragged within this window (`copy` duplicates them instead), or copy
+         * files from the OS. Call inside the drop event. Returns the resulting uuids.
          */
         importDrop(transfer: DataTransfer, folder: string, options?: { copy?: boolean }): Promise<string[]>
         drag: {

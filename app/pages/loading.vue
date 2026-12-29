@@ -1,25 +1,24 @@
 <script setup lang="ts">
+import SessionOpening from "~/components/SessionOpening.vue";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSessionRecovery} from "~/composables/app/useAppSessionRecovery";
 
-const $asesh = useAppSessions()
-const $recv = useAppSessionRecovery()
+const {currentAppSession, sessionsError} = useAppSessions()
+const {redirectAppSessionWindowToEditSpace} = useAppSessionRecovery()
+const {t} = useI18n()
+const failure = ref('')
 
 onMounted(async () => {
-    const appSession = $asesh.getCurrentAppSession()
-    if (appSession) await $recv.redirectAppSessionWindowToEditSpace(appSession)
+    const session = currentAppSession.value
+    try {
+        if (!session?.rootFileOrFolderAbsolutePath) failure.value = sessionsError.value || t('app.home.unavailable')
+        else if (!await redirectAppSessionWindowToEditSpace(session)) failure.value = t('app.home.wrongKind')
+    } catch (error) {
+        failure.value = String(error)
+    }
 })
 </script>
 
 <template>
-    <div class="w-full min-h-screen">
-        <div class="w-full min-h-screen flex flex-col gap-2 justify-center items-center">
-            <div class="text-center text-muted">{{ $t('app.home.loading') }}</div>
-            <UProgress class="max-w-sm"/>
-        </div>
-    </div>
+    <SessionOpening :failure/>
 </template>
-
-<style scoped>
-
-</style>

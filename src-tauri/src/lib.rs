@@ -34,7 +34,7 @@ pub fn run() {
         // The window plan owns the frame. Older Windows sessions saved decorated=false after Decorum ran.
         use tauri_plugin_window_state::{Builder, StateFlags};
         builder = builder.plugin(Builder::new()
-            .with_state_flags(StateFlags::all() - StateFlags::DECORATIONS)
+            .with_state_flags(StateFlags::all() - StateFlags::DECORATIONS - StateFlags::VISIBLE)
             .with_denylist(&[api::MAIN_WINDOW])
             .build());
         builder = builder.plugin(tauri_plugin_drag::init());

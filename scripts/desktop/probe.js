@@ -135,7 +135,7 @@ async function workspace() {
 
 async function run() {
     if (label === 'main') {
-        await until(() => find('img[alt="vertex icon"]') && find('button:enabled'), 'Home')
+        await until(() => find('[data-part=home] button[data-home-action]:enabled'), 'Home')
         await inspect('Home')
         for (const kind of ['settings', 'about']) await visit({kind}, kind)
         for (const uuid of ['empty', 'single']) await visit({kind: 'session', uuid, title: uuid}, `session-${uuid}`)

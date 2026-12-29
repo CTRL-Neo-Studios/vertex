@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {fileUrl} from "~/utils/fileUrl"
-import {readTextFile} from "@tauri-apps/plugin-fs"
+import {readTextFile, writeTextFile} from "@tauri-apps/plugin-fs"
+import {pickToSave} from "~/utils/dialogs"
 import type {ViewerMountProps, ViewerProps} from "#shared/plugin/api";
 import type {SessionMode} from "#shared/constants/app";
-import {fileNameFromPath, getFileExtensionFromPath} from "#shared/utils/fs/filenames";
+import {fileNameFromPath, freeName, getFileExtensionFromPath} from "#shared/utils/fs/filenames";
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveEditorContent} from "~/composables/active/editor/useActiveEditorContent";
@@ -52,9 +53,11 @@ const INVALID_CHARS = /[\\/:*?"<>|]/
 // A viewer without a buffer hook may still hold edits it hasn't emitted.
 const composing = ref(false)
 let disposed = false
-const busy = () => composing.value || renaming.value || fileName.value !== fileNameFromPath(fullFilePath.value ?? '', true)
-const blocksReload = () => busy() || !!(viewer.value && contributionPlugin(viewer.value) && !saves.buffers.has(tabId))
-saves.blockers.add(blocksReload)
+const copying = ref(false)
+const failure = computed(() => saves.failures.get(tabId))
+const busy = () => composing.value || copying.value || renaming.value || (!!fullFilePath.value && fileName.value !== fileNameFromPath(fullFilePath.value, true))
+const blocksFlush = (reason: 'reload' | 'close') => busy() || !!(reason === 'reload' && viewer.value && contributionPlugin(viewer.value) && !saves.buffers.has(tabId))
+saves.blockers.add(blocksFlush)
 // Status items draw once the session is handed to plugins (`pluginSession()`), so they always get it.
 provide(SHOWN_VIEWER, {viewer, status: computed(() => {
     const session = pluginSession()
@@ -91,23 +94,15 @@ async function goToTab(uuid?: string | null) {
 
 const writeText = (text: string) => $tools.saveContent(tabId, text)
 
-async function autosave() {
-    try {
-        await saves.save(tabId)
-    } catch (error) {
-        // Keep the tab marked unsaved so the user knows; previously a failed write was silent.
-        console.error('[SessionTab] autosave failed', error)
-        $qt.error(t('app.editor.ui.saveFailed'), String(error))
-    }
-}
-const saveSoon = useDebounceFn(() => !disposed && autosave(), 500, {maxWait: 1000})
+// Once blocked, keep the draft current without repeating a failed write on every pause.
+const saveSoon = useDebounceFn(() => !disposed && !failure.value && saves.trySave(tabId), 500, {maxWait: 1000})
 let revision = 0
 // Register each change immediately. Only the disk write waits for debounce.
 watch(content, text => {
-    if (!isContentLoaded.value || !viewer.value?.loadsText) return
+    if (!isContentLoaded.value || !saves.tabs.has(tabId)) return
     revision++
     saves.edit(tabId, text, writeText)
-    void saveSoon()
+    if (!failure.value) void saveSoon()
 }, {flush: 'sync'})
 
 onMounted(async () => {
@@ -128,11 +123,71 @@ onMounted(async () => {
     isContentLoaded.value = true
 })
 
+async function reload(text: string) {
+    revision++
+    isContentLoaded.value = false
+    content.value = text
+    saves.adopted(tabId, text)
+    await nextTick()
+    isContentLoaded.value = true
+}
+
+// Never replace either version. Only reload once an exclusive write has preserved this exact draft.
+async function saveCopy() {
+    if (busy()) return
+    copying.value = true
+    try {
+        const name = file.value?.fileName
+        const target = await pickToSave({title: t('app.editor.ui.saveCopy'), defaultPath: name && freeName(name, [name])})
+        if (!target || disposed) return
+        const removed = await saves.serialize(async () => {
+            if (disposed || !failure.value) return
+            const draft = saves.current(tabId)
+            if (draft === undefined) return
+            const original = fullFilePath.value
+            await writeTextFile(target, draft, {createNew: true})
+            const disk = original && await readTextFile(original)
+            if (disposed || composing.value || fullFilePath.value !== original || saves.current(tabId) !== draft) return
+            if (disk !== undefined) return reload(disk)
+            // An external deletion left no original to reload.
+            saves.adopted(tabId, draft)
+            return true
+        })
+        if (removed) {
+            copying.value = false
+            if (mode === 'singlespace') await $win.getCurrentAppWindow().close()
+            else {
+                closeTab(tabId)
+                await goToTab(activeTabUuid.value)
+            }
+        }
+    } catch (error) {
+        $qt.error(t('app.editor.ui.saveFailed'), String(error))
+    } finally {
+        copying.value = false
+    }
+}
+
+async function retry() {
+    const focused = document.activeElement
+    const saved = await saves.trySave(tabId)
+    if (disposed || !(focused instanceof HTMLElement) || document.activeElement !== document.body) return
+    if (saved) pluginSession()?.editor.viewOf(tabId)?.focus()
+    else focused.focus()
+}
+
 const unsubscribe = $index.on(async (event) => {
     const current = fullFilePath.value
     if (event.type === 'remove') {
-        if (mode === 'singlespace') return $win.getCurrentAppWindow().close()
-        const removed = event.removedNodes.map(n => n.uuid)
+        const removed = event.removedNodes.map(n => n.uuid).filter(uuid => {
+            if (!saves.dirty(uuid)) return true
+            void saves.trySave(uuid)
+            return false
+        })
+        if (mode === 'singlespace') {
+            if (removed.includes(tabId)) await $win.getCurrentAppWindow().close()
+            return
+        }
         removed.forEach(uuid => closeTab(uuid))
         if (removed.includes(tabId)) await goToTab(tabs.value.length ? activeTabUuid.value : undefined)
     } else if (event.type === 'modify' && event.path === current) {
@@ -141,12 +196,7 @@ const unsubscribe = $index.on(async (event) => {
         const before = revision
         const fresh = await readTextFile(event.path)
         if (disposed || !isContentSaved.value || saves.dirty(tabId) || revision !== before || fresh === content.value) return
-        revision++
-        isContentLoaded.value = false
-        content.value = fresh
-        saves.adopted(tabId, fresh)
-        await nextTick()
-        isContentLoaded.value = true
+        await reload(fresh)
     } else if (event.type === 'rename' && event.newPath === current) {
         fileName.value = fileNameFromPath(event.newPath, true)
     }
@@ -155,8 +205,8 @@ const unsubscribe = $index.on(async (event) => {
 onBeforeUnmount(() => {
     disposed = true
     unsubscribe()
-    saves.blockers.delete(blocksReload)
-    if (saves.dirty(tabId)) void autosave()
+    saves.blockers.delete(blocksFlush)
+    if (saves.dirty(tabId) && (!failure.value || saves.buffers.has(tabId))) void saves.trySave(tabId)
     saves.tabs.delete(tabId)
 })
 
@@ -168,8 +218,8 @@ async function onRename(oldValue: string) {
     renaming.value = true
     try {
         // Drain before the path changes. Waiting on rename inside the writer would deadlock link rewrites.
-        await saves.save(tabId)
-        await $tools.renameFile(tabId, fileName.value)
+        if (await saves.trySave(tabId)) await $tools.renameFile(tabId, fileName.value)
+        else fileName.value = oldValue
     } catch (error) {
         console.error('[SessionTab] rename failed', error)
         $qt.error(t('app.generic.ui.renameFailed'), String(error))
@@ -181,13 +231,30 @@ async function onRename(oldValue: string) {
 </script>
 
 <template>
-    <div class="w-full h-full relative" @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
-        <div v-if="!isContentLoaded || !pluginSession()" class="h-full max-h-svh w-full flex items-center justify-center">
-            <UIcon name="i-lucide-loader-circle" class="text-muted animate-spin size-6"/>
+    <div class="w-full h-full flex flex-col" @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
+        <div
+            v-if="failure"
+            data-part="save-status"
+            :data-state="failure.kind"
+            class="shrink-0 flex flex-wrap items-center gap-1 px-3 py-1 bg-warning/10 text-xs text-highlighted max-h-1/2 overflow-auto"
+        >
+            <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0"/>
+            <div role="status" class="flex-1 min-w-28">
+                {{ t(failure.retrying ? 'app.editor.ui.saving' : failure.kind === 'conflict' ? 'app.editor.ui.saveConflict' : 'app.editor.ui.saveFailed') }}
+                <div v-if="failure.detail" :title="failure.detail" class="truncate text-default">{{ failure.detail }}</div>
+            </div>
+            <UButton size="xs" color="neutral" variant="ghost" :disabled="copying || failure.retrying" :label="t('app.editor.ui.saveCopy')" @click="saveCopy"/>
+            <UButton v-if="file" data-part="save-retry" size="xs" color="neutral" variant="outline" :disabled="copying || failure.retrying" :label="t('app.editor.ui.retrySave')" @click="retry"/>
         </div>
-        <PluginMount v-else-if="viewer" :ui="viewer" :props="viewerProps"/>
-        <div v-else class="h-full w-full flex items-center justify-center text-muted text-sm">
-            {{ t('app.editor.ui.noViewer', {ext: fileExt}) }}
+        <div class="relative flex-1 min-h-0">
+            <div v-if="!isContentLoaded || !pluginSession()" class="h-full max-h-svh w-full flex items-center justify-center">
+                <UIcon name="i-lucide-loader-circle" class="text-muted animate-spin size-6"/>
+            </div>
+            <textarea v-else-if="!file && failure" readonly class="h-full w-full p-3" :value="content" :aria-label="t('app.editor.ui.saveConflict')"/>
+            <PluginMount v-else-if="viewer" :ui="viewer" :props="viewerProps"/>
+            <div v-else class="h-full w-full flex items-center justify-center text-muted text-sm">
+                {{ t('app.editor.ui.noViewer', {ext: fileExt}) }}
+            </div>
         </div>
     </div>
 </template>

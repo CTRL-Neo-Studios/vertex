@@ -1,0 +1,168 @@
+// node scripts/ux1/run.mjs [--record] [--large] · macOS, local dependencies and built sibling Navigator.
+import assert from 'node:assert/strict'
+import {execFileSync, spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {homedir, tmpdir} from 'node:os'
+import {extname, join, resolve, sep} from 'node:path'
+import {notebook} from './notebook.mjs'
+
+assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
+assert(process.argv.slice(2).every(arg => ['--record', '--large'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large]')
+const record = process.argv.includes('--record')
+const large = process.argv.includes('--large')
+const here = import.meta.dirname
+const root = resolve(here, '../..')
+const navigator = resolve(root, '../vertex-plugin-navigator/dist')
+assert(existsSync(join(navigator, 'main.js')), 'Build the sibling vertex-plugin-navigator first')
+const temp = () => realpathSync(mkdtempSync(join(tmpdir(), 'vertex-ux2-')))
+const lab = temp(), site = join(lab, 'site'), native = join(site, 'src-tauri'), files = join(site, '.output/public')
+const id = `dev.vertex.study.ux${crypto.randomUUID()}`
+const data = join(homedir(), 'Library/Application Support', id)
+const output = record && temp()
+const read = path => readFileSync(path, 'utf8')
+const save = (path, value) => writeFileSync(path, JSON.stringify(value, null, 2))
+const run = (cwd, program, ...args) => execFileSync(program, args, {cwd, stdio: 'inherit'})
+function patch(file, before, after) {
+    const path = join(site, file), source = read(path)
+    assert.equal(source.split(before).length, 2, `Probe needs updating: ${file} / ${before}`)
+    writeFileSync(path, source.replace(before, () => after))
+}
+
+function prepare() {
+    mkdirSync(site)
+    for (const file of ['app', 'layers', 'modules', 'packages', 'public', 'shared', 'i18n', 'nuxt.config.ts', 'tsconfig.json', 'package.json', 'node_modules']) {
+        run(lab, '/bin/cp', '-cR', join(root, file), join(site, file))
+    }
+    for (const name of ['src', 'crates', 'icons', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'Info.plist', 'Entitlements.plist', 'tauri.conf.json']) {
+        cpSync(join(root, 'src-tauri', name), join(native, name), {recursive: true})
+    }
+    patch('nuxt.config.ts', "priority: ['local', 'google']", "priority: ['local']")
+    patch('src-tauri/Cargo.toml', 'crate-type = ["staticlib", "cdylib", "rlib"]', 'crate-type = ["rlib"]')
+    const config = join(native, 'tauri.conf.json')
+    const conf = JSON.parse(read(config))
+    conf.identifier = id
+    conf.build.devUrl = origin
+    save(config, conf)
+    patch('src-tauri/src/lib.rs', 'let mut builder = tauri::Builder::default()', `let context = context(); assert_eq!(context.config().identifier, "${id}");\n    let mut builder = tauri::Builder::default()`)
+    patch('src-tauri/src/lib.rs', '.build(context())', '.build(context)')
+    if (record) {
+        cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing']) {
+            cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
+        }
+        patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
+    if root.ends_with("Harbour") { std::thread::sleep(std::time::Duration::from_millis(600)); }`)
+        run(native, 'clang', '-fobjc-arc', '-fmodules', '-c', join(here, 'capture.m'), '-o', 'capture.o')
+        patch('src-tauri/build.rs', 'plugin_manifests();', `plugin_manifests(); println!("cargo:rustc-link-arg=${native}/capture.o");`)
+        patch('src-tauri/src/lib.rs', 'use url::Url;', `use url::Url;
+#[tauri::command]
+fn render_window(window: tauri::WebviewWindow) {
+    unsafe extern "C" { fn render_offscreen(view: *mut std::ffi::c_void); }
+    window.with_webview(|view| unsafe { render_offscreen(view.inner().cast()) }).unwrap();
+}
+#[tauri::command]
+fn photograph(window: tauri::WebviewWindow) {
+    unsafe extern "C" { fn capture(view: *mut std::ffi::c_void); }
+    window.with_webview(|view| unsafe { capture(view.inner().cast()) }).unwrap();
+}
+#[tauri::command]
+fn page_zoom(window: tauri::WebviewWindow, factor: f64) {
+    window.set_zoom(factor).unwrap();
+}`)
+        patch('src-tauri/src/lib.rs', 'tauri::Builder::default()', 'tauri::Builder::default().invoke_handler(tauri::generate_handler![photograph, page_zoom, render_window])')
+    }
+    run(site, 'node_modules/.bin/nuxt', 'generate', '--logLevel', 'silent')
+    const target = join(root, 'src-tauri/target/r0')
+    run(native, 'cargo', 'build', '--quiet', '--locked', '--offline', '--target-dir', target, '--bin', 'Vertex')
+    run(lab, '/bin/cp', '-c', join(target, 'debug/Vertex'), join(lab, 'Vertex'))
+}
+
+const mime = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png'}
+let app, error, start, launch
+const results = []
+const server = createServer(async (req, res) => {
+    if (`http://${req.headers.host}` !== origin) return res.writeHead(403).end()
+    if (record && req.url === '/trial' && req.method === 'POST' && req.headers.origin === origin) {
+        try {
+            let body = ''
+            for await (const chunk of req) body += chunk
+            const info = JSON.parse(body)
+            if (info.error) throw new Error(info.error)
+            if (typeof info.readOnly === 'boolean') {
+                const note = join(lab, 'Estuary/Research/Interview.md')
+                assert.equal(realpathSync(note), note)
+                chmodSync(note, info.readOnly ? 0o400 : 0o600)
+            }
+            if (info.idle) {
+                const cpu = () => execFileSync('ps', ['-p', String(app.pid), '-o', 'time='], {encoding: 'utf8'}).trim()
+                const before = cpu()
+                await new Promise(resolve => setTimeout(resolve, 1000))
+                info.hostCpuTime = [before, cpu()]
+            }
+            if (info.reopen) start = performance.now()
+            if (info.ready) info.reopenMs = Math.round(performance.now() - start)
+            if (info.shot) {
+                assert(output && /^[a-z0-9-]+$/.test(info.shot))
+                renameSync(join(lab, 'capture.png'), join(output, `${info.shot}.png`))
+            }
+            console.log(launch, info)
+            results.push({launch, ...info})
+            save(join(output, 'measurements.json'), results)
+            res.end()
+        } catch (e) {
+            error ??= e
+            res.writeHead(500).end()
+            app.kill()
+        }
+        return
+    }
+    const path = req.url.split('?')[0]
+    const file = resolve(files, '.' + (extname(path) ? path : '/index.html'))
+    const type = mime[extname(file)]
+    if (!file.startsWith(files + sep) || !type || !existsSync(file)) return res.writeHead(404).end()
+    res.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Security-Policy': "connect-src 'self' ipc: http://ipc.localhost blob: data: vertex-plugin:"})
+    if (record && type === 'text/html') {
+        console.log('Opening', path)
+        return res.end(read(file).replace('<html', `<html data-launch="${launch}" ${large ? 'data-large' : ''}`))
+    }
+    res.end(readFileSync(file))
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const origin = `http://127.0.0.1:${server.address().port}`
+try {
+    delete process.env.TAURI_CONFIG
+    process.env.NUXT_TELEMETRY_DISABLED = '1'
+    prepare()
+    const openedSessions = notebook(lab, large)
+    mkdirSync(data)
+    cpSync(navigator, join(data, 'plugins/navigator'), {recursive: true})
+    const enabled = {navigator: true, git: false, 'now-playing': false, workflows: false, ai: false, chat: false, 'ai-assistant': false, 'bases-map': false}
+    if (record) {
+        console.log('Recording:', output)
+        mkdirSync(join(lab, 'Harbour/.vertex'), {recursive: true})
+        save(join(lab, 'Harbour/.vertex/settings.json'), {themeConfig: {colorMode: 'dark'}})
+        const plugin = join(data, 'plugins/ux2')
+        mkdirSync(plugin)
+        save(join(plugin, 'plugin.json'), {id: 'ux2', name: 'UX2', version: '1.0.0', apiVersion: 1, windows: ['session']})
+        cpSync(join(here, 'fixture.js'), join(plugin, 'main.js'))
+        enabled.ux2 = true
+    }
+    save(join(data, 'sessions.json'), {data: {openedSessions}})
+    save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: {colorMode: 'light'}, plugins: {enabled, checkUpdates: false}}})
+    // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
+    for (launch of record ? ['workspace', 'restart'] : ['preview']) {
+        const launched = performance.now()
+        app = spawn(join(lab, 'Vertex'), [], {cwd: lab, stdio: 'inherit', timeout: record ? 120000 : 0, killSignal: 'SIGKILL'})
+        if (!record) console.log('Vertex preview. Open Estuary. Edit only the samples; ⌘Q discards this workspace.')
+        const [code, signal] = await once(app, 'exit')
+        if (error) throw error
+        assert.equal(code, 0, `Unexpected exit: ${signal ?? code} after ${Math.round(performance.now() - launched)} ms`)
+        if (record) assert(results.some(r => r.launch === launch && r.finished), `Incomplete ${launch} trial`)
+    }
+} finally {
+    server.close()
+    for (const path of [lab, data]) rmSync(path, {recursive: true, force: true})
+}

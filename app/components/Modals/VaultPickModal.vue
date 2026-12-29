@@ -21,7 +21,7 @@ const picked = ref<string[]>([])
         </template>
         <template #footer>
             <div class="w-full inline-flex items-center justify-end gap-2">
-                <span v-if="props.multiple && picked.length" class="me-auto text-sm text-muted">{{ t('app.editor.ui.vaultPicker.picked', {count: picked.length}) }}</span>
+                <span v-if="props.multiple" role="status" class="me-auto text-sm text-muted">{{ t('app.editor.ui.vaultPicker.picked', {count: picked.length}) }}</span>
                 <UButton size="sm" color="neutral" variant="ghost" :label="t('app.generic.cancel')" @click="emit('close')"/>
                 <UButton size="sm" :label="t('app.editor.ui.vaultPicker.choose')" :disabled="!picked.length" @click="emit('close', picked)"/>
             </div>

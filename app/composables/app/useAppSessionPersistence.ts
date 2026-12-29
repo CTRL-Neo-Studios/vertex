@@ -1,5 +1,5 @@
 import type {ActiveSession} from "#shared/types/active/sessions";
-import type {AppSessionContext} from "#shared/types/app/sessions";
+import type {AppSessionContext, SavedTab} from "#shared/types/app/sessions";
 import {StateKey} from "#shared/constants/app";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
@@ -8,6 +8,7 @@ import {useActiveLayouts} from "~/composables/active/useActiveLayouts";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import {tabKinds} from "~/utils/views";
 import {stateClient} from "~/utils/stateClient";
+import useQuickToasts from "~/composables/utility/useQuickToasts";
 
 /**
  * Keeps this window's AppSession in sync with its runtime state (open tabs, focused tab, expanded folders).
@@ -18,19 +19,36 @@ import {stateClient} from "~/utils/stateClient";
 export function useAppSessionPersistence(session: ActiveSession) {
     const $asesh = useAppSessions()
     const $win = useAppWebviewWindows()
-    const {tabs, activeTabUuid} = useActiveTabs(session)
+    const {tabs, activeTabUuid, recent} = useActiveTabs(session)
     const expandedFolders = useState<string[]>(StateKey.expandedFolders(session.uuid), () => [])
-    const pathOf = useActiveWorkspaceIndex(session).getFileByUuid
+    const {getFileByUuid: pathOf, saves} = useActiveWorkspaceIndex(session)
+    const {t} = useI18n()
+    const toast = useQuickToasts()
     const {shownPanelViews, leftPanelCollapsed, rightPanelCollapsed, bottomPanelCollapsed} = useActiveLayouts(session)
 
     function snapshot(): AppSessionContext {
         const paths = (uuids: (string | null | undefined)[]) =>
             uuids.map(u => pathOf(u ?? undefined)?.relativePath).filter((p): p is string => !!p)
-        // Other tabs only when their kind says so (`TabKindDef.persist`).
-        const saved = unref(tabs).flatMap(t => (t.kind && tabKinds.get(t.kind)?.persist ? [{kind: t.kind, id: t.fileUuid}] : []))
+        const openedFilePaths: string[] = []
+        const saved: SavedTab[] = []
+        const positions = new Map<string, number>()
+        for (const {fileUuid: id, kind} of tabs.value) {
+            if (kind) {
+                if (!tabKinds.get(kind)?.persist) continue
+                saved.push({kind, id, index: positions.size})
+            } else {
+                const path = pathOf(id)?.relativePath
+                if (!path) continue
+                openedFilePaths.push(path)
+            }
+            positions.set(id, positions.size)
+        }
+        // Trailing plugin tabs already restore in order without an explicit position.
+        saved.forEach((tab, i) => { if (tab.index === openedFilePaths.length + i) delete tab.index })
         const focused = unref(activeTabUuid)
         return {
-            openedFilePaths: paths(unref(tabs).filter(t => !t.kind).map(t => t.fileUuid)),
+            openedFilePaths,
+            recentTabIndices: recent.value.flatMap(id => positions.get(id) ?? []),
             openedFolderPaths: session.workspaceSession ? paths(unref(expandedFolders)) : [],
             lastFocusedFilePath: paths([focused])[0],
             openedTabs: saved,
@@ -85,15 +103,23 @@ export function useAppSessionPersistence(session: ActiveSession) {
      */
     async function registerCloseHandlers() {
         const window = $win.getCurrentAppWindow()
-        const unlistenClose = await window.onCloseRequested(async () => {
-            await persist()
-            frozen = true
+        async function ready() {
+            await nextTick()
+            try {
+                if (await saves.flush(async () => await flush() && tabs.value.every(tab => tab.changesSaved), 'close')) return true
+            } catch (error) {
+                console.error('[session] close blocked', error)
+            }
+            // An active conflict already has a persistent explanation and recovery controls.
+            if (!activeTabUuid.value || !saves.failures.has(activeTabUuid.value)) toast.warning(t('app.editor.ui.closeBlocked'))
+            return false
+        }
+        const unlistenClose = await window.onCloseRequested(async event => {
+            if (await ready()) frozen = true
+            else event.preventDefault()
         })
-        const unlistenFlush = await stateClient.onFlushRequested(async () => {
-            await persist()
-            frozen = true
-            await stateClient.flushDone(window.label)
-        })
+        // Another window may veto Quit. Stay writable until this window actually closes.
+        const unlistenFlush = stateClient.onFlushRequested(ready)
         return () => {
             unlistenClose()
             unlistenFlush()

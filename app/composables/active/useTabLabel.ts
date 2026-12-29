@@ -10,10 +10,12 @@ import {tabKinds} from "~/utils/views";
  */
 export function useTabLabel(session: ActiveSession | undefined) {
     const {getFileByUuid} = useActiveWorkspaceIndex(session)
+    const {t} = useI18n()
 
     return (tab: ActiveTab): { label: string, icon: string, folder?: string } | undefined => {
         if (tab.kind) return tabKinds.get(tab.kind)?.describe(tab.fileUuid)
         const node = getFileByUuid(tab.fileUuid)
-        return node ? {label: node.fileName, icon: tab.changesSaved ? 'i-lucide-file-check' : 'i-lucide-file-diff', folder: parentPathOf(node.relativePath)} : undefined
+        if (node) return {label: node.fileName, icon: tab.changesSaved ? 'i-lucide-file-check' : 'i-lucide-file-diff', folder: parentPathOf(node.relativePath)}
+        if (!tab.changesSaved) return {label: t('app.home.missing'), icon: 'i-lucide-file-diff'}
     }
 }

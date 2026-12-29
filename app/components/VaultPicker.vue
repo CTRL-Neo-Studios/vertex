@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {TreeItem} from "@nuxt/ui"
+import type {TreeItem, TreeProps} from "@nuxt/ui"
 import type {UITreeNode} from "#shared/types/active/workspace"
 import type {VaultPickerProps} from "#shared/plugin/components"
 import {extensionOf} from "#shared/utils/vault"
@@ -16,8 +16,27 @@ const {t} = useI18n()
 const {fileTree} = useActiveWorkspaceIndex(useActiveSessions().getSession(props.sessionId))
 
 const query = ref('')
-// Each search walks the whole vault: once typing pauses.
-const term = refDebounced(query, 150)
+const term = ref('')
+// Each search walks the vault. Flush on ArrowDown so an immediate Enter can't pick a stale row.
+const search = useDebounceFn(() => { term.value = query.value }, 150)
+watch(query, search, {flush: 'sync'})
+onScopeDispose(search.cancel)
+const tree = useTemplateRef<{ $el: HTMLElement }>('tree')
+// Nuxt UI passes item.value to its label function, but Reka already supplies the value.
+const virtualize = {textContent: (item: TreeItem) => item.label ?? ''} as unknown as TreeProps['virtualize']
+const selection = computed(() => {
+    const items = model.value.map(path => ({id: `p:${path}`}))
+    return props.multiple ? items : items[0]
+})
+
+async function focusResults(event: KeyboardEvent) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    search.flush()
+    await nextTick()
+    tree.value?.$el.querySelector<HTMLElement>('[role=treeitem]')?.focus()
+}
+
 const expanded = ref<string[]>([])
 const wanted = computed(() => props.extensions.split(/[\s,]+/).map(e => e.replace(/^\./, '').toLowerCase()).filter(Boolean))
 const pickable = (node: UITreeNode) => props.kind === 'any' || (props.kind === 'folder') === node.isFolder
@@ -60,10 +79,21 @@ const items = computed<TreeItem[]>(() => {
 </script>
 
 <template>
-    <div class="flex flex-col gap-2">
-        <UInput v-model="query" icon="i-lucide-search" size="sm" :placeholder="t('app.editor.ui.vaultPicker.search')" autofocus/>
+    <div class="flex flex-col gap-2" data-part="vault-picker">
+        <UInput
+            v-model="query" icon="i-lucide-search" size="sm" autofocus
+            :placeholder="t('app.editor.ui.vaultPicker.search')" :aria-label="t('app.editor.ui.vaultPicker.search')"
+            @keydown.down="focusResults"
+        />
         <!-- Virtual: only the rows on screen are drawn (a vault's tree or a one-letter search can be thousands). -->
-        <UTree v-model:expanded="expanded" :items="items" :get-key="(i: TreeItem) => i.id as string" size="sm" virtualize class="max-h-72">
+        <UTree
+            ref="tree"
+            v-model:expanded="expanded"
+            :items="items" :get-key="(i: TreeItem) => i.id as string"
+            :model-value="selection" :multiple="props.multiple"
+            size="sm" :virtualize class="max-h-72 overscroll-contain"
+            :aria-label="t('app.editor.ui.vaultPicker.choose')"
+        >
             <template #item-trailing="{item: i}">
                 <UIcon v-if="model.includes(i.path)" name="i-lucide-check" class="size-4 shrink-0 text-primary"/>
             </template>

@@ -6,6 +6,11 @@ import {open} from "../lib/open";
 /** The command palette: New items, the commands that ask for it, plugins' groups, then every file to open. */
 const props = defineProps<OverlayProps>()
 const {t} = useI18n()
+const term = ref('')
+const searchInput = computed(() => ({name: 'search', 'aria-label': t('plugins.palette.search')}))
+watch(open, shown => {
+    if (shown) term.value = ''
+})
 
 const paletteItemFiles = computed<CommandPaletteItem[]>(() => props.session.index.files()
     .filter(file => !file.isFolder)
@@ -29,5 +34,12 @@ const commandPaletteGroups = computed<CommandPaletteGroup<CommandPaletteItem>[]>
 </script>
 
 <template>
-    <UDashboardSearch v-model:open="open" shortcut="meta_p" :groups="commandPaletteGroups"/>
+    <UDashboardSearch
+        v-model:open="open"
+        v-model:search-term="term"
+        shortcut="meta_p"
+        :title="t('plugins.palette.search')"
+        :input="searchInput"
+        :groups="commandPaletteGroups"
+    />
 </template>

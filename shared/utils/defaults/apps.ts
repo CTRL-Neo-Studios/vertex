@@ -98,10 +98,13 @@ export function defaultAppSession(data?: LegacySession): AppSession {
 
 const panelViews = (current: unknown, legacy: unknown[]) => (Array.isArray(current) ? current : legacy).filter(isPanelViewId)
 
-/** A saved tab as `{kind, id}`, when both are non-empty strings. */
+const tabIndex = (index: unknown): index is number => typeof index === 'number' && Number.isSafeInteger(index) && index >= 0
+
 function savedTab(value: unknown): SavedTab | undefined {
-    const {kind, id} = (value ?? {}) as Partial<Record<keyof SavedTab, unknown>>
-    return typeof kind === 'string' && kind && typeof id === 'string' && id ? {kind, id} : undefined
+    const {kind, id, index} = (value ?? {}) as Partial<Record<keyof SavedTab, unknown>>
+    if (typeof kind === 'string' && kind && typeof id === 'string' && id) {
+        return tabIndex(index) ? {kind, id, index} : {kind, id}
+    }
 }
 
 /** `root`: the workspace root, to turn old absolute paths into relative ones (the index's `relativePath`); others are dropped. */
@@ -125,6 +128,7 @@ export function defaultAppSessionContext(data?: LegacyContext, root = ''): AppSe
         openedFolderPaths: paths(data?.openedFolderPaths, data?.openedAbsoluteFolderPaths),
         lastFocusedFilePath: data?.lastFocusedFilePath ?? (data?.lastFocusedAbsoluteFilePath && relative(data.lastFocusedAbsoluteFilePath)),
         openedTabs: tabs.flatMap(tab => savedTab(tab) ?? []),
+        recentTabIndices: Array.isArray(data?.recentTabIndices) ? data.recentTabIndices.filter(tabIndex) : undefined,
         lastFocusedTab: savedTab(focused),
         shownPanelViews: panelViews(data?.shownPanelViews, [data?.leftPanelView, data?.rightPanelView]),
         leftPanelCollapsed: data?.leftPanelCollapsed === true,
@@ -133,7 +137,10 @@ export function defaultAppSessionContext(data?: LegacyContext, root = ''): AppSe
     } satisfies AppSessionContext
 }
 
+export const PANEL_COLUMNS = [1, 2, 3, 4, 5, 6]
+
 export function defaultAppViewConfig(data?: DeepPartial<AppViewConfig>): AppViewConfig {
+    const columns = data?.panels?.columns
     return {
         editorPanel: {
             showStatusBar: data?.editorPanel?.showStatusBar || 'always-shown',
@@ -145,6 +152,8 @@ export function defaultAppViewConfig(data?: DeepPartial<AppViewConfig>): AppView
         },
         panels: {
             style: data?.panels?.style === 'strip' ? 'strip' : 'buttons',
+            navigation: data?.panels?.navigation === 'list' ? 'list' : 'grid',
+            columns: typeof columns === 'number' && PANEL_COLUMNS.includes(columns) ? columns : 3,
             ...normalizePanelLayout(data?.panels),
         },
     } satisfies AppViewConfig

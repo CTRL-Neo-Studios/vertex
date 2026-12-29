@@ -74,6 +74,15 @@ describe('defaultAppSession', () => {
         expect([defaultAppSessionContext({}).openedTabs, defaultAppSessionContext({}).lastFocusedTab]).toEqual([[], undefined])
     })
 
+    it('restores interleaved plugin tabs and ignores invalid history positions', () => {
+        const context = defaultAppSessionContext({
+            openedTabs: [{kind: 'view', id: 'toc', index: 1}, {kind: 'view', id: 'git', index: -1}],
+            recentTabIndices: [2, 1.5, 0, -1, '1' as never],
+        })
+        expect(context.openedTabs).toEqual([{kind: 'view', id: 'toc', index: 1}, {kind: 'view', id: 'git'}])
+        expect(context.recentTabIndices).toEqual([2, 0])
+    })
+
     it('drops malformed saved tabs and ignores the old fields once there are saved tabs', () => {
         const context = defaultAppSessionContext({
             openedTabs: [{kind: 'git-diff', id: 'diff-x'}, {kind: '', id: 'a'}, {kind: 'chat'}, 'chat', null, {kind: 'chat', id: 'c2', extra: 1}] as never,

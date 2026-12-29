@@ -118,6 +118,19 @@ describe('document ownership', () => {
         expect([view.state.doc.toString(), disk.get('a'), disk.get('b')]).toEqual(['old draft', 'old draft', 'two'])
     })
 
+    it('identifies a conflict after the first write and undoes only the changed note, not the competing edit', async () => {
+        const {docs, ledger} = workspace()
+        const edits = [{snapshot: await docs.read('a'), text: 'first'}, {snapshot: await docs.read('b'), text: 'second'}]
+        vi.mocked(writeTextFile).mockImplementationOnce(async (_, text) => {
+            disk.set('a', text)
+            disk.set('b', 'changed elsewhere')
+        })
+        await expect(docs.commit(edits, ledger)).rejects.toMatchObject({code: 'conflict', uuid: 'b', applied: ['a']})
+        expect([disk.get('a'), disk.get('b')]).toEqual(['first', 'changed elsewhere'])
+        for (const note of ledger) await docs.commit([{snapshot: await docs.read(note.uuid), text: note.before}], [])
+        expect([disk.get('a'), disk.get('b')]).toEqual(['old', 'changed elsewhere'])
+    })
+
     it('serializes concurrent callers and refuses a changed buffer during preflight', async () => {
         const {docs, ledger, tab} = workspace()
         const type = tab()

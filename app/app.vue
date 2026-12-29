@@ -13,7 +13,9 @@ import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {pluginWindowFromLabel, Routes} from "#shared/constants/app";
 import {stateClient} from "~/utils/stateClient";
 import {registeredCommands} from "~/utils/commands";
+import {useOverlayFocus} from "~/composables/app/useOverlayFocus";
 
+const overlayProps = useOverlayFocus()
 const colorMode = useColorMode()
 const appConfig = useAppConfig()
 const $menu = useAppWindowMenu()
@@ -37,7 +39,7 @@ useCommands({
     'file.openFolder': {run: () => $act.openWorkspaceAction(), enabled: notInUtilityPage},
     'file.newWorkspace': {run: () => $act.newWorkspaceAction(), enabled: notInUtilityPage},
     'file.newFile': {run: () => $act.createNewFileForSinglespace(), enabled: notInUtilityPage},
-    'view.reload': {run: () => relaunch()},
+    'view.reload': {run: async () => { if (await stateClient.prepareReload()) await relaunch() }},
     'view.toggleFullscreen': {run: async () => {
         const w = getCurrentWebviewWindow()
         await w.setFullscreen(!(await w.isFullscreen()))
@@ -113,11 +115,13 @@ useEventListener(window, 'drop', (event: DragEvent) => {
 </script>
 
 <template>
-    <UApp>
-        <NuxtLayout>
-            <NuxtPage/>
-        </NuxtLayout>
-    </UApp>
+    <UTheme :props="overlayProps">
+        <UApp>
+            <NuxtLayout>
+                <NuxtPage/>
+            </NuxtLayout>
+        </UApp>
+    </UTheme>
 </template>
 
 <style>

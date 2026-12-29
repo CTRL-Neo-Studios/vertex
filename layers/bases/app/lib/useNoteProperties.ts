@@ -44,6 +44,8 @@ export function useNoteProperties({session, index, files, documents}: SessionCon
             const keys = [...new Set(edits.map(e => e.key))]
             await documents.apply(notes, t('plugins.bases.editStep', {name: keys.join(', ')}, keys.length), 'files')
         } catch (error) {
+            // Vertex already named the changed notes and offered Files Undo.
+            if (error instanceof Error && 'applied' in error && Array.isArray(error.applied) && error.applied.length) return
             toast.add({title: t('plugins.bases.saveFailed'), description: String(error), color: 'error', icon: 'lucide:circle-alert'})
         }
     }

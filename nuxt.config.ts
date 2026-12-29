@@ -43,7 +43,7 @@ export default defineNuxtConfig({
 		]
 	},
 
-    css: ["~/assets/css/main.css"],
+    css: ["~/assets/css/main.css", "~/assets/css/workspace.css"],
 
     compatibilityDate: "2026-10-14",
 
@@ -63,7 +63,15 @@ export default defineNuxtConfig({
     // Model vendor logos (Settings → AI, `ModelBadges.vue`): picked at runtime, so bundle them.
     icon: {
         clientBundle: {
+            scan: true,
             icons: [
+                // Runtime panel names and editor controls also need glyphs on an offline desktop.
+                'lucide:files', 'lucide:notebook-tabs', 'lucide:square-arrow-out-up-right', 'lucide:square-arrow-out-down-left',
+                'lucide:messages-square', 'lucide:message-square', 'lucide:pencil', 'lucide:table-of-contents',
+                'lucide:git-branch', 'lucide:file-check', 'lucide:file-diff', 'lucide:undo-2', 'lucide:redo-2',
+                'lucide:bold', 'lucide:italic', 'lucide:strikethrough', 'lucide:highlighter', 'lucide:tags',
+                'lucide:text', 'lucide:type', 'lucide:list', 'lucide:table', 'lucide:layout-dashboard',
+                ...[1, 2, 3, 4, 5, 6].map(level => `lucide:heading-${level}`),
                 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:meta',
                 'simple-icons:mistralai', 'simple-icons:deepseek', 'simple-icons:qwen', 'simple-icons:alibabacloud',
                 'simple-icons:microsoft', 'simple-icons:nvidia', 'simple-icons:perplexity', 'simple-icons:ollama',

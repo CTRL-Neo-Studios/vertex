@@ -30,7 +30,7 @@ const picked = computed({
 </script>
 
 <template>
-    <UPopover v-model:open="open">
+    <UPopover v-model:open="open" modal>
         <UButton
             size="xs"
             color="neutral"

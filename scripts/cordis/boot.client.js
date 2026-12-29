@@ -96,7 +96,7 @@ async function run(app) {
         const installed = pluginEntries().filter(e => e.source === 'global').map(e => e.manifest.id).sort()
         const expected = timing ? 'furball,stat-block,tasks,witness' : 'dependent,furball,graph,navigator,panel,preview,reader,settings-sample,stat-block,tasks,witness'
         if (installed.join() !== expected) throw new Error(`unexpected catalog: ${installed}`)
-        await until(() => document.querySelector('img[alt="vertex icon"]') && document.querySelector('button:enabled'), 'home')
+        await until(() => document.querySelector('[data-part=home] button[data-home-action]:enabled'), 'home')
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         const {vault, launch} = await report({main: Math.round(performance.now()), installed})
         if (timing || launch === 'untrusted') {

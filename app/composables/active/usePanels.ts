@@ -1,5 +1,7 @@
+import type {InjectionKey} from 'vue'
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {PanelArea, PanelLayout, PanelSlot, PanelViewId} from "#shared/types/app/settings";
+import {defaultAppViewConfig} from "#shared/utils/defaults/apps";
 import {DEFAULT_PANEL_LAYOUT, isPanelMarker, movePanelSlot, panelAreaOf, panesOf, tidySlots, type PanelSlotRef} from "#shared/utils/panelLayout";
 import type {AppSettingPath} from "#shared/utils/settings/scopes";
 import {withAt} from "#shared/utils/settings/paths";
@@ -12,6 +14,9 @@ import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIn
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
+
+// Layout children can mount while Nuxt still exposes the previous route during restore.
+export const SESSION_PANELS: InjectionKey<ReturnType<typeof usePanels>> = Symbol('session-panels')
 
 /** A slot that can show here, with its index in the area's layout list. */
 export interface PanelSlotItem {
@@ -58,8 +63,10 @@ export function usePanels(session?: ActiveSession) {
     const {activeTabUuid, openTab, closeTabElsewhere} = useActiveTabs(session)
     const {getFileByUuid} = useActiveWorkspaceIndex(session)
 
-    const panels = computed(() => settings.effective.value?.viewConfig.panels ?? {style: 'buttons' as const, ...DEFAULT_PANEL_LAYOUT})
+    const panels = computed(() => settings.effective.value?.viewConfig.panels ?? defaultAppViewConfig().panels)
     const style = computed(() => panels.value.style)
+    const navigation = computed(() => panels.value.navigation)
+    const columns = computed(() => panels.value.columns)
     const layout = computed<PanelLayout>(() => withRegisteredViews({left: panels.value.left, right: panels.value.right, bottom: panels.value.bottom, hidden: panels.value.hidden}))
 
     const context = computed<PanelViewContext>(() => {
@@ -195,5 +202,5 @@ export function usePanels(session?: ActiveSession) {
     const slotMenu = (area: PanelArea, index?: number, pane?: PanelPaneState) =>
         panelSlotMenu({layout: layout.value, list: area, index, shown: areas.value[area].slots.map(s => s.index), splitBefore: pane?.splitBefore, save, reset, t})
 
-    return {style, layout, areas, available, context, kbdsOf, select, toggle, showView, placeView, openInTab, moveToPanel, move, slotMenu}
+    return {style, navigation, columns, layout, areas, available, context, kbdsOf, select, toggle, showView, placeView, openInTab, moveToPanel, move, slotMenu}
 }

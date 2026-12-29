@@ -39,6 +39,9 @@ export const StateEvent = {
     flushDone: 'vertex://flush-done',
 } as const
 
+// Installed once per session window. Loading and failed startup have no editable session to flush.
+let beforeQuit: (() => Promise<boolean>) | undefined
+
 export const stateClient = {
     listSessions: () => invoke<AppSession[]>(StateCommand.sessionsList),
     /** Insert or shallow-merge by uuid; nested objects such as `context` are replaced whole. */
@@ -83,9 +86,16 @@ export const stateClient = {
     onOpenRequested: (cb: () => void): Promise<UnlistenFn> => listen(StateEvent.openRequested, () => cb()),
 
     /** Quit handshake: Rust asks every session window to flush before exiting. */
-    onFlushRequested: (cb: () => Promise<void>): Promise<UnlistenFn> => listen(StateEvent.flushRequested, () => cb()),
-    flushDone: (windowLabel: string) => emit(StateEvent.flushDone, windowLabel),
-    quit: () => invoke('quit_app'),
+    listenForQuit: () => listen<string>(StateEvent.flushRequested, async ({payload}) => {
+        const saved = !beforeQuit || await beforeQuit()
+        await emit(StateEvent.flushDone, [payload, getCurrentWebviewWindow().label, saved])
+    }),
+    onFlushRequested(cb: () => Promise<boolean>) {
+        beforeQuit = cb
+        return () => { if (beforeQuit === cb) beforeQuit = undefined }
+    },
+    quit: () => invoke<boolean>('quit_app'),
+    prepareReload: () => invoke<boolean>('quit_app', {checkOnly: true}),
     /** Quits as `quit` does and starts again, reopening the session windows that were open. */
     restart: () => invoke('restart_app'),
     /** Plugins turned off that some window still runs (and may call) until the app restarts. */

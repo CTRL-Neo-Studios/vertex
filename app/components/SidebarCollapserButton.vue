@@ -1,24 +1,30 @@
 <script setup lang="ts">
 import type {PanelArea} from "#shared/types/app/settings";
-import {useActiveSessions} from "~/composables/active/useActiveSessions";
-import {usePanels} from "~/composables/active/usePanels";
+import {SESSION_PANELS} from "~/composables/active/usePanels";
 
 /** Collapses or expands a panel area (`i-lucide-panel-left`, `-right`, `-bottom`). */
-const props = withDefaults(defineProps<{
-    side: PanelArea,
-    disabled?: boolean
-}>(), {
-    disabled: false
-})
+const props = defineProps<{ side: PanelArea }>()
 
-const $route = useRoute()
-const $sesh = useActiveSessions()
-const $sessionId = computed<string>(() => $route.params.sessionId as string)
-const {toggle} = usePanels($sesh.getSession($sessionId))
+const {toggle, areas} = inject(SESSION_PANELS)!
+const {t} = useI18n()
+const label = computed(() => t({left: 'app.panels.toggleLeft', right: 'app.panels.toggleRight', bottom: 'app.panels.toggleBottom'}[props.side]))
+const icons = {left: 'i-lucide-panel-left', right: 'i-lucide-panel-right', bottom: 'i-lucide-panel-bottom'}
 </script>
 
 <template>
-    <UButton :icon="`i-lucide-panel-${props.side}`" :disabled="props.disabled" variant="ghost" color="neutral" class="backdrop-blur-lg text-muted shrink-0" size="xs" @click="toggle(props.side)"/>
+    <UButton
+        :icon="icons[side]"
+        :data-panel-toggle="side"
+        :aria-label="label"
+        :aria-expanded="areas[side].open"
+        :title="label"
+        variant="ghost"
+        color="neutral"
+        class="shrink-0 justify-center"
+        size="sm"
+        @mousedown.prevent
+        @click="toggle(side)"
+    />
 </template>
 
 <style scoped>

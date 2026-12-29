@@ -22,6 +22,17 @@ describe('effectiveSettings', () => {
         expect([s.language, s.updateChannel, s.trustConfig.fileTrust, s.deviceId]).toEqual(['system', 'stable', 'content', 'd'])
     })
 
+    it('overrides left navigation without rearranging saved views and rejects invalid grid sizes', () => {
+        const panels = {style: 'strip' as const, left: ['chats', 'plugin:missing', 'split', 'files'], hidden: ['search']}
+        const saved = defaultAppSettings({viewConfig: {panels}})
+        const grid = (columns: number) => effectiveSettings(saved, {viewConfig: {panels: {style: 'buttons', columns}}}, false, kernel).viewConfig.panels
+        expect(grid(6)).toMatchObject({...panels, style: 'buttons', navigation: 'grid', columns: 6})
+        for (const invalid of [0, 2.5, 7, '4' as never]) expect(grid(invalid).columns).toBe(3)
+        const list = effectiveSettings(saved, {viewConfig: {panels: {navigation: 'list'}}}, false, kernel)
+        expect(list.viewConfig.panels).toMatchObject({...panels, navigation: 'list'})
+        expect(saved.viewConfig.panels).toMatchObject({...panels, navigation: 'grid'})
+    })
+
     it('applies custom CSS only in a trusted workspace', () => {
         const local = {advancedThemeConfig: {customCss: '* { display: none }'}}
         expect(effectiveSettings(global, local, false, kernel).advancedThemeConfig.customCss).toBe('body { color: red }')
