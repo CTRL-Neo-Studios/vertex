@@ -89,7 +89,8 @@ public static class WindowsInput {
             bool click = dx == 0 && dy == 0;
             Console.WriteLine($"{name}: before {before} maximized={IsZoomed(window)}; pointer ({p.X},{p.Y}) + ({dx},{dy})");
             var end = new Point(p.X + dx, p.Y + dy);
-            Require(Owned(p) && Owned(end), "Pointer path would leave the workspace");
+            bool snap = hit == TitleBar && end.Y == 0 && Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted";
+            Require(Owned(p) && (Owned(end) || snap), "Pointer path would leave the workspace");
             int part = Hit(p);
             Require(part == hit, $"Expected native hit {hit}, got {part}");
             Require(SetCursorPos(p.X, p.Y), "Cannot position pointer");
@@ -107,6 +108,7 @@ public static class WindowsInput {
                             Thread.Sleep(25);
                         }
                         Require(GetCursorPos(out actual) && actual.Equals(end), "Pointer did not reach drag destination");
+                        if (snap) Thread.Sleep(400);
                     }
                 } finally { Button(4); } // MOUSEEVENTF_LEFTUP
                 Thread.Sleep(50);
@@ -143,12 +145,16 @@ public static class WindowsInput {
         Require(SystemParametersInfoW(0x82, 0, out bool arranging, 0), "Cannot query window arrangement");
         Require(SystemParametersInfoW(0x8c, 0, out bool dragRestore, 0), "Cannot query drag-to-restore");
         if (arranging && dragRestore) {
-            var maximized = Gesture("Double-click before drag", Caption(), TitleBar);
+            var grip = Caption();
+            bool snap = Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted";
+            var maximized = snap
+                ? Gesture("Snap to top edge", grip, TitleBar, -Px(160), -grip.Y)
+                : Gesture("Double-click before drag", grip, TitleBar);
             Require(IsZoomed(window), "Expected maximized window before drag");
             var restored = Gesture("Maximized caption drag", Caption(), TitleBar, Px(40), Px(100));
             Require(!IsZoomed(window) && restored.Top > maximized.Top, "Dragging down did not restore and move the window");
         } else Console.WriteLine("MANUAL: drag from maximized is disabled in Windows settings.");
-        Console.WriteLine("MANUAL: snap/restore, caption buttons, remaining resize edges, empty/narrow headers and any untested 100%/150% scale. Confirm tab reorder and Files selection visually.");
+        Console.WriteLine("MANUAL: caption button clicks, remaining resize edges and any untested display scale. Top-edge snap runs only on a hosted desktop with window arrangement enabled.");
         return 0;
     }
 }
