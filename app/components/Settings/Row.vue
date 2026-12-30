@@ -21,7 +21,7 @@ const overridden = computed(() => setting.value !== undefined && scope.overridde
 
 <template>
     <div
-        class="px-3 py-3 rounded-md motion-safe:transition-shadow"
+        class="px-4 py-3 rounded-lg motion-safe:transition-shadow"
         :class="stacked ? 'space-y-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2 min-h-12'"
         :tabindex="label ? -1 : undefined"
         data-settings-row

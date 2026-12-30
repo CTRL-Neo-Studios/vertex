@@ -225,7 +225,7 @@ The folders a file browser shows open (uuids), a `Ref` saved and restored with t
 
 ### `session.files.menuFor`, `session.files.newItems`
 
-`menuFor(uuids, {added})` is Files' right-click menu for rows (one, a selection, or `[]` for the empty space), as
+`menuFor(uuids, {added, open})` is Files' right-click menu for rows (one, a selection, or `[]` for the empty space), as
 groups of `PluginMenuItem`s for a `UContextMenu`; plugins' items come first, and `added` gets the uuids Paste and
 Duplicate made. `newItems(folder)` is New note, New folder and each file type's New, each asking for a name.
 

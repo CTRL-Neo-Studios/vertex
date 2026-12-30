@@ -21,12 +21,12 @@ const actionsOf = (index: number) => (actionSlots[index] ??= shallowRef())
 
 <template>
     <!-- Sizes are kept per set of panes (`localStorage`), shared by every window like the side panels'. -->
-    <SplitterGroup direction="horizontal" auto-save-id="vertex-panes-bottom" class="h-full border-t border-default" data-tauri-drag-region>
+    <SplitterGroup direction="horizontal" auto-save-id="vertex-panes-bottom" class="h-full pt-3" data-tauri-drag-region>
         <template v-for="(pane, index) in state.panes" :key="index">
             <PanelDivider
                 v-if="index > 0"
                 :open="state.open"
-                class="relative shrink-0 mx-1 w-px bg-default transition-colors data-[state=hover]:bg-primary data-[state=drag]:bg-primary after:absolute after:inset-y-0 after:-inset-x-1.5 cursor-ew-resize"
+                axis="x" gap
             />
             <SplitterPanel :id="`bottom-pane-${index}`" :order="index" :min-size="10" class="px-2">
                 <PanelPane area="bottom" :pane :actions="actionsOf(index)">

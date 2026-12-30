@@ -558,7 +558,7 @@ async function onDrop(event: DragEvent) {
                     </span>
                     <template #trailing v-if="config.showFileExtAsTag">
                         <div class="grow"/>
-                        <UBadge data-tail class="sticky right-2.5" size="xs" :color="item.id == activeTabUuid ? 'primary' : 'neutral'" :variant="item.id == activeTabUuid ? 'solid' : 'soft'" :label="`.${extOf(item.label ?? '')}`"/>
+                        <span data-tail class="sticky right-2.5 text-[0.6875rem] font-normal text-muted">.{{ extOf(item.label ?? '') }}</span>
                     </template>
                 </UButton>
             </template>

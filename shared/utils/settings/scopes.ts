@@ -1,7 +1,7 @@
 import type {AppSettings, WorkspaceComposition} from "#shared/types/app/settings";
 import type {DeepPartial} from "#shared/types/types";
 import {PLUGIN_ID, type OverrideLevel, type PluginManifest} from "#shared/plugin/manifest";
-import {isPanelViewId} from "#shared/utils/panelLayout";
+import {hiddenViewIds, isPanelViewId} from "#shared/utils/panelLayout";
 import {defaultAppSettings} from "#shared/utils/defaults/apps";
 import {getAt, isPlainObject, withAt} from "#shared/utils/settings/paths";
 
@@ -98,7 +98,7 @@ export function workspaceComposition(local: DeepPartial<AppSettings>): Workspace
     const raw = local.plugins?.composition
     const enabled = {}
     addSwitches(enabled, raw?.enabled, true)
-    return {enabled, hidden: Array.isArray(raw?.hidden) ? [...new Set(raw.hidden.filter(isPanelViewId))] : []}
+    return {enabled, hidden: Array.isArray(raw?.hidden) ? [...new Set(hiddenViewIds(raw.hidden).filter(isPanelViewId))] : []}
 }
 
 /** Settings and missing-plugin recovery show requested switches, including ones awaiting trust. */

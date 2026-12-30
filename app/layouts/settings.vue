@@ -195,10 +195,9 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
                 :class="narrow ? (detailOnly ? 'flex-none!' : 'flex-1!') : 'min-w-48'"
                 data-tauri-drag-region
             >
-                <div v-if="mac && !narrow" class="h-(--ui-header-height) shrink-0" data-tauri-drag-region/>
                 <div
-                    class="flex shrink-0 items-center gap-2 py-2"
-                    :class="narrow ? mac && 'ps-20' : 'flex-wrap'"
+                    class="flex shrink-0 items-center gap-2 pb-2"
+                    :class="narrow ? ['pt-2', mac && 'ps-20'] : 'flex-wrap'"
                     data-tauri-drag-region
                 >
                     <UButton
@@ -211,7 +210,8 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
                         :label="t('app.settings.navigation.back')"
                         @click="showList()"
                     />
-                    <div class="flex gap-1.5 items-center text-xs font-medium text-toned" :class="!narrow && 'w-full'" data-tauri-drag-region>
+                    <!-- Beside the window's buttons, not under an empty strip. -->
+                    <div class="flex gap-1.5 items-center text-xs font-medium text-toned" :class="!narrow && ['w-full', mac ? 'h-11 ps-17' : 'pt-2']" data-tauri-drag-region>
                         <span v-if="!detailOnly" data-tauri-drag-region>{{ t('app.settings.scope.label') }}</span>
                         <SettingsInfo :text="t('app.settings.scope.help')" :subject="t('app.settings.scope.label')"/>
                     </div>

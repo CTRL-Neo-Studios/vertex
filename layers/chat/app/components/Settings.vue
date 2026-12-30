@@ -62,7 +62,7 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
 <!-- settings-index: /settings/chat -->
 <template>
     <SettingsScrollLayout :title="t('plugins.chat.settings.nav')">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection
                 :title="t('plugins.chat.settings.feedback.title')"
                 :description="t('plugins.chat.settings.feedback.description')"
@@ -94,7 +94,7 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
                         <p class="text-sm whitespace-pre-wrap break-words">{{ entry.details }}</p>
                         <p class="text-xs text-muted">{{ t('plugins.chat.settings.feedback.model', {model: entry.model}) }}</p>
                         <div class="flex gap-1">
-                            <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-clipboard-copy"
+                            <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-clipboard-copy"
                                      :label="t('plugins.chat.settings.feedback.copyIssue')" @click="copyIssue(entry)"/>
                             <UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2"
                                      :label="t('plugins.chat.settings.feedback.remove')" @click="remove(entry)"/>

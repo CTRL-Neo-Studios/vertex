@@ -79,9 +79,6 @@
     "layers/ai-assistant": {
       "name": "@vertex-plugins/ai-assistant",
     },
-    "layers/backlinks": {
-      "name": "@vertex-plugins/backlinks",
-    },
     "layers/bases": {
       "name": "@vertex-plugins/bases",
       "dependencies": {
@@ -133,6 +130,9 @@
         "@type32/latex2vue": "^3.1.18",
       },
     },
+    "layers/links": {
+      "name": "@vertex-plugins/links",
+    },
     "layers/mermaid": {
       "name": "@vertex-plugins/mermaid",
       "dependencies": {
@@ -141,9 +141,6 @@
     },
     "layers/now-playing": {
       "name": "@vertex-plugins/now-playing",
-    },
-    "layers/outgoing-links": {
-      "name": "@vertex-plugins/outgoing-links",
     },
     "layers/outline": {
       "name": "@vertex-plugins/outline",
@@ -1214,8 +1211,6 @@
 
     "@vertex-plugins/ai-assistant": ["@vertex-plugins/ai-assistant@workspace:layers/ai-assistant"],
 
-    "@vertex-plugins/backlinks": ["@vertex-plugins/backlinks@workspace:layers/backlinks"],
-
     "@vertex-plugins/bases": ["@vertex-plugins/bases@workspace:layers/bases"],
 
     "@vertex-plugins/bases-map": ["@vertex-plugins/bases-map@workspace:layers/bases-map"],
@@ -1232,11 +1227,11 @@
 
     "@vertex-plugins/latex": ["@vertex-plugins/latex@workspace:layers/latex"],
 
+    "@vertex-plugins/links": ["@vertex-plugins/links@workspace:layers/links"],
+
     "@vertex-plugins/mermaid": ["@vertex-plugins/mermaid@workspace:layers/mermaid"],
 
     "@vertex-plugins/now-playing": ["@vertex-plugins/now-playing@workspace:layers/now-playing"],
-
-    "@vertex-plugins/outgoing-links": ["@vertex-plugins/outgoing-links@workspace:layers/outgoing-links"],
 
     "@vertex-plugins/outline": ["@vertex-plugins/outline@workspace:layers/outline"],
 

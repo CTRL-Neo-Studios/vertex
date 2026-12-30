@@ -106,7 +106,7 @@ const allShown = computed(() => items.value.every(g => g.checked))
                             class="w-28"
                             @update:model-value="pickDirection"
                         />
-                        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" @click="remove"/>
+                        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('plugins.bases.remove')" @click="remove"/>
                     </template>
                 </div>
                 <template v-if="groupBy && manual">

@@ -414,8 +414,8 @@ async function arrangement() {
     await update((_, panels) => {
         panels.left.push('split', 'ux2')
         panels.hidden = panels.hidden.filter(id => id !== 'ux2')
-        panels.right = panels.right.filter(id => id !== 'forelinks')
-        panels.bottom = ['forelinks']
+        panels.right = panels.right.filter(id => id !== 'links')
+        panels.bottom = ['links']
     })
     await until(() => find('[data-witness]') && part('bottom') && find('[data-bottom-close]'), 'stack and bottom')
     const divider = split().nextElementSibling
@@ -486,7 +486,7 @@ async function pendingViewer() {
     await commandHandlers.value['file.save'].run()
     check(await files.vault().read('Log.ux2') === draft && activity.changes === changes, 'lost viewer save or notified hidden observer')
     // Closing the last tab would select its neighbour. Use the note's actual tab and only observe its selection.
-    find('[data-part=tab] button[title="The night ferry.md"]').click()
+    find('[data-part=tab] button[aria-label="The night ferry.md"]').click()
     await until(() => tabs.active() === note && editor()?.state.doc.length > 1000, 'return from installed viewer')
     await tabs.close(file.uuid)
     await pause(400)

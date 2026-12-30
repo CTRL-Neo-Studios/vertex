@@ -202,9 +202,10 @@ export interface SessionContext {
         openFolders: Ref<string[]>
         /**
          * The menu for rows of a file browser: one row's, a selection's, or the empty space's (`[]`). Plugins' items
-         * (`ctx.files.menuItem`) come first. `added` gets what Paste and Duplicate made.
+         * (`ctx.files.menuItem`) come first. `added` gets what Paste and Duplicate made. `open`: for a file that's
+         * already shown (its tab, its path above it), so without New, Open in tab and Paste.
          */
-        menuFor(uuids: string[], options?: { added?(uuids: string[]): void }): PluginMenuItem[][]
+        menuFor(uuids: string[], options?: { added?(uuids: string[]): void, open?: boolean }): PluginMenuItem[][]
         /** New note, New folder, then each file type's New; each asks for a name, then creates it in `folder` (default the top level). */
         newItems(folder?: string): PluginMenuItem[]
         /** Puts the files on the system clipboard as files (Finder and Explorer paste them too). */

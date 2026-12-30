@@ -5,8 +5,12 @@ import {useAppNavigator} from '~/composables/app/useAppNavigator'
 import {useTabLabel} from '~/composables/active/useTabLabel'
 import {SESSION_PANELS} from '~/composables/active/usePanels'
 import {useScrollFade} from '~/composables/utility/useScrollFade'
+import {useTabMenu} from '~/composables/active/useTabMenu'
 import {SESSION_SAVES} from '~/utils/sessionSaves'
+import {draggedTab, TAB_DRAG} from '~/utils/tabDrag'
+import {platform} from '@tauri-apps/plugin-os'
 
+const mac = platform() === 'macos'
 const props = defineProps<{layout: ThemeLayout, dockWorkspace: boolean}>()
 const navigation = computed(() => props.layout.navigation)
 const vertical = computed(() => navigation.value.kind === 'rail')
@@ -16,6 +20,10 @@ const controls = computed(() => {
     if (nav.kind === 'row') return nav.items
     return nav.content.items.flatMap(item => typeof item === 'string' ? [item] : item.items)
 })
+/** In a row, a close button at the end lies over the name, so tabs you aren't on leave no gap for it. */
+const closeOver = computed(() => !vertical.value && props.layout.tab.items.at(-1) === 'close')
+/** Then the space around the name is columns too, one before the parts: a subgrid's own padding doesn't widen a tab. */
+const pad = computed(() => Number(closeOver.value))
 const arrangement = computed(() => {
     const nav = navigation.value
     const parts = props.layout.tab.items
@@ -23,11 +31,17 @@ const arrangement = computed(() => {
     return {
         gridTemplateRows: nav.kind === 'rail' ? nav.content.items.map(item => item === 'tabs' ? 'minmax(0, 1fr)' : 'auto').join(' ') : undefined,
         gridTemplateColumns: group && group.items[0] === 'tabs-menu' ? 'auto minmax(0, 1fr)' : group ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)',
-        '--tab-columns': parts.map(part => {
-            if (part === 'status') return '14px' // A pending save or failure must not push neighboring tabs.
-            return part === 'title' || typeof part === 'object' ? 'minmax(0, 1fr)' : 'auto'
-        }).join(' '),
-        '--tab-close': parts.indexOf('close') + 1,
+        '--tab-columns': [
+            ...pad.value ? ['14px'] : [],
+            ...parts.map(part => {
+                if (part === 'status') return '14px' // A pending save or failure must not push neighboring tabs.
+                if (part === 'close' && closeOver.value) return '0px'
+                return part === 'title' || typeof part === 'object' ? 'minmax(0, 1fr)' : 'auto'
+            }),
+            // The status keeps this much free after the name already. The open tab adds room for its close button.
+            ...pad.value ? [`calc(${parts.indexOf('status') > 0 ? '0px' : '14px'} + var(--tab-room, 0px))`] : [],
+        ].join(' '),
+        '--tab-close': pad.value + parts.indexOf('close') + 1,
     }
 })
 
@@ -38,6 +52,16 @@ const saves = inject(SESSION_SAVES)!
 const labelOf = useTabLabel(session)
 const navigator = useAppNavigator()
 const {t} = useI18n()
+const menuFor = useTabMenu(session, saves)
+const menuTab = shallowRef<string>()
+const menuItems = computed(() => menuFor(menuTab.value))
+/** One menu for the list; empty space beside the tabs has none. */
+function targetMenu(event: MouseEvent) {
+    menuTab.value = (event.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab
+    if (menuTab.value) return
+    event.preventDefault()
+    event.stopPropagation()
+}
 // Exactly one list in the ordered controls. A new axis needs a fresh virtualizer, not the old offsets.
 const scrollAreas = useTemplateRef('scrollAreas')
 const list = shallowRef<HTMLElement>()
@@ -64,7 +88,7 @@ const items = computed(() => {
         const failure = saves.failures.get(id)
         const status = failure && t(failure.kind === 'conflict' ? 'app.editor.ui.saveConflict' : 'app.editor.ui.saveFailed')
         return {
-            id, label: name, icon, dirty: !tab.changesSaved, status,
+            id, tab, label: name, icon, dirty: !tab.changesSaved, status,
             title: status ? `${name}: ${status}` : tab.changesSaved ? name : t('app.editor.ui.unsavedTab', {name}),
             folder, prefix, caption: tab.kind ? label : label.replace(/\.md$/, ''),
             plugin: !!tab.kind,
@@ -129,14 +153,17 @@ function start(event: DragEvent, id: string) {
     if (!event.dataTransfer) return
     source = id
     event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('application/x-vertex-tab', id)
+    event.dataTransfer.setData(TAB_DRAG, id)
+    // Drawing the places to drop it in the same task would end the drag it just started.
+    setTimeout(() => { if (source === id) draggedTab.value = tabs.value.find(tab => tab.fileUuid === id) })
 }
 function cancel() {
     source = undefined
     drop.value = undefined
+    draggedTab.value = undefined
 }
 function over(event: DragEvent, id: string) {
-    if (!source || !event.dataTransfer?.types.includes('application/x-vertex-tab')) return
+    if (!source || !event.dataTransfer?.types.includes(TAB_DRAG)) return
     event.preventDefault()
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
     const before = vertical.value ? event.clientY < box.top + box.height / 2 : event.clientX < box.left + box.width / 2
@@ -148,7 +175,7 @@ function leave(event: DragEvent) {
 }
 function finish(event: DragEvent) {
     const destination = drop.value
-    if (!source || !destination || !event.dataTransfer?.types.includes('application/x-vertex-tab')) return
+    if (!source || !destination || !event.dataTransfer?.types.includes(TAB_DRAG)) return
     event.preventDefault()
     const from = tabs.value.findIndex(tab => tab.fileUuid === source)
     const to = tabs.value.findIndex(tab => tab.fileUuid === destination.id)
@@ -183,24 +210,28 @@ function navigate(event: KeyboardEvent, index: number) {
         <template v-for="control in controls" :key="control">
             <WorkspaceSwitcher v-if="control === 'workspace' && !dockWorkspace"/>
             <UDropdownMenu v-else-if="control === 'tabs-menu' && session?.workspaceSession" :items="dropdown" size="sm">
-                <UButton
-                    data-part="tabs-menu" icon="i-lucide-chevron-down" variant="ghost" color="neutral"
-                    class="shrink-0 text-muted" size="sm" :aria-label="t('app.editor.ui.tabSwitcher')"
-                />
+                <UTooltip :text="t('app.editor.ui.tabSwitcher')">
+                    <UButton
+                        data-part="tabs-menu" icon="i-lucide-chevron-down" variant="ghost" color="neutral"
+                        class="shrink-0 text-muted" size="sm" :aria-label="t('app.editor.ui.tabSwitcher')"
+                    />
+                </UTooltip>
             </UDropdownMenu>
             <template v-else-if="control === 'tabs'">
+                <UContextMenu v-if="session?.workspaceSession" :items="menuItems" size="sm">
                 <UScrollArea
-                    v-if="session?.workspaceSession"
                     :key="orientation"
                     ref="scrollAreas"
                     v-slot="{item, index}"
                     :items="items" :orientation
-                    :virtualize="{gap: vertical ? 4 : 8}"
+                    :virtualize="{gap: vertical ? 4 : 2}"
                     :ui="{item: 'flex items-center justify-center'}"
                     :class="['no-scrollbar min-w-0 min-h-0', fade]"
                     :style="{'--fade-size': fadeSize}"
                     data-part="tab-list"
+                    :data-close-over="closeOver"
                     :data-tauri-drag-region="vertical ? undefined : 'deep'"
+                    @contextmenu.capture="targetMenu"
                     @dragleave="leave"
                     @drop="finish"
                     @keydown.esc="cancel"
@@ -209,6 +240,7 @@ function navigate(event: KeyboardEvent, index: number) {
                         :key="item.id"
                         data-tauri-drag-region="false"
                         data-part="tab"
+                        :data-tab="item.id"
                         :data-active="item.id === activeTabUuid"
                         :data-dirty="item.dirty"
                         :data-failed="!!item.status"
@@ -217,9 +249,11 @@ function navigate(event: KeyboardEvent, index: number) {
                         @dragover="over($event, item.id)"
                         @keydown="navigate($event, index)"
                     >
+                        <UTooltip :content="{side: vertical ? 'right' : 'bottom', align: 'start'}" :ui="{content: 'h-auto max-w-none rounded-lg p-3'}">
+                        <template #content><TabPreview :tab="item.tab" :title="item.title" :folder="item.folder"/></template>
                         <UButton
                             size="sm" color="neutral" variant="ghost" draggable="true"
-                            :title="item.title" :aria-label="item.title"
+                            :aria-label="item.title"
                             :aria-current="item.id === activeTabUuid ? 'page' : undefined"
                             class="grid grid-cols-subgrid col-span-full row-start-1 gap-0 p-0 rounded-lg cursor-grab active:cursor-grabbing"
                             @click="item.onSelect()"
@@ -229,19 +263,20 @@ function navigate(event: KeyboardEvent, index: number) {
                             <template v-for="(part, column) in layout.tab.items" :key="column">
                                 <span
                                     v-if="part === 'status'" data-part="tab-status" aria-hidden="true"
-                                    :style="{gridColumn: column + 1}"
+                                    :style="{gridColumn: pad + column + 1}"
                                 >{{ item.status ? '!' : '' }}</span>
                                 <UIcon
                                     v-else-if="part === 'icon' && (vertical || item.plugin)"
                                     data-part="tab-icon" :name="item.icon" class="size-4 mx-1"
-                                    :style="{gridColumn: column + 1}"
+                                    :style="{gridColumn: pad + column + 1}"
                                 />
-                                <span v-else-if="part === 'title' || typeof part === 'object'" class="min-w-0 text-start px-1" :style="{gridColumn: column + 1}">
+                                <span v-else-if="part === 'title' || typeof part === 'object'" class="min-w-0 text-start px-1" :style="{gridColumn: pad + column + 1}">
                                     <span data-part="tab-title" class="block truncate">{{ part === 'title' ? item.prefix + item.caption : item.caption }}</span>
                                     <span v-if="typeof part === 'object' && item.folder" data-part="tab-parent" class="block truncate text-xs font-normal text-muted">{{ item.folder }}</span>
                                 </span>
                             </template>
                         </UButton>
+                        </UTooltip>
                         <UTooltip :text="t('app.editor.ui.closeTab')" :kbds="['meta', 'w']">
                             <UButton
                                 data-part="tab-close" icon="i-lucide-x" size="xs" color="neutral" variant="ghost"
@@ -252,10 +287,13 @@ function navigate(event: KeyboardEvent, index: number) {
                         </UTooltip>
                     </div>
                 </UScrollArea>
+                </UContextMenu>
                 <UDashboardSearchButton
                     v-else class="flex-1 min-w-0 truncate" :kbds="['meta', 'p']" variant="subtle"
                     :label="items[0]?.label" :icon="items[0]?.icon" size="sm"
                 />
+                <!-- Room to drag the window by, however many tabs there are. -->
+                <div v-if="mac && !vertical" data-window-grip data-tauri-drag-region class="cursor-grab"/>
             </template>
         </template>
     </div>

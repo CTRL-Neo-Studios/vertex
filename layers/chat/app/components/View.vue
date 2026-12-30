@@ -387,9 +387,9 @@ const MENU = 'w-max min-w-48 max-w-80'
 		</div>
 
 		<template v-else-if="chat">
-			<!-- `scroll-pt-*`: a message scrolled to (Show in chat) starts below the tab's header. -->
+			<!-- In a tab the fade reaches below the header, so messages are gone before its title. -->
 			<div ref="scrollEl"
-			     :class="['flex-1 min-h-0 overflow-y-auto', inSidePanel ? fade : 'pt-10 scroll-pt-12']"
+			     :class="['flex-1 min-h-0 overflow-y-auto', fade, !inSidePanel && 'pt-10 [--fade-size:4.5rem]']"
 			     :style="{ paddingBottom: `${promptHeight}px` }">
 				<!-- Its own component: typing in the prompt re-renders this body, and with the messages in it, every one of them
 				     (the reusable template renders without the compiler's slot optimizations). -->
@@ -575,7 +575,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 	</ViewerLayout>
 
 	<div v-else :class="['relative flex flex-col h-full w-full min-h-0 rounded-md', dropping && 'ring-2 ring-inset ring-primary']" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
-		<div class="flex items-center gap-1.5 px-3 h-10 shrink-0 border-b border-default">
+		<div class="flex items-center gap-1.5 px-3 h-10 shrink-0">
 			<UIcon name="i-lucide-message-square" class="size-4 text-muted shrink-0"/>
 			<span class="truncate text-sm font-medium text-highlighted grow">{{ title }}</span>
 			<UTooltip v-if="current" :text="$t('plugins.chat.context.header')">

@@ -57,7 +57,7 @@ const actions = computed<DropdownMenuItem[][]>(() => [
         <BasesMenuHeader :title="t('plugins.bases.editNamed', {name: property.label})" @back="emit('back')" @close="emit('close')">
             <template #actions>
                 <UDropdownMenu :items="actions" size="sm" :content="{align: 'end'}">
-                    <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-more-vertical"/>
+                    <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-more-vertical" :aria-label="t('plugins.bases.more')"/>
                 </UDropdownMenu>
             </template>
         </BasesMenuHeader>

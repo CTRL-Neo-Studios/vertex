@@ -187,7 +187,7 @@ async function openDetails(row: Row) {
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.plugins.title')">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <UAlert
                 v-if="anyBlocked"
                 color="warning"
@@ -215,9 +215,9 @@ async function openDetails(row: Row) {
                         @click="trust.acceptPlugins(scope.root.value!, pending)"
                     />
                     <UFieldGroup size="xs">
-                        <UButton color="neutral" variant="outline" icon="i-lucide-git-branch" :loading="installs.busy.value" :label="t('app.settings.plugins.install')" data-plugins-install @click="installs.install('git')"/>
+                        <UButton color="neutral" variant="soft" icon="i-lucide-git-branch" :loading="installs.busy.value" :label="t('app.settings.plugins.install')" data-plugins-install @click="installs.install('git')"/>
                         <UDropdownMenu :items="installs.otherWays.value" :content="{align: 'end'}">
-                            <UButton color="neutral" variant="outline" icon="i-lucide-chevron-down" :aria-label="t('app.settings.plugins.installOther')" data-plugins-install-other/>
+                            <UButton color="neutral" variant="soft" icon="i-lucide-chevron-down" :aria-label="t('app.settings.plugins.installOther')" data-plugins-install-other/>
                         </UDropdownMenu>
                     </UFieldGroup>
                 </template>

@@ -48,7 +48,7 @@ function reset() {
                     <UPopover v-model:open="open" :content="popover">
                         <UButton
                             data-theme-overlay icon="i-lucide-chevron-down" size="xs" variant="soft"
-                            :aria-label="t('app.settings.gallery.options')" :title="t('app.settings.gallery.options')"
+                            :aria-label="t('app.settings.gallery.options')"
                         />
                         <template #content>
                             <div data-theme-popover class="p-2 w-52 max-w-full space-y-2">

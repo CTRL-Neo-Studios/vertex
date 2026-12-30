@@ -2,31 +2,32 @@
 import type {PanelArea} from "#shared/types/app/settings";
 import {SESSION_PANELS} from "~/composables/active/usePanels";
 
-/** Collapses or expands a panel area (`i-lucide-panel-left`, `-right`, `-bottom`). */
-const props = defineProps<{ side: PanelArea }>()
+/** Collapses or expands a panel area (`i-lucide-panel-left`, `-right`, `-bottom`). `label` replaces its own. */
+const props = defineProps<{ side: PanelArea, label?: string }>()
+defineOptions({inheritAttrs: false})
 
 const {toggle, areas} = inject(SESSION_PANELS)!
 const {t} = useI18n()
-const label = computed(() => t({left: 'app.panels.toggleLeft', right: 'app.panels.toggleRight', bottom: 'app.panels.toggleBottom'}[props.side]))
+const text = computed(() => props.label ?? t({left: 'app.panels.toggleLeft', right: 'app.panels.toggleRight', bottom: 'app.panels.toggleBottom'}[props.side]))
 const icons = {left: 'i-lucide-panel-left', right: 'i-lucide-panel-right', bottom: 'i-lucide-panel-bottom'}
+/** The menu's shortcuts (`MENU_LAYOUT`). */
+const kbds = {left: ['meta', '\\'], right: ['meta', 'shift', '\\'], bottom: undefined}
 </script>
 
 <template>
-    <UButton
-        :icon="icons[side]"
-        :data-panel-toggle="side"
-        :aria-label="label"
-        :aria-expanded="areas[side].open"
-        :title="label"
-        variant="ghost"
-        color="neutral"
-        class="shrink-0 justify-center"
-        size="sm"
-        @mousedown.prevent
-        @click="toggle(side)"
-    />
+    <UTooltip :text :kbds="kbds[side]" :content="{side: side === 'bottom' ? 'left' : 'bottom'}">
+        <UButton
+            v-bind="$attrs"
+            :icon="icons[side]"
+            :data-panel-toggle="side"
+            :aria-label="text"
+            :aria-expanded="areas[side].open"
+            variant="ghost"
+            color="neutral"
+            class="shrink-0 justify-center"
+            size="sm"
+            @mousedown.prevent
+            @click="toggle(side)"
+        />
+    </UTooltip>
 </template>
-
-<style scoped>
-
-</style>

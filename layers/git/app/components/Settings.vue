@@ -47,7 +47,7 @@ const untrusted = computed(() => props.config.root !== null && props.config.over
 <!-- settings-index: /settings/git -->
 <template>
     <SettingsScrollLayout :title="t('plugins.git.settings.title')">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection
                 :title="t('plugins.git.settings.autoSync.title')"
                 :description="t('plugins.git.settings.autoSync.description')"

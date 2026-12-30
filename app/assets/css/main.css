@@ -47,6 +47,9 @@
     ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-active); }
 }
 
+/* A settings group's card, opaque so its list's search can stick over the rows. */
+:root { --settings-card: color-mix(in oklab, var(--ui-text-highlighted) 4%, var(--ui-bg)); }
+
 /* A scroll area's fading edges; `useScrollFade` sets `fade-*` on the sides with more past them. */
 @property --fade-top {
     syntax: '<length>';
@@ -79,15 +82,15 @@
     -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
     mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
     transition: --fade-top 200ms ease, --fade-bottom 200ms ease;
-    scroll-padding-block: 2rem;
+    scroll-padding-block: var(--fade-size, 2rem);
 }
 
 .scroll-fade.fade-top {
-    --fade-top: 2rem;
+    --fade-top: var(--fade-size, 2rem);
 }
 
 .scroll-fade.fade-bottom {
-    --fade-bottom: 2rem;
+    --fade-bottom: var(--fade-size, 2rem);
 }
 
 .scroll-fade-x {
@@ -227,7 +230,9 @@
 }
 
 /* The tree's rows: accent for the file that's open, grey for what's selected, fainter under the pointer. Rows are as wide
-   as the longest name, so the fill is drawn over the part in view (`--view-x`, `--view-w`, set by the tree). */
+   as the longest name, so the fill is drawn over the part in view (`--view-x`, `--view-w`, set by the tree). Clipped to
+   its row: while the tree springs back from an edge, the part in view is past it, and the fill would widen the tree. */
+[data-part=files] [role=treeitem] { overflow-x: clip; }
 [data-part=files] [role=treeitem]::before {
     content: '';
     position: absolute;

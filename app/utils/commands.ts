@@ -40,6 +40,8 @@ export const MENU_LAYOUT: {id: string, section: MenuSection, group: number, labe
 
     {id: 'view.reload', section: 'view', group: 0, label: 'app.commands.reload', accelerator: 'CmdOrCtrl+R'},
     {id: 'view.toggleFullscreen', section: 'view', group: 0, label: 'app.commands.toggleFullscreen', accelerator: 'Ctrl+CmdOrCtrl+F'},
+    {id: 'view.toggleLeftPanel', section: 'view', group: 0, label: 'app.commands.toggleLeftPanel', accelerator: 'CmdOrCtrl+\\'},
+    {id: 'view.toggleRightPanel', section: 'view', group: 0, label: 'app.commands.toggleRightPanel', accelerator: 'CmdOrCtrl+Shift+\\'},
     {id: 'view.toggleBottomPanel', section: 'view', group: 0, label: 'app.commands.toggleBottomPanel'},
     {id: 'view.stockTheme', section: 'view', group: 0, label: 'app.commands.stockTheme'},
     {id: 'view.closeTab', section: 'view', group: 1, label: 'app.commands.closeTab', accelerator: 'CmdOrCtrl+W'},

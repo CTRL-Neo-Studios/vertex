@@ -37,9 +37,9 @@ const text = (p: AiProviderProfile) => `${p.name} ${p.baseURL}`
 <template>
     <SettingsScrollLayout :title="t('plugins.ai.providers.title')" v-if="ai" global-only>
         <template #header-trailing>
-            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-plus" :label="t('plugins.ai.providers.add')" @click="add"/>
+            <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-plus" :label="t('plugins.ai.providers.add')" @click="add"/>
         </template>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <AiOffBanner/>
             <SettingsSection :title="t('plugins.ai.nav.providers')" :description="t('plugins.ai.providers.description')" :info="t('plugins.ai.providers.info')">
                 <SettingsList

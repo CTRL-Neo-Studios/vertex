@@ -101,7 +101,7 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
             <UBadge v-if="manifest && !on" color="neutral" variant="subtle" :label="t('app.settings.plugins.filter.off')" data-plugin-off/>
         </template>
         <UEmpty v-if="!manifest" variant="naked" icon="i-lucide-puzzle" :title="t('app.settings.plugins.notFound', {id: plugin})"/>
-        <div v-else class="space-y-4">
+        <div v-else class="space-y-7">
             <UAlert
                 v-if="waitsForTrust"
                 color="warning"

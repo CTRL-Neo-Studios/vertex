@@ -36,7 +36,9 @@ export function useSessionCommands(session: ActiveSession | undefined, saves: Se
 
     useCommands({
         'file.save': onTab(saves.trySave),
-        'view.toggleBottomPanel': {run: () => panels.toggle('bottom'), enabled: () => panels.areas.value.bottom.panes.length > 0},
+        ...Object.fromEntries(([['left', 'Left'], ['right', 'Right'], ['bottom', 'Bottom']] as const).map(([area, name]) => [
+            `view.toggle${name}Panel`, {run: () => panels.toggle(area), enabled: () => panels.areas.value[area].panes.length > 0},
+        ])),
         ...(isWorkspace ? {
             'file.newFolder': {run: () => newFileModal.open({asFolder: true, asLevel: 'same', modalTitle: t('app.editor.ui.filetree.newFolder')})},
             'view.closeTab': onTab(id => requestClose(saves, id)),

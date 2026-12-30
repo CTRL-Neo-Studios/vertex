@@ -35,7 +35,7 @@ export async function runCompositions({lab, data, vault, plugins, launch, bundle
             enabled: {'greeting-howdy': false, 'greeting-reader': true},
             config: {'greeting-reader': {prompt: `${name} prompt`}},
         }, viewConfig: {panels: {
-            style: 'buttons', left: ['files', 'separator', 'search'], right: ['toc', 'backlinks', 'forelinks'],
+            style: 'buttons', left: ['files', 'separator', 'search'], right: ['toc', 'links'],
             bottom: ['writersTools'], hidden: ['chat', 'chats'],
         }}}
         if (name === 'Guest') {

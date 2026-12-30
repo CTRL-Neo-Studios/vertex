@@ -71,6 +71,7 @@ const fileSizeKB = computed(() => {
             <div class="flex items-center gap-1">
                 <UButton 
                     icon="i-lucide-minus"
+                    :aria-label="$t('app.editor.ui.zoomOut')"
                     size="xs"
                     variant="ghost"
                     @click="zoomOut"
@@ -79,6 +80,7 @@ const fileSizeKB = computed(() => {
                 <UBadge size="sm" variant="subtle" class="font-mono min-w-12 text-center">{{ zoom }}%</UBadge>
                 <UButton 
                     icon="i-lucide-plus"
+                    :aria-label="$t('app.editor.ui.zoomIn')"
                     size="xs"
                     variant="ghost"
                     @click="zoomIn"
@@ -86,6 +88,7 @@ const fileSizeKB = computed(() => {
                 />
                 <UButton 
                     icon="i-lucide-refresh-ccw"
+                    :aria-label="$t('app.editor.ui.zoomReset')"
                     size="xs"
                     variant="ghost"
                     @click="resetZoom"

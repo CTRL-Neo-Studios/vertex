@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: design agreed 29 Dec. UX11 built, waiting for the user's look; UX12 next.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 done. UX12 and UX13 without the Theme page built, waiting for the user's look. Theme page and palette: new mockups to choose from.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -14,9 +14,9 @@ It is a drawing with synthetic notes, not Vertex.
 | --- | --- |
 | [Workspace](assets/redesign/now-workspace.webp) | [Night](assets/redesign/workspace-night.webp) · [Day, two files picked](assets/redesign/workspace-day.webp) · [Both sidebars shut](assets/redesign/closed-night.webp) |
 | [Settings](assets/redesign/now-settings.webp) | [Plugins](assets/redesign/settings-night.webp) |
-| [Theme](assets/redesign/now-theme.webp) | [Theme](assets/redesign/theme-night.webp) |
+| [Theme](assets/redesign/now-theme.webp) | [Theme](assets/redesign/theme-night.webp) · [Just picked](assets/redesign/theme-picked.webp) · [Editing one](assets/redesign/theme-edit.webp) |
 | [Home](assets/redesign/now-home.webp) | [Home](assets/redesign/home-night.webp) |
-| Palette: not redesigned yet (UX8) | [Palette](assets/redesign/palette-night.webp) |
+| Palette: not redesigned yet (UX8) | [Palette](assets/redesign/palette-night.webp) · [A plugin's widget](assets/redesign/palette-widget.webp) |
 
 ## 1. What was found
 
@@ -91,9 +91,17 @@ two editors side by side, a 720 px window.
   filled title bar. Between rows: a faint straight line that stops short of the card's edges (decision 2).
 - **Controls.** Menus and buttons in rows are filled, not outlined. Text fields keep a visible edge.
 - **Plugins.** The checkbox takes the icon's place on hover, on keyboard focus, and in every row once one is ticked.
-- **Theme.** Each theme card shows its picture, name and a check. Today each also has two swatches and two buttons, over a row of
-  three more. Replay and Duplicate move into the card's menu; Customize, Library and Export into the group's header.
-  Previews show the mode you are in. Mixing, conflicts, contrast, snippets and packages keep their behaviour and take the new style.
+- **Theme: a remake** (asked for on 29 Dec, after the restyled cards still looked cramped). Three small pictures can't show what a theme
+  feels like, a click opened a form without saying where you were, and nothing said how to pick one.
+  - **One large preview** at the top: sidebar, tabs and a note with a heading, a link and code, in the theme's own type, tones and layout.
+    Under it, themes are plain buttons with their name. Pointing at one shows it in the preview; leaving puts yours back.
+  - **A click picks it, everywhere, at once.** A line says so, says which of your changes were kept, and has **Undo**. This replaces the mixing form.
+  - **Your changes** (accent, fonts) have a group of their own, stay on top of any theme, and can be reset together. One switch turns
+    that off, so a theme arrives exactly as its author made it.
+  - **Editing is a page**, reached by the pencil, headed "Theme / Manuscript" with a way back, Cancel and Save. Only its preview changes
+    until you save, and saving an official theme makes a copy.
+  - Adding (file, repository) sits after the last theme. Snippets, CSS and export stay under Advanced. Contrast checks, package
+    trust, workspace overrides, recovery and "Use Stock Appearance" keep their behaviour.
 
 `SettingsSection` and `SettingsRow` change once, so every core and plugin settings page follows. Search, scope, deep links,
 resets and the narrow list/page view don't change.
@@ -108,7 +116,18 @@ resets and the narrow list/page view don't change.
 - **Navigator:** the same rows, scrollbars and fades, in its own repository.
 - **Plugin guide:** fades, scrollbars and row states as published behaviour, for authors.
 
-UX7 and UX8 follow. UX8's palette starts from the mockup: results fade under a floating action bar.
+UX7 and UX8 follow. UX8's behaviour is in the [older plan](UI%20and%20UX%20Improvement%20Plan.md#ux8-the-workspace-palette). Its look and two
+additions, from the palettes you showed on 29 Dec (ompi's and Raycast's), are in the mockup:
+
+- **One field, then kinds:** All, Notes, Text, Commands, Settings, Chats, switched with Tab. A menu in the field sets where: this workspace, this note or every
+  open workspace (the last one with UX9). Rows show their folder or their keys at the end, and results fade under the bar that says what Enter does.
+- **Widgets.** A plugin can answer a query with a small card above the results: a sum, a note's word count, a unit, today's tasks. It says when it
+  applies, then draws a plain two-part card or its own component. It runs only with its plugin, is dropped if slow or broken, never
+  takes Enter from a result unless picked, and can be turned off. Try "12*(4+3)" and "words in night" in the mockup.
+- Commands and shortcuts plugins already register keep working.
+
+**Later, not scheduled: Writer's Tools.** It already is its own core plugin and supplies the word count, but its panel is a stub: "Analyze text" does nothing.
+To design as its own plan: what a writer wants to see about a text (repetition, sentence length, dialogue share, pace). Its word count is a good first widget.
 
 ## 7. UX15: Motion pass
 
@@ -191,7 +210,42 @@ Native macOS app, night, violet, 25 tabs, with 9 and 10,000 notes. Scripted inpu
 
 [Smoke case 167](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --look` (add `--large` for 10,000 notes).
 
-## 11. Left out
+## 11. UX12 and UX13: results and limits (29 Dec 2026)
+
+Built together, because your notes after trying UX11 fell in both. Not done until you have looked.
+
+| You reported | Cause | Now |
+| --- | --- | --- |
+| Empty space right of the tags in Files | UX11's own fault: springing back from the edge widened the rows, and they kept it | The tree can't be widened by its highlight |
+| Empty space right of the tabs menu | Room kept to move the window by, at the far end | 40 px, between the tabs and their menu. Still needed: with many tabs nothing else there moves the window |
+| Chat tabs say Untitled | Names were only read once the Chats view had been open | Read when a chat's tab exists |
+| Right view buttons look odd, first one cut | Outlined pills in a masked strip | No outline, grey when selected, whole |
+| "Restore previous" too large, padding over the Settings list | A leaked font rule; a strip of its own for the window buttons | Normal size. The scope's label sits beside the window buttons |
+| Search scrolls away in long Settings lists | It was the list's first row | Stays at the top in Plugins, Trust, AI providers and models, and in any plugin's `SettingsList` |
+| Dragging the note's scrollbar selects text | Pressing it also started a selection | It doesn't |
+| Commit and Push touches the edge | The row couldn't wrap and had no end padding | Same margin on both sides, wraps when narrow |
+| The bottom panel looks out of place | A tinted strip inside the note's page, cut straight across it | The note's page ends above it with its own rounded corners, and the panel lies on the same tone as the sidebars |
+| The path opens the browser's menu | Nothing else was there | The file's or folder's menu. The browser's menu no longer opens anywhere, except in text fields and on selected text |
+
+Added as you asked:
+
+- **Tabs:** right-click for Close, Close Others, Close After, Close All and the file's or chat's own actions. Resting on one shows its folder and first lines.
+- **Tooltips** on every icon button, community plugins' included, from the name screen readers already get.
+- **Drag a chat's tab to either side** and it shows there, also when that side is shut. A view opened as a tab can go back the same way. Notes can't: panels show views.
+- **⌘\\ and ⇧⌘\\** toggle the left and right sidebar; also in View and the palette. ⌘B is bold.
+- **Links** is one panel, "Links to this note" and "Links from this note". Your layout and on/off choice carry over.
+- **From UX12:** centred tabs with the close button over the name's end, quiet tags, word count without a box, gaps instead of lines between panes and the bottom panel.
+- **From UX13:** a centred 768 px column, headings above one soft card, filled menus.
+
+[Chat dragged to the side](assets/ux12/docked.webp) · [Tab preview](assets/ux12/preview.webp) · [Tab menu](assets/ux12/menu.webp) · [Links](assets/ux12/links.webp) ·
+[Day](assets/ux12/day.webp) · [720 px, Git](assets/ux12/narrow.webp) · [Plugins, scrolled](assets/ux12/settings.webp)
+
+**Left for later:** the checkbox that takes the plugin icon's place on hover, and the Theme page.
+**Not checked:** physical drags and hovers, Windows and Linux, a real chat in progress while its tab moves.
+
+[Smoke cases 168–170](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --look`.
+
+## 12. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

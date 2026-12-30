@@ -32,8 +32,8 @@ const showBottom = computed(() => t('app.panels.showBottom', {
         :ui="{body: 'relative p-0 sm:p-0 overflow-hidden items-center', root: 'lg:not-last:border-none'}"
     >
         <template #header>
-            <!-- Outside themed controls, even when navigation moves below the caption. -->
-            <div v-if="mac" data-window-grip data-tauri-drag-region class="absolute top-0 z-20 cursor-grab"/>
+            <!-- Tabs in a rail leave the caption without them; in a row, the tab bar has its own. -->
+            <div v-if="mac && layout.navigation.kind === 'rail'" data-window-grip data-tauri-drag-region class="absolute top-0 z-20 cursor-grab"/>
             <TabsHeaderComponent :layout :dock-workspace/>
         </template>
         <template #body>
@@ -42,21 +42,21 @@ const showBottom = computed(() => t('app.panels.showBottom', {
             room: the toggle in the editor's corner (In the panels) or the left strip (Strips) brings it back. -->
             <div data-part="page" class="w-full h-full min-h-0 shrink-0">
                 <SplitterGroup direction="vertical" auto-save-id="vertex-bottom">
-                    <SplitterPanel id="content" :order="0" :min-size="20" class="relative">
+                    <SplitterPanel id="content" data-part="sheet" :order="0" :min-size="20" class="relative">
                         <slot/>
-                        <UTooltip v-if="bottomHidden" :text="showBottom" :content="{ side: 'left' }">
-                            <SidebarCollapserButton
-                                side="bottom"
-                                class="absolute z-20 right-2 bottom-1"
-                                :aria-label="showBottom"
-                                data-bottom-toggle
-                            />
-                        </UTooltip>
+                        <SidebarCollapserButton
+                            v-if="bottomHidden"
+                            side="bottom"
+                            :label="showBottom"
+                            class="absolute z-20 right-2 bottom-1"
+                            data-bottom-toggle
+                        />
                     </SplitterPanel>
                     <template v-if="bottomPresent">
+                        <!-- In the middle of the space the bottom area leaves above its header. -->
                         <PanelDivider
                             :open="bottom.open"
-                            class="relative shrink-0 h-px bg-default transition-colors data-[state=hover]:bg-primary data-[state=drag]:bg-primary after:absolute after:inset-x-0 after:-inset-y-1.5 cursor-ns-resize"
+                            axis="y" class="translate-y-1.5"
                             @pointerdown.capture="emit('resize-start')"
                             @keydown.capture="emit('resize-start')"
                         />

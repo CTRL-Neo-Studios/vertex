@@ -131,6 +131,7 @@ onBeforeUnmount(async () => {
         :data-strip="strip"
         :data-left="left.open"
         :data-right="right.open"
+        :data-bottom="present.bottom ? panels.areas.value.bottom.open : undefined"
         :data-rail="rail?.side"
         :style="rail ? {'--rail-width': `${rail.width}px`} : undefined"
         unit="rem"
@@ -152,6 +153,7 @@ onBeforeUnmount(async () => {
         </DashboardCenterPanel>
         <DashboardSidePanel v-if="present.right" side="right" @resize-start="startResize('right')"/>
         <PanelStrip v-if="strip" side="right"/>
+        <TabDock v-if="isWorkspace"/>
     </UDashboardGroup>
 </template>
 

@@ -63,7 +63,11 @@
     --ui-error: light-dark(#b91c1c, #fca5a5);
     color: var(--ui-text);
     background-color: var(--ui-bg);
-    font: 400 1rem/1.5 var(--font-sans);
+    font-family: var(--font-sans);
+}
+/* In a layer, so a button or label in it keeps its own size. */
+@layer base {
+    .theme-safety { font-size: 1rem; font-weight: 400; line-height: 1.5; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -82,7 +86,7 @@
     background: var(--ui-bg);
     transition: background-color var(--vertex-pane-enter) var(--vertex-pane-ease);
 
-    &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); --grip: 56px; }
+    &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); --grip: 40px; }
     &[data-strip=true] { --strip: 2.75rem; --toggle: 0px; }
     &[data-right=false] { --header-end: calc(8px + var(--toggle)); --desk-min: calc(240px + var(--toggle)); }
     &[data-left=false] { --desk-min: calc(300px + var(--header-start)); }
@@ -131,17 +135,23 @@
     }
     & [data-part=bottom][data-open=false] { max-height: 0; }
     & [role=separator][inert] { visibility: hidden; }
-    & [data-part=desk] > [data-slot=body] {
-        background: var(--ui-bg);
+    & [data-part=desk] > [data-slot=body] { background: var(--ui-bg); }
+    & [data-part=desk] > [data-slot=body], & [data-part=sheet] {
         transition: border-radius var(--vertex-pane-enter) var(--vertex-pane-ease), box-shadow var(--vertex-pane-enter) var(--vertex-pane-ease);
     }
-    &:is([data-left=true], [data-right=true]) {
+    /* While the bottom panel shows, the page ends above it and the panel lies on the ground, as the sidebars do. */
+    &[data-bottom] {
+        & [data-part=desk] > [data-slot=body] { background: none; }
+        & [data-part=sheet] { background: var(--ui-bg); }
+    }
+    &:is([data-left=true], [data-right=true], [data-bottom=true]) {
         background: var(--vertex-ground);
         & [data-part=desk] { padding: 0 var(--vertex-inset) var(--vertex-inset); }
-        & [data-part=desk] > [data-slot=body] {
+        & [data-part=desk] > [data-slot=body], &[data-bottom] [data-part=sheet] {
             border-radius: var(--vertex-sheet-radius);
             box-shadow: var(--vertex-elevation);
         }
+        &[data-bottom] [data-part=desk] > [data-slot=body] { box-shadow: none; }
     }
     /* Move navigation with tracks, not a second page or a reparented viewer. */
     & [data-part=desk] {
@@ -175,9 +185,24 @@
     }
     & [data-part=tabs][data-orientation=horizontal] {
         display: flex;
-        padding-right: calc(var(--header-end) + var(--grip));
+        padding-right: var(--header-end);
+        & [data-window-grip] { flex: none; align-self: stretch; width: var(--grip); }
         & [data-part=workspace-switcher] { max-width: min(10rem, 21vw); }
         & [data-part=tab-list] { flex: 1; height: 100%; }
+        /* Centred while they fit. */
+        & [data-part=tab-list] > * { margin-inline: auto; }
+        /* Otherwise no wider than all tabs measured before: a lone tab kept the width it was first guessed at. */
+        & [data-part=tab-list] [data-slot=item] { width: max-content; }
+        & [data-close-over=true] [data-part=tab] {
+            &[data-active=true] { --tab-room: 12px; }
+            & > button:first-child { padding-inline: 0; }
+            /* Placed from the tab's end, whatever its column. */
+            & [data-part=tab-close] { position: absolute; grid-column: 1 / -1; inset-inline-end: 3px; margin: 0; }
+            /* The name gives way under the button. */
+            &:not([data-active=true]):is(:hover, :focus-within) [data-part=tab-title] {
+                mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent calc(100% - 8px));
+            }
+        }
         & [data-part=tab] { max-width: min(100cqw, clamp(8.5rem, 60cqw, 16rem)); }
         & [data-drop]::before { inset-block: 1px; width: 3px; }
         & [data-drop=before]::before { left: 0; }
@@ -212,16 +237,6 @@
             font-weight: 600;
             background: color-mix(in oklab, var(--ui-primary) 11%, transparent);
         }
-        &[data-active=true] [data-part=tab-title]::before {
-            content: '';
-            display: inline-block;
-            vertical-align: middle;
-            margin-inline-end: 6px;
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: var(--ui-primary);
-        }
         &:is([data-dirty=true], [data-failed=true]) [data-part=tab-status] {
             width: 6px;
             height: 6px;
@@ -247,7 +262,29 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    [data-part=workspace], [data-part=workspace] [data-part=desk] > [data-slot=body] { transition: none; }
+/* Where a dragged tab can go instead: over a side panel, or along the window's edge while it's closed. */
+[data-tab-dock] {
+    position: absolute;
+    inset-block: 6px;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    padding: 8px;
+    border-radius: 12px;
+    text-align: center;
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--ui-text-highlighted);
+    background: color-mix(in oklab, var(--ui-primary) 12%, var(--vertex-ground));
+    opacity: .92;
+    transition: background-color var(--vertex-feedback);
+    & > * { display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+    &[data-over=true] { background: color-mix(in oklab, var(--ui-primary) 32%, var(--vertex-ground)); opacity: 1; }
+    &[data-tab-dock=left] { left: 6px; }
+    &[data-tab-dock=right] { right: 6px; }
 }
-:root[data-reduce] [data-part=workspace], :root[data-reduce] [data-part=workspace] [data-part=desk] > [data-slot=body] { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    [data-part=workspace], [data-part=workspace] [data-part=desk] > [data-slot=body], [data-part=workspace] [data-part=sheet] { transition: none; }
+}
+:root[data-reduce] [data-part=workspace], :root[data-reduce] [data-part=workspace] [data-part=desk] > [data-slot=body], :root[data-reduce] [data-part=workspace] [data-part=sheet] { transition: none; }

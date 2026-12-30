@@ -34,12 +34,12 @@ onMounted(async () => {
                 <UBadge variant="subtle" color="neutral">{{ channel }}</UBadge>
             </SettingsRow>
             <SettingsRow :label="$t('app.settings.updates.title')" :description="$t('app.about.channel', { channel })">
-                <UButton :loading="isChecking" icon="i-lucide-refresh-cw" color="neutral" variant="outline" @click="checkForUpdates">
+                <UButton :loading="isChecking" icon="i-lucide-refresh-cw" color="neutral" variant="soft" @click="checkForUpdates">
                     {{ $t('app.about.checkUpdates') }}
                 </UButton>
             </SettingsRow>
             <SettingsRow :label="$t('app.settings.about.repo')" :description="$t('app.settings.about.repoDescription')">
-                <UButton icon="i-lucide-github" color="neutral" variant="outline" trailing-icon="i-lucide-arrow-up-right" @click="$opener.openUrlInBrowser(REPO)">
+                <UButton icon="i-lucide-github" color="neutral" variant="soft" trailing-icon="i-lucide-arrow-up-right" @click="$opener.openUrlInBrowser(REPO)">
                     GitHub
                 </UButton>
             </SettingsRow>

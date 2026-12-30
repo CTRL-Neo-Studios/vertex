@@ -67,7 +67,7 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.view.title')" v-if="config">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection :title="t('app.settings.view.files')" :dirty="scope.isDirty(filePaths)" @reset="scope.reset(filePaths)">
                 <SettingsRow setting="fileConfig.updateLinks" :label="t('app.settings.view.updateLinks')" :description="t('app.settings.view.updateLinksDescription')" :info="t('app.settings.view.updateLinksInfo')">
                     <USelect

@@ -154,6 +154,10 @@ tab bar (already translated), `undefined` when what it shows is gone. `persist` 
 `exists(id)` says it still has something to show. Persistent tabs keep their position among the file tabs
 and participate in the window's recent-tab order. Mounts do not survive a tab switch.
 
+Three more are optional. `menu(id)` adds groups to the tab's right-click menu. `preview(id)` is the start of what it
+holds (Markdown is fine), shown under the pointer; it may be a promise. `panel: {view, show(id)}` names a panel view that
+can show it instead: dragging the tab to a side opens that view there and calls `show`.
+
 ### `ctx.views.fileViewer`
 
 What a tab of a file draws, for the extensions it matches.

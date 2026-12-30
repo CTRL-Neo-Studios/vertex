@@ -9,6 +9,6 @@ const emit = defineEmits<{ back: [], close: [] }>()
         <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-chevron-left" :label="props.title" class="font-medium" @click="emit('back')"/>
         <div class="grow"/>
         <slot name="actions"/>
-        <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-x" @click="emit('close')"/>
+        <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-x" :aria-label="$t('plugins.bases.close')" @click="emit('close')"/>
     </div>
 </template>

@@ -1,5 +1,5 @@
 import {h} from 'vue'
-import type {PanelViewContext, PluginContext, SessionContext, TabProps} from '#shared/plugin/api'
+import type {PanelViewContext, PluginContext, PluginMenuItem, SessionContext, TabProps} from '#shared/plugin/api'
 import {definePlugin} from '#shared/plugin/api'
 import type {ChatConfig} from '../shared/types'
 import type {ChatApi} from './api'
@@ -16,6 +16,8 @@ let ctx: PluginContext<ChatConfig> | undefined
 export const chatContext = () => ctx!
 
 let session: SessionContext | undefined
+/** What a chat's tab needs of the session, from `onSession`. */
+let tabs: Pick<ReturnType<typeof useChats>, 'liveChat' | 'showInSidePanel'> & Pick<ReturnType<typeof useChatActions>, 'chatActions'> | undefined
 /**
  * This window's session, for the components inside chat's views (the views and tabs get it as their `session` prop);
  * `undefined` until it starts and after it ends.
@@ -55,6 +57,15 @@ export default definePlugin<ChatConfig>({
                 return {label: (session && chatSummaryOf(session, id)?.title) || t('plugins.chat.untitled'), icon: 'i-lucide-message-square'}
             },
             persist: true,
+            menu(id) {
+                const chat = session && chatSummaryOf(session, id)
+                return chat && tabs ? tabs.chatActions(chat, 'tab') as PluginMenuItem[][] : []
+            },
+            async preview(id) {
+                const last = (await tabs?.liveChat(id))?.messages.at(-1)
+                return last?.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+            },
+            panel: {view: 'chat', show: id => tabs?.showInSidePanel(id)},
             // ChatView takes the chat as `chatId`, as the Chat view draws it too.
             component: async () => {
                 const {default: ChatView} = await import('./components/View.vue')
@@ -73,10 +84,12 @@ export default definePlugin<ChatConfig>({
         context.onSession((s) => {
             session = s
             onScopeDispose(() => {
-                if (session === s) session = undefined
+                if (session === s) session = tabs = undefined
             })
             if (!s.session.workspaceSession) return
-            const {root, syncExternal, askInChat} = useChats(s)
+            const {root, index, refresh, syncExternal, askInChat, liveChat, showInSidePanel} = useChats(s)
+            // A chat's tab takes its name from the index, which only the Chats view used to read.
+            watch(() => !index.value && s.tabs.list().some(tab => tab.kind === 'chat'), needed => { if (needed) void refresh() }, {immediate: true})
             // Chats synced in from elsewhere (the index ignores `.vertex/`): one refresh per burst.
             const changed = new Set<string>()
             const flush = useDebounceFn(() => {
@@ -89,7 +102,8 @@ export default definePlugin<ChatConfig>({
                 void flush()
             })
             // File → New Chat: opens it in a tab; a locked vault or a failure shows as a toast (useChatActions.run).
-            const {newChat} = useChatActions(s)
+            const {newChat, chatActions} = useChatActions(s)
+            tabs = {liveChat, showInSidePanel, chatActions}
             context.commands.register({
                 id: 'new',
                 label: 'plugins.chat.commandNewChat',

@@ -131,6 +131,12 @@ export interface TabKindDef extends UiSlot<TabProps> {
     persist?: boolean
     /** Whether a saved tab still has something to show, checked before it's reopened; absent = always. */
     exists?(id: string): boolean
+    /** Its own items in the tab's right-click menu, after the ones that close tabs. */
+    menu?(id: string): PluginMenuItem[][]
+    /** The start of what it holds (Markdown is fine), for the preview under the pointer. */
+    preview?(id: string): string | undefined | Promise<string | undefined>
+    /** A panel view that can show it instead: dragging the tab to a side opens that view there, then calls `show`. */
+    panel?: { view: PanelViewId, show(id: string): unknown }
 }
 
 // File viewers

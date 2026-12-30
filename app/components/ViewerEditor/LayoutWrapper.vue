@@ -150,7 +150,7 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
 
         <!-- Status bar (no scroll) -->
         <div v-if="showStatusBar" class="bg-default absolute z-10 left-0 right-0 bottom-0 h-fit">
-            <div class="bg-submuted inline-flex justify-center items-center w-full border-t border-default p-1 px-3 pb-1.5">
+            <div class="inline-flex justify-center items-center w-full p-1 px-3 pb-2">
                 <slot name="status-bar"/>
                 <PluginMount v-for="item in barItems" :key="item.id" :ui="item" :props="status!"/>
             </div>
@@ -180,14 +180,13 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
                 </div>
             </ScrollAreaViewport>
 
-            <!-- Drawn over the text, not a mask on it: a mask would cut off the editor's own menus and tooltips. -->
-            <div class="edge edge-top" :data-shown="edges.top" aria-hidden="true"/>
-            <div class="edge edge-bottom" :data-shown="edges.bottom" aria-hidden="true"/>
+            <ScrollEdges :edges/>
 
-            <ScrollAreaScrollbar v-if="showScrollbar" class="scrollbar w-3" orientation="vertical">
+            <!-- Without its default press, a drag that strays over the text doesn't select it or take the caret's focus. -->
+            <ScrollAreaScrollbar v-if="showScrollbar" class="scrollbar w-3" orientation="vertical" @mousedown.prevent>
                 <ScrollAreaThumb class="thumb"/>
             </ScrollAreaScrollbar>
-            <ScrollAreaScrollbar v-if="showScrollbar && scrollMode === 'both'" class="scrollbar h-3 flex-col" orientation="horizontal">
+            <ScrollAreaScrollbar v-if="showScrollbar && scrollMode === 'both'" class="scrollbar h-3 flex-col" orientation="horizontal" @mousedown.prevent>
                 <ScrollAreaThumb class="thumb"/>
             </ScrollAreaScrollbar>
         </div>
@@ -196,8 +195,7 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
 		<div
 			v-if="showStatusBar"
 			:class="[
-				'group/sb z-10 flex justify-center items-end',
-				markdown ? 'note-status relative shrink-0' : 'absolute left-0 right-0 bottom-2',
+				'note-status group/sb z-10 flex justify-center items-end relative shrink-0',
 				statusBarDisplayMode == 'always-hidden' ? 'hidden' : ''
 			]"
 		>
@@ -210,7 +208,7 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
 			<!-- Actual status bar -->
 			<div
 				:class="[
-					'bg-submuted inline-flex justify-start items-center w-fit border border-default p-1 px-3 pb-1.5 rounded-md origin-bottom transition duration-300 backdrop-blur-lg',
+					'inline-flex justify-start items-center w-fit p-1 px-3 pb-2 origin-bottom transition duration-300',
 					statusBarDisplayMode == 'show-on-hover'
 					? 'opacity-0 translate-y-1 group-hover/sb:h-fit scale-0 group-hover/sb:opacity-100 group-hover/sb:translate-y-0 group-hover/sb:scale-100'
 					: ''
@@ -229,30 +227,6 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
 </template>
 
 <style scoped>
-/* The editor keeps its caret clear of these (`scrollMargins` in `useActiveEditorExtensions`). */
-.edge {
-    position: absolute;
-    inset-inline: 0;
-    z-index: 5;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 200ms ease;
-}
-.edge[data-shown=true] { opacity: 1; }
-.edge::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
-}
-/* Solid for the first few pixels and easing off, so the line crossing the edge is gone before it's cut. */
-.edge { --ease-off: var(--ui-bg) 20%, color-mix(in oklab, var(--ui-bg) 72%, transparent) 45%, color-mix(in oklab, var(--ui-bg) 28%, transparent) 72%, transparent; }
-.edge-top { top: 0; height: 56px; background: linear-gradient(var(--ease-off)); }
-.edge-top::before { mask-image: linear-gradient(#000, transparent); }
-.edge-bottom { bottom: 0; height: 64px; background: linear-gradient(to top, var(--ease-off)); }
-.edge-bottom::before { mask-image: linear-gradient(transparent, #000); }
-
 .scrollbar {
     display: flex;
     z-index: 20;
@@ -290,10 +264,6 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
     max-width: 100%;
     overflow-x: auto;
     color: var(--vertex-hint);
-    background: var(--ui-bg);
-    border: 0;
-    border-radius: 0;
-    padding-bottom: 8px;
 }
 
 @container (width < 500px) {

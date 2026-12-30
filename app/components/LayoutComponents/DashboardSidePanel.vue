@@ -107,7 +107,7 @@ const firstLabel = computed(() => {
                     <PanelDivider
                         v-if="index > 0"
                         :open="state.open"
-                        class="relative shrink-0 my-1 h-px bg-default transition-colors data-[state=hover]:bg-primary data-[state=drag]:bg-primary after:absolute after:inset-x-0 after:-inset-y-1.5 cursor-ns-resize"
+                        axis="y" gap
                     />
                     <SplitterPanel :id="`${side}-pane-${index}`" :order="index" :min-size="10">
                         <PanelPane :area="side" :pane :actions="actionsOf(index)" :in-header="side === 'right' && index === 0"/>

@@ -96,7 +96,7 @@ const {bind, over} = useListDrag((from, to) => write(moved(order.value, from, to
                                 <UIcon :name="row.property.icon" class="size-4 shrink-0 text-muted"/>
                                 <span class="truncate">{{ row.property.label }}</span>
                             </label>
-                            <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-chevron-right" @click="editing = row.property.id"/>
+                            <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-chevron-right" :aria-label="t('plugins.bases.editNamed', {name: row.property.label})" @click="editing = row.property.id"/>
                         </div>
                     </div>
                     <UButton

@@ -15,7 +15,7 @@ import {useEditorFileDrops} from "~/composables/active/editor/useEditorFileDrops
 const toolbarExt = selectionToolbar()
 const slashExt = slashMenu()
 const blockHandleExt = blockDragHandle()
-/** Keeps the caret and what a search or jump finds out of the note's fading edges (`.edge` in `LayoutWrapper`). */
+/** Keeps the caret and what a search or jump finds out of the note's fading edges (`ScrollEdges`). */
 const clearOfEdges = EditorView.scrollMargins.of(() => ({top: 48, bottom: 56}))
 
 /** Editor package label keys (its README, "Labels / localization"); each maps to `app.editor.labels.<key>`. */

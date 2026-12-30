@@ -2,7 +2,7 @@
 import type {InjectionKey, ShallowRef} from "vue";
 import type {SettingsScrollLayoutProps} from "#shared/plugin/components";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
-import {useScrollFade} from "~/composables/utility/useScrollFade";
+import {useScrollEdges} from "~/composables/utility/useScrollFade";
 
 /** What an outer layout gives one inside it: where its header slots go (`id`), and the title it shows instead. */
 const SCROLL_LAYOUT_HOST: InjectionKey<{ id: string, title: ShallowRef<{ owner: symbol, text: string | undefined } | undefined> }> = Symbol('settings-scroll-layout')
@@ -35,7 +35,12 @@ if (host) {
 }
 const shownTitle = computed(() => nestedTitle.value?.text ?? props.title ?? t('app.settings.title'))
 const area = useTemplateRef<{ $el: HTMLElement }>('area')
-const fade = useScrollFade(() => area.value?.$el)
+const edges = useScrollEdges(() => area.value?.$el)
+/** Fields a page doesn't style itself are filled, not outlined: they sit on a card. */
+const FIELDS = {select: {variant: 'soft'}, selectMenu: {variant: 'soft'}, inputMenu: {variant: 'soft'}, inputNumber: {variant: 'soft'}} as const
+/** Nuxt UI's soft fill all but vanishes on a card at night. */
+const fill = {base: 'bg-accented/50 hover:bg-accented/80 focus:bg-accented/80 disabled:bg-accented/40'}
+const FILLS = {select: fill, selectMenu: fill, inputMenu: fill, inputNumber: fill}
 </script>
 
 <template>
@@ -56,7 +61,7 @@ const fade = useScrollFade(() => area.value?.$el)
         </fieldset>
     </template>
     <div v-else class="flex h-full min-h-0 flex-col bg-default">
-        <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 py-3" data-tauri-drag-region>
+        <header class="mx-auto flex w-full max-w-3xl shrink-0 flex-wrap items-center justify-between gap-2 px-6 py-3" data-tauri-drag-region>
             <div class="flex items-center gap-1 min-w-0" data-tauri-drag-region>
                 <span class="contents" :data-settings-header="`${id}-leading`"/>
                 <slot name="header-leading"/>
@@ -68,8 +73,9 @@ const fade = useScrollFade(() => area.value?.$el)
             </div>
         </header>
 
-        <UScrollArea ref="area" :class="['min-h-0 flex-1 w-full', fade]" orientation="vertical">
-            <div class="mx-auto w-full min-w-0 max-w-5xl px-4 pt-1 pb-16">
+        <div class="relative min-h-0 flex-1">
+        <UScrollArea ref="area" class="size-full" orientation="vertical">
+            <div class="mx-auto w-full min-w-0 max-w-3xl px-5 pt-1 pb-16">
                 <UAlert
                     v-if="locked"
                     class="mb-4"
@@ -80,9 +86,11 @@ const fade = useScrollFade(() => area.value?.$el)
                     :actions="[{label: $t('app.settings.scope.editUser'), color: 'neutral', variant: 'outline', onClick: () => scope.open(null)}]"
                 />
                 <fieldset class="min-w-0" :disabled="locked" :class="locked && 'opacity-60'">
-                    <slot/>
+                    <UTheme :props="FIELDS" :ui="FILLS"><slot/></UTheme>
                 </fieldset>
             </div>
         </UScrollArea>
+        <ScrollEdges :edges/>
+        </div>
     </div>
 </template>

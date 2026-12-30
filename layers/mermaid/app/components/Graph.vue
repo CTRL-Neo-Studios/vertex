@@ -29,8 +29,8 @@ function openPreview() {
 <template>
     <div class="p-3 rounded-lg border border-default bg-submuted flex flex-col items-center justify-center relative group">
         <div class="flex items-center justify-center absolute top-2 right-2 gap-1.5 z-10 group-hover:opacity-100 opacity-0 transition">
-            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-eye" class="text-dimmed" @click="openPreview"/>
-            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-clipboard" class="text-dimmed" @click="copyToClipboard"/>
+            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-eye" class="text-dimmed" :aria-label="t('plugins.mermaid.preview')" @click="openPreview"/>
+            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-clipboard" class="text-dimmed" :aria-label="t('plugins.mermaid.copy')" @click="copyToClipboard"/>
         </div>
         <Diagram :source="codeContent || ''" :options="{ zoom: false }"/>
     </div>

@@ -139,7 +139,7 @@ const actions = computed<DropdownMenuItem[][]>(() => [[
                 <BasesMenuHeader :title="t('plugins.bases.configureView')" @back="editing = null" @close="open = false">
                     <template v-if="!draft" #actions>
                         <UDropdownMenu :items="actions" size="sm">
-                            <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-more-vertical"/>
+                            <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-more-vertical" :aria-label="t('plugins.bases.more')"/>
                         </UDropdownMenu>
                     </template>
                 </BasesMenuHeader>
@@ -185,7 +185,7 @@ const actions = computed<DropdownMenuItem[][]>(() => [[
                     <UIcon name="i-lucide-grip-vertical" class="size-4 shrink-0 text-dimmed cursor-grab"/>
                     <UIcon :name="layoutIcon(view.type)" class="size-4 shrink-0"/>
                     <span class="grow truncate">{{ view.name }}</span>
-                    <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-chevron-right" @click.stop="show(view.name)"/>
+                    <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-chevron-right" :aria-label="t('plugins.bases.configureView')" @click.stop="show(view.name)"/>
                 </div>
                 <USeparator class="my-1"/>
                 <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-plus" :label="t('plugins.bases.addView')" block class="justify-start" @click="startAdd"/>

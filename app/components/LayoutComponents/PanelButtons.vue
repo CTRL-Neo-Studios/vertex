@@ -3,6 +3,7 @@ import type {ContextMenuItem} from "@nuxt/ui";
 import type {PanelSlot, PanelViewId} from "#shared/types/app/settings";
 import type {PanelList} from "#shared/utils/panelLayout";
 import type {PanelDrag} from "~/composables/utility/usePanelDrag";
+import {useScrollFade} from "~/composables/utility/useScrollFade";
 import {panelViews} from "~/utils/panelViews";
 
 /**
@@ -53,6 +54,9 @@ const view = (id: PanelViewId) => panelViews.get(id)!
 const tooltipSide = computed(() => props.variant === 'strip' ? (props.list === 'right' ? 'left' : 'right') : 'bottom')
 const fullWidth = computed(() => props.variant === 'grid' || props.variant === 'list')
 
+const buttons = useTemplateRef<HTMLElement>('buttons')
+const fade = useScrollFade(() => props.variant === 'pills' ? buttons.value : null, {axis: 'x'})
+
 // Let a mouse wheel reach pills off the end of a narrow header. Trackpads already scroll sideways.
 function scrollPills(event: WheelEvent) {
     if (props.variant !== 'pills' || event.deltaX || event.ctrlKey) return
@@ -69,11 +73,12 @@ function scrollPills(event: WheelEvent) {
             :data-panel-list="list"
             :data-panel-end="end"
             :data-panel-variant="variant"
+            ref="buttons"
             :style="variant === 'grid' ? { '--columns': columns } : undefined"
             :class="{
                 grid: 'grid',
                 list: 'flex flex-col gap-1',
-                pills: 'inline-flex items-center gap-1 min-w-8 min-h-7 overflow-x-auto no-scrollbar',
+                pills: ['inline-flex items-center gap-0.5 min-w-8 min-h-7 overflow-x-auto no-scrollbar', fade],
                 strip: 'flex flex-col items-center gap-1 min-h-8 overflow-y-auto no-scrollbar',
             }[variant]"
             @contextmenu.capture="targetMenu"
@@ -149,17 +154,17 @@ function scrollPills(event: WheelEvent) {
 }
 
 .panel-button {
-    color: var(--ui-text);
-    box-shadow: inset 0 0 0 1px var(--vertex-edge);
+    color: var(--vertex-hint);
     transition: background-color var(--vertex-feedback), color var(--vertex-feedback), box-shadow var(--vertex-feedback);
-}
-
-[data-panel-list=left]:is([data-panel-variant=grid], [data-panel-variant=list]) .panel-button[aria-pressed=false] {
-    box-shadow: none;
 }
 
 .panel-button[aria-pressed=true] {
     color: var(--ui-text-highlighted);
+    background-color: color-mix(in oklab, var(--ui-text-highlighted) 10%, transparent);
+}
+
+/* The left side's main buttons are outlined when selected, by the user's choice; elsewhere a fill says it. */
+:is([data-panel-variant=grid], [data-panel-variant=list]) .panel-button[aria-pressed=true] {
     background-color: var(--ui-bg);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 48%, var(--vertex-edge));
 }

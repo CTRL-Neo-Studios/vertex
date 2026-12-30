@@ -88,7 +88,7 @@ async function setToken(token: string) {
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.general.title')" v-if="config" global-only>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection :title="t('app.settings.general.startup')">
                 <SettingsRow :label="t('app.settings.general.recovery.label')" :description="t('app.settings.general.recovery.description')" :info="t('app.settings.general.recovery.info')">
                     <USelect
@@ -134,12 +134,12 @@ async function setToken(token: string) {
                     :info="t('app.settings.updates.token.info')"
                     :error="tokenError"
                 >
-                    <UButton v-if="hasToken" color="neutral" variant="outline" icon="i-lucide-trash-2" @click="setToken('')">
+                    <UButton v-if="hasToken" color="neutral" variant="soft" icon="i-lucide-trash-2" @click="setToken('')">
                         {{ t('app.settings.updates.token.remove') }}
                     </UButton>
                     <UFieldGroup v-else class="w-52">
                         <UInput v-model="tokenDraft" type="password" class="flex-1" :aria-label="t('app.settings.updates.token.label')" @keydown.enter="setToken(tokenDraft)"/>
-                        <UButton color="neutral" variant="outline" :disabled="!tokenDraft.trim()" @click="setToken(tokenDraft)">
+                        <UButton color="neutral" variant="soft" :disabled="!tokenDraft.trim()" @click="setToken(tokenDraft)">
                             {{ t('app.settings.updates.token.save') }}
                         </UButton>
                     </UFieldGroup>

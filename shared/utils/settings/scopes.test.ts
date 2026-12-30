@@ -90,6 +90,10 @@ describe('plugins in a workspace', () => {
         expect(workspaceComposition(local)).toEqual({enabled: {'my-plugin': false}, hidden: ['files', 'my-plugin:view']})
         expect(effectiveSettings(global, local, true, kernel).plugins.enabled).toEqual({'my-plugin': false})
         expect(workspaceComposition({plugins: {composition: {enabled: [], hidden: 'files'}}} as never)).toEqual({enabled: {}, hidden: []})
+        // `links` replaced two views: a composition hides it only if it hid both.
+        const hidden = (ids: string[]) => workspaceComposition({plugins: {composition: {enabled: {}, hidden: ids}}}).hidden
+        expect(hidden(['forelinks', 'files', 'backlinks'])).toEqual(['links', 'files'])
+        expect(hidden(['backlinks', 'files'])).toEqual(['files'])
     })
 
     it('does not mistake an inherited property for a workspace plugin switch', () => {

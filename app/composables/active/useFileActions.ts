@@ -177,7 +177,7 @@ export function useFileActions(session: ActiveSession) {
         ]]
     }
 
-    function rowMenu(uuid: string, added: Added): PluginMenuItem[][] {
+    function rowMenu(uuid: string, added: Added, open?: boolean): PluginMenuItem[][] {
         const node = getFileByUuid(uuid)
         if (!node) return []
         const isFolder = node.isFolder, level = node.relativePath.split('/').length
@@ -194,7 +194,7 @@ export function useFileActions(session: ActiveSession) {
         }))
         return [
             ...pluginItems([uuid]),
-            [
+            ...open ? [] : [[
                 ...newKinds().map(kind => ({label: t(kind.label), icon: kind.ext ? kind.icon : 'i-lucide-file-plus', children: newAt(t(kind.label), kind.ext)})),
                 {
                     label: t('app.editor.ui.filetree.newOpenFolderProperties'),
@@ -205,9 +205,9 @@ export function useFileActions(session: ActiveSession) {
                         if (id) await openInTab(id)
                     },
                 },
-            ],
+            ]],
             [
-                {label: t('app.editor.ui.openInNewTab'), icon: 'i-lucide-square-plus', disabled: isFolder, onSelect: () => openInTab(uuid)},
+                ...open ? [] : [{label: t('app.editor.ui.openInNewTab'), icon: 'i-lucide-square-plus', disabled: isFolder, onSelect: () => openInTab(uuid)}],
                 {label: t('app.editor.ui.openInDefaultApp'), icon: 'i-lucide-square-arrow-out-up-right', onSelect: () => $opener.openFileWithDefaultApp(node.fullPath)},
             ],
             [
@@ -215,10 +215,10 @@ export function useFileActions(session: ActiveSession) {
                 {label: t('app.editor.ui.copyRelativePath'), icon: 'i-lucide-copy', onSelect: () => writeText(node.relativePath)},
                 {label: t('app.editor.ui.revealInFileExplorer'), icon: 'i-lucide-copy', onSelect: () => $opener.revealFilesInFileManager([node.fullPath])},
             ],
-            [copyItem([uuid]), pasteItem(folderOf(uuid), added)],
+            [copyItem([uuid]), ...open ? [] : [pasteItem(folderOf(uuid), added)]],
             [
                 duplicateItem([uuid], added),
-                {label: t('app.editor.ui.moveFileTo'), icon: 'i-lucide-folder-tree', disabled: true}, // not implemented yet
+                ...open ? [] : [{label: t('app.editor.ui.moveFileTo'), icon: 'i-lucide-folder-tree', disabled: true}], // not implemented yet
                 {label: t('app.editor.ui.rename'), icon: 'i-lucide-pen-line', onSelect: () => renameFileModal.open({fileIndexId: uuid, currentFileName: node.fileName})},
                 deleteItem([uuid]),
             ],
@@ -250,7 +250,7 @@ export function useFileActions(session: ActiveSession) {
     }
 
     const menuFor: SessionContext['files']['menuFor'] = (uuids, options = {}) =>
-        !uuids.length ? emptyMenu(options.added) : uuids.length > 1 ? selectionMenu(uuids, options.added) : rowMenu(uuids[0]!, options.added)
+        !uuids.length ? emptyMenu(options.added) : uuids.length > 1 ? selectionMenu(uuids, options.added) : rowMenu(uuids[0]!, options.added, options.open)
 
     function dragStart(event: DragEvent, uuids: string[], grab: Element | null, ended: () => void) {
         if (!event.dataTransfer) return

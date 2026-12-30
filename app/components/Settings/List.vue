@@ -67,7 +67,11 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
         <p class="text-sm text-muted">{{ empty }}</p>
     </SettingsRow>
     <template v-else>
-        <SettingsRow stacked>
+        <!-- Stays at the top while the list scrolls: a long list is where the search is needed. -->
+        <SettingsRow
+            stacked data-settings-list-tools
+            class="sticky top-0 z-10 rounded-xl bg-(--settings-card) after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-linear-to-b after:from-(--settings-card)"
+        >
             <div class="flex flex-wrap items-center gap-3">
                 <UCheckbox
                     v-if="selecting"

@@ -1,6 +1,7 @@
 // What a person sees at an edge, a line, a scrollbar and a highlight. Reads the rendered app; changes only the scratch vault.
 import {getAllWindows} from '@tauri-apps/api/window'
 import {stateClient} from '~/utils/stateClient'
+import controls from '~/ux-controls'
 
 const shown = el => {
     const box = el.getBoundingClientRect()
@@ -21,10 +22,11 @@ const alpha = color => {
     const number = /\/\s*([\d.]+)\)|rgba\([^)]*,\s*([\d.]+)\)/.exec(color)
     return color === 'transparent' ? 0 : number ? Number(number[1] ?? number[2]) : 1
 }
-/** The app's side of an edge: a mask on the area, or the gradient drawn over a note. */
-const faded = (el, side) => el.dataset.part === 'paper'
-    ? el.parentElement.querySelector(`.edge-${side}`)?.dataset.shown === 'true'
-    : parseFloat(getComputedStyle(el).getPropertyValue(`--fade-${side}`)) > 0
+/** The app's side of an edge: a mask on the area, or the gradient drawn over a note or a Settings page. */
+const faded = (el, side) => {
+    const drawn = [...el.parentElement.children].find(edge => edge.matches(`.edge-${side}`))
+    return drawn ? drawn.dataset.shown === 'true' : parseFloat(getComputedStyle(el).getPropertyValue(`--fade-${side}`)) > 0
+}
 
 /** A scroller whose content continues past an edge without fading there, and the width its scrollbar takes. */
 function edges() {
@@ -81,7 +83,8 @@ window.addEventListener('error', event => { if (event.message?.startsWith('Resiz
 
 const percentile = values => values.toSorted((a, b) => a - b)[Math.floor(values.length * .95)]
 
-export default async function look({win, root, find, all, part, until, pause, frame, shot, report, invoke, size, check, pluginSession, editor, update}) {
+export default async function look(helpers) {
+    const {win, root, find, all, part, until, pause, frame, shot, report, invoke, size, check, pluginSession, editor, update} = helpers
     const problems = []
     const audit = async at => {
         await pause(350)
@@ -111,6 +114,16 @@ export default async function look({win, root, find, all, part, until, pause, fr
             page.scrollTop = 160
             await audit(`settings${path.replace('/settings', '').replaceAll('/', '-') || '-about'}`)
         }
+        // A long list's search stays where it is while the list scrolls under it.
+        all('[data-settings-nav] a').find(a => a.pathname === '/settings/plugins').click()
+        const tools = () => find('[data-settings-list-tools]')
+        await until(() => tools() && all('[data-settings-list-row]').length > 8, 'plugin list')
+        const page = tools().closest('[data-slot=root]')
+        page.scrollTop = 500
+        await pause(400)
+        const box = tools().getBoundingClientRect(), field = tools().querySelector('input'), at = field.getBoundingClientRect()
+        check(Math.abs(box.top - page.getBoundingClientRect().top) <= 1 && field.contains(document.elementFromPoint(at.left + 40, at.top + at.height / 2)), 'list search scrolled away')
+        await shot('look-settings-list')
         check(getComputedStyle(find('#settings-sidebar')).backgroundColor !== getComputedStyle(find('#settings-content > div')).backgroundColor, 'Settings columns share one tone')
         settled()
         return win.close()
@@ -159,10 +172,17 @@ export default async function look({win, root, find, all, part, until, pause, fr
     files.openFolders.value = []
     for (const id of open) await tabs.open(id)
     await marked('opened inside closed folders')
+    // Springing back from an edge, the tree reports a scroll position past its end. Its rows must not follow it.
+    const wide = tree().scrollWidth
+    tree().style.setProperty('--view-x', `${wide}px`)
+    check(tree().scrollWidth === wide, `overscroll widened Files from ${wide} to ${tree().scrollWidth}px`)
+    const tag = tree().querySelector('[data-tail]').getBoundingClientRect(), edge = tree().getBoundingClientRect().left + tree().clientWidth
+    check(Math.abs(edge - tag.right - 10) <= 1, `tag ${edge - tag.right}px from the edge`)
+    tree().style.setProperty('--view-x', '0px')
     rowOf(byPath('Atlas/Boatsheds.md').uuid).click()
     await until(() => tabs.active() === byPath('Atlas/Boatsheds.md').uuid, 'open from Files')
     await marked('clicked in Files')
-    const strip = () => part('tab-list'), tabOf = label => all('[data-part=tab] > button:first-child').find(el => el.title.startsWith(label))
+    const strip = () => part('tab-list'), tabOf = label => all('[data-part=tab] > button:first-child').find(el => el.ariaLabel?.startsWith(label))
     strip().scrollLeft = 0
     await until(() => tabOf('The night ferry'), 'first tab')
     tabOf('The night ferry').click()
@@ -253,6 +273,7 @@ export default async function look({win, root, find, all, part, until, pause, fr
     bar().setPointerCapture = bar().releasePointerCapture = () => {}
     bar().hasPointerCapture = () => true
     const from = paper().scrollTop, pointer = (type, clientY) => thumb.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, clientX: x, clientY}))
+    check(!thumb.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true, button: 0})), 'a scrollbar press would select text')
     pointer('pointerdown', y)
     pointer('pointermove', y + 120)
     pointer('pointerup', y + 120)
@@ -283,6 +304,8 @@ export default async function look({win, root, find, all, part, until, pause, fr
     timing.fadesAgain = await scroll()
     await report({scrolling: timing})
 
+    await controls(helpers)
+
     // The crowded workspace, scrolled everywhere, by night and day.
     await tabs.open(ferry)
     await pause(300)
@@ -299,6 +322,29 @@ export default async function look({win, root, find, all, part, until, pause, fr
     await pause(500)
     await audit('workspace-both')
     settled()
+    // The tab menu's closing items, on the open tab: those after it, then the others.
+    const pick = async label => {
+        const tab = find('[data-part=tab][data-active=true] > button')
+        const box = tab.getBoundingClientRect()
+        tab.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2, clientX: box.left + 20, clientY: box.top + 10}))
+        const item = () => all('[role=menuitem]').find(el => el.innerText.startsWith(label))
+        await until(item, label)
+        item().click()
+    }
+    strip().scrollLeft = 0
+    const at = tabs.list().findIndex(tab => tab.id === tabs.active()), kept = tabs.active()
+    if (!at) await tabs.open(tabs.list()[1].id)
+    await until(() => find('[data-part=tab][data-active=true] > button'), 'open tab drawn')
+    const place = tabs.list().findIndex(tab => tab.id === tabs.active())
+    await pick('Close Tabs After This One')
+    await until(() => tabs.list().length === place + 1, 'tabs after it closed')
+    await pick('Close Other Tabs')
+    await until(() => tabs.list().length === 1 && tabs.active() === tabs.list()[0].id, 'other tabs closed')
+    await pause(500)
+    await shot('look-one-tab')
+    const only = find('[data-part=tab-title]')
+    check(only.scrollWidth <= only.clientWidth + 1, `a lone tab cuts its name: ${only.innerText}`)
+    await tabs.open(kept)
     await invoke('plugin:vertex|window_open', {request: {kind: 'settings', path: '/settings/plugins'}})
     const settings = async () => (await getAllWindows()).some(w => w.label === 'settings')
     for (let i = 0; i < 40 && !await settings(); i++) await pause(250)

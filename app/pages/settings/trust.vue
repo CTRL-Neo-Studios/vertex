@@ -82,7 +82,7 @@ const addFile = () => attempt(async () => {
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.trust.title')" v-if="config" global-only>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection
                 :title="t('app.settings.trust.remembers')"
                 :dirty="config.trustConfig.fileTrust !== 'content'"

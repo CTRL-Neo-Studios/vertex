@@ -112,6 +112,7 @@ useEventListener(window, 'drop', (event: DragEvent) => {
             <NuxtLayout>
                 <NuxtPage/>
             </NuxtLayout>
+            <IconTooltip/>
         </UApp>
     </UTheme>
 </template>

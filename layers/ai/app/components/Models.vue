@@ -50,9 +50,9 @@ const actions = (p: AiModelProfile): DropdownMenuItem[][] => [
 <template>
     <SettingsScrollLayout :title="t('plugins.ai.models.title')" v-if="ai" global-only>
         <template #header-trailing>
-            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-plus" :label="t('plugins.ai.models.add')" @click="add"/>
+            <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-plus" :label="t('plugins.ai.models.add')" @click="add"/>
         </template>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <AiOffBanner/>
             <SettingsSection :title="t('plugins.ai.nav.models')" :description="t('plugins.ai.models.description')">
                 <SettingsList

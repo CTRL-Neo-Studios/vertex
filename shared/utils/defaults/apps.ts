@@ -1,7 +1,7 @@
 import type {AppFileConfig, AppPluginsConfig, AppSettings, AppTrustConfig, AppViewConfig, HeaderToolsPosition, SessionRecoveryMode} from "#shared/types/app/settings";
 import type {AppSession, AppSessionContext, SavedTab} from "#shared/types/app/sessions";
 import {defaultAppAdvancedThemeConfig, defaultAppThemeConfig} from "#shared/utils/defaults/themes";
-import {isPanelViewId, normalizePanelLayout} from "#shared/utils/panelLayout";
+import {currentViewId, isPanelViewId, normalizePanelLayout} from "#shared/utils/panelLayout";
 import {withMovedPaths} from "#shared/utils/settings/legacy";
 import type {DeepPartial} from "#shared/types/types";
 
@@ -96,7 +96,8 @@ export function defaultAppSession(data?: LegacySession): AppSession {
     } satisfies AppSession
 }
 
-const panelViews = (current: unknown, legacy: unknown[]) => (Array.isArray(current) ? current : legacy).filter(isPanelViewId)
+const panelViews = (current: unknown, legacy: unknown[]) =>
+    [...new Set((Array.isArray(current) ? current : legacy).map(currentViewId))].filter(isPanelViewId)
 
 const tabIndex = (index: unknown): index is number => typeof index === 'number' && Number.isSafeInteger(index) && index >= 0
 

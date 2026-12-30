@@ -58,7 +58,7 @@ function prepare() {
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
         if (fixture) fixturePaths(patch, lab)
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow', 'packages', 'look']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow', 'packages', 'look', 'controls']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -161,6 +161,10 @@ try {
     mkdirSync(data)
     cpSync(navigator, join(data, 'plugins/navigator'), {recursive: true})
     const enabled = {navigator: true, git: false, 'now-playing': false, workflows: false, ai: false, chat: false, 'ai-assistant': false, 'bases-map': false}
+    if (look) {
+        Object.assign(enabled, {ai: true, chat: true, git: true})
+        run(join(lab, 'Estuary'), 'git', 'init', '--quiet')
+    }
     if (record) {
         console.log('Recording:', output)
         mkdirSync(join(lab, 'Harbour/.vertex'), {recursive: true})

@@ -291,7 +291,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                     data-part="format"
                     :aria-expanded="formatOpen"
                     :aria-label="t('app.editor.ui.formatTools')"
-                    :title="t('app.editor.ui.formatTools')"
                     :disabled="readOnly || composing"
                     icon="i-lucide-type" size="xs" variant="ghost" color="neutral"
                     @mousedown.prevent
@@ -307,7 +306,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                 data-part="reading"
                 :aria-pressed="reading"
                 :aria-label="t('app.editor.ui.readOnly')"
-                :title="t('app.editor.ui.readOnly')"
                 :disabled="disabled || renaming || composing"
                 icon="i-lucide-book-open" size="xs" color="neutral"
                 :variant="reading ? 'soft' : 'ghost'"

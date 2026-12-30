@@ -51,6 +51,17 @@ export function useOverlayFocus() {
         if (event.defaultPrevented || !(target instanceof Element) || !target.closest('.vertex-context-trigger') || target.closest('.markdown-editor')) return
         target.closest<HTMLElement>('button, [role=treeitem], [tabindex]')?.focus({preventScroll: true})
     })
+    // The browser's own menu (Back, Reload) has no place in the app. It stays where it helps: in fields and on selected
+    // text, and with Alt while developing, for Inspect Element.
+    useEventListener(window, 'contextmenu', event => {
+        const target = event.target
+        if (event.defaultPrevented || !(target instanceof Element) || (import.meta.dev && event.altKey)) return
+        // A menu of ours looks whether the event is prevented a moment after it, then prevents it itself.
+        if (target.closest('.vertex-context-trigger:not([data-disabled]), input, textarea, [contenteditable=true]')) return
+        const selection = getSelection()
+        if (selection && !selection.isCollapsed && selection.containsNode(target, true)) return
+        event.preventDefault()
+    })
     useEventListener(document, 'keydown', event => {
         const target = event.target
         if (event.defaultPrevented || event.isComposing || !(target instanceof HTMLElement)) return

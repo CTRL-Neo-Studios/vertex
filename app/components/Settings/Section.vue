@@ -13,8 +13,8 @@ const id = useId()
 </script>
 
 <template>
-    <section class="rounded-lg motion-safe:transition-shadow" :aria-labelledby="id" :data-settings-title="title" tabindex="-1">
-        <header class="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2.5">
+    <section class="rounded-xl motion-safe:transition-shadow" :aria-labelledby="id" :data-settings-title="title" tabindex="-1">
+        <header class="flex min-h-9 flex-wrap items-center gap-2 px-1 pb-2">
             <div class="flex-1 basis-40 min-w-0">
                 <div class="flex items-center gap-1.5">
                     <h2 :id="id" class="text-sm font-semibold text-highlighted wrap-anywhere">{{ title }}</h2>
@@ -34,7 +34,7 @@ const id = useId()
             </UTooltip>
             <slot name="actions"/>
         </header>
-        <div class="rows">
+        <div class="rows rounded-xl bg-(--settings-card)">
             <p v-if="empty" class="px-4 py-2.5 text-sm text-muted" data-settings-empty>{{ empty }}</p>
             <slot/>
         </div>
@@ -43,11 +43,11 @@ const id = useId()
 
 <style scoped>
 /* A line of its own, not a row's border: that would curl up at the row's rounded corners. */
-.rows > :deep(*) { position: relative; }
-.rows > :deep(* + *)::before {
+.rows > :deep(:not([data-settings-list-tools])) { position: relative; }
+.rows > :deep(* + :not([data-settings-list-tools] + *, [data-settings-list-tools]))::before {
     content: '';
     position: absolute;
-    inset: 0 .75rem auto;
+    inset: 0 1rem auto;
     height: 1px;
     background: color-mix(in oklab, var(--ui-text-highlighted) 8%, transparent);
 }

@@ -68,7 +68,7 @@ const entryOf = (item: DropdownMenuItem) => item.entry as RecentEntry
         <UButton
             v-else data-part="workspace-switcher" :aria-busy="pending.size > 0"
             :icon="pending.size ? 'i-lucide-hourglass' : 'i-lucide-folders'" color="neutral" variant="ghost" size="sm"
-            :title="$t('app.workspaces.switch')" :aria-label="$t('app.workspaces.switch')"
+            :aria-label="$t('app.workspaces.switch')"
         />
 
         <template #workspace-leading="{ item }">

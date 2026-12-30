@@ -29,7 +29,7 @@ const viewProps = computed<PanelViewProps>(() => ({
 
 <template>
     <div class="h-full min-h-0 flex flex-col">
-        <div class="flex items-center gap-1 px-3 h-10 shrink-0 border-b border-default">
+        <div class="flex items-center gap-1 px-3 h-10 shrink-0">
             <UIcon v-if="view" :name="view.icon" class="size-4 shrink-0 text-muted"/>
             <span class="ps-1 text-sm font-medium truncate">{{ view ? t(view.label) : id }}</span>
             <UTooltip v-for="action in actions" :key="action.id" :text="action.label" :content="{ side: 'bottom' }">
