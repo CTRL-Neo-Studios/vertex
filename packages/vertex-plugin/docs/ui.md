@@ -199,12 +199,12 @@ private information in names or labels. **Advanced → Export design JSON** stil
 
 ### Reproduce Manuscript
 
-Save this complete example as `theme.json`. It uses the same design as the built-in Manuscript card.
-Change the example ID and author before publishing your own version. Open **Theme library** under User,
-choose **Open file**, check the preview, then **Install**. Select the installed card and **Use the author’s
-look** → **Apply**. Expect a warm page, top tabs with the title first, roomy buttons and a 36 rem Georgia
-column. On a machine without Georgia the editor uses its local fallback. Duplicate the card and look
-under Options for the Reading space control.
+Save this complete example as `theme.json`. It uses the same design as the built-in Manuscript.
+Change the example ID and author before publishing your own version. In **Settings → Theme**, under User, choose
+**Add a theme** → **Open file**, check the preview, then **Install**. Turn off **Keep my changes when I pick a
+theme** and click it. Expect a warm page, top tabs with the title first, roomy buttons and a 36 rem Georgia
+column. On a machine without Georgia the editor uses its local fallback. Its pencil opens its page: look
+under Quick options for the Reading space control.
 
 ```json
 {
@@ -268,21 +268,21 @@ File imports remember no disk path: choose a file again to update. Package conte
 Checks are manual. An update must match the installed ID. Changing publisher or source needs separate
 confirmation; a new local file also needs confirmation. An author credit is not proof of identity.
 The library keeps the previous original for **Roll back**. Installation, update, rollback and removal
-change the gallery, not your applied copy. Preview the new card, mix or pin parts and apply when ready.
+change the list of themes, not how Vertex looks. Click the theme to use the new version.
 
 ## Theme presets v1
 
-In **Settings → Theme**, duplicate a gallery card, name it and edit it visually, or use **Advanced →
+In **Settings → Theme**, use a theme's pencil, name your copy and edit it visually, or use **Advanced →
 Edit preset**, paste a JSON object and choose **Apply preset**. The JSON replaces the selected scope's
 preset; omitted fields use its personal choices or the defaults below. Workspace presets and CSS require
 trust. A theme cannot run code, fetch fonts or change plugin grants.
 
-The gallery uses this same format. Users can keep pinned parts, use the author's six parts or mix sources
-before applying. A pinned stock value is an explicit choice. **Follow User** inherits a part dynamically.
+The themes on that page use this same format. What people changed by hand (accent, fonts, corners, tabs, day or night) stays on
+top of a theme they pick, in place of the theme's own value, unless they turned that off. Page and text colors are always the theme's.
 Enabled personal CSS applies after the design, User before workspace, with snippets in list order. A legacy
 workspace stylesheet replaces the User stylesheet, not the snippets. **Advanced → Export design JSON**
-resolves the design to a standalone v1 preset without CSS, inheritance, scope, pins, history or plugin
-settings. Use [Export theme](#theme-packages-v1) for a shareable package with release information.
+resolves the design to a standalone v1 preset without CSS, scope, history or plugin
+settings. Use [Export…](#theme-packages-v1) for a shareable package with release information.
 
 The root carries `data-vertex-theme="1"`. Match that version, not the Vertex release. `version` is the
 only required top-level key. All objects reject unknown fields. Use at most 32,768 UTF-16 code units.
@@ -353,7 +353,7 @@ redraw a canvas on changes **and reversions**. CSS consumers normally use the se
 | --- | --- | --- |
 | `palette.mode` | `ctx.ui.theme.dark` reports the resolved mode | `system` (default), `light`, `dark` |
 | `palette.light` / `palette.dark` | `surface`, `ink`, `accent`, `secondary`, `success`, `info`, `warning`, `error` | Each role takes `#RRGGBB`. Set `surface` and `ink` together with contrast at least 4.5:1. Defaults: Nuxt UI day/night neutrals (Zinc), Indigo accent, Nuxt UI semantic colors. |
-| Derived colors | `text`, `muted`, `ground`, `edge`, `hint` | Body text, secondary text, workspace surround, boundaries and supplementary labels. Background, border and state shades are derived, not required input. |
+| Derived colors | `text`, `muted`, `ground`, `edge`, `hint` | Body text, secondary text, workspace surround, boundaries and supplementary labels. Background, border and state shades are derived, not required input. Body and secondary text keep about 4.5:1 on `surface`: a pale `ink` is mixed in less faintly. |
 | `type.font`, `type.mono`, `type.size` | `ui-font`, `ui-mono`, `ui-size` | One local family per font, 1–128 characters. Geist and Geist Mono fallbacks. Base UI size 0.875–1.25 rem, default 1; does not resize the editor. |
 | `surfaces.density`, `surfaces.radius` | `control-height`, `radius` | `compact`, `regular` (default), `roomy`: 28, 32, 36 px for tab and panel buttons. UI radius 0–2 rem, default 0.25. |
 | `surfaces.inset`, `surfaces.sheetRadius`, `surfaces.elevation` | `inset`, `sheet-radius`, `elevation` | Integer 0–20 px (9), integer 0–28 px (12), `soft` (default shadow) or `none`. With both sides closed the writing surface is flush. |

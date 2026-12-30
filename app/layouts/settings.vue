@@ -1,29 +1,24 @@
 <script setup lang="ts">
 import type {CommandPaletteItem, NavigationMenuItem} from "@nuxt/ui";
+import {emit} from "@tauri-apps/api/event";
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {SplitterGroup, SplitterPanel, SplitterResizeHandle} from "reka-ui";
 import {Routes} from "#shared/constants/app";
 import {fileNameFromPath} from "#shared/utils/fs/filenames";
 import {useAppSessions} from "~/composables/app/useAppSessions";
-import {SETTINGS_ROUTE_EVENT, SETTINGS_SCOPE_EVENT} from "~/composables/app/useAppSettings";
+import {SETTINGS_READY_EVENT, SETTINGS_ROUTE_EVENT, SETTINGS_SCOPE_EVENT} from "~/composables/app/useAppSettings";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
+import {useSettingsSearch} from "~/composables/app/useSettingsSearch";
 import {useScrollFade} from "~/composables/utility/useScrollFade";
-import {pluginEnabled} from "#shared/plugin/resolve";
-import {scopeEntries} from "~/utils/plugins/catalog";
-import {contributionPlugin} from "~/utils/plugins/runtime";
-import {settingsPages} from "~/utils/contributions";
 import {pluginNavGroups} from "~/utils/settingsNav";
-import {settingsSearchGroups} from "~/utils/settingsSearch";
-import {settingsIndex} from "#build/settings-index.mjs";
 import {platform} from "@tauri-apps/plugin-os";
 
-const {t, te, locale, loadLocaleMessages} = useI18n()
+const {t, locale, loadLocaleMessages} = useI18n()
 const $route = useRoute()
 const scope = useSettingsScope()
 const {appSessions} = useAppSessions()
 
-const navPages = computed(() => [...settingsPages.items.values()].map(def => ({def, owner: contributionPlugin(def)})))
-const navPlugins = computed(() => scopeEntries().map(entry => ({entry, on: pluginEnabled(entry.manifest, scope.effective.value?.plugins.enabled ?? {})})))
+const {pages: navPages, plugins: navPlugins, groups: allGroups} = useSettingsSearch()
 
 /** Keep the original routes and plugin groups, but put related tasks together. */
 const links = computed<NavigationMenuItem[][]>(() => {
@@ -31,7 +26,7 @@ const links = computed<NavigationMenuItem[][]>(() => {
     return [
         [
             {label: t('app.settings.navigation.personalize'), type: 'label'},
-            {label: t('app.settings.nav.theme'), icon: 'i-lucide-palette', to: `${Routes.settings}/theme`},
+            {label: t('app.settings.nav.theme'), icon: 'i-lucide-palette', to: `${Routes.settings}/theme`, active: $route.path.startsWith(`${Routes.settings}/theme`)},
             {label: t('app.settings.nav.view'), icon: 'i-lucide-layout-grid', to: `${Routes.settings}/view`},
         ],
         [
@@ -139,18 +134,11 @@ onMounted(async () => {
         origin = undefined
         void navigateTo(e.payload)
     }))
+    void emit(SETTINGS_READY_EVENT)
 })
 
 const mac = platform() === 'macos'
-const mod = mac ? '⌘' : 'Ctrl'
-const translate = (key: string, language = locale.value) => te(key, language) ? t(key, {mod}, {locale: language}) : key
-const searchGroups = computed(() => searching.value ? settingsSearchGroups(settingsIndex, {
-    t: key => translate(key),
-    alias: key => translate(key, locale.value === 'en' ? 'zh-CN' : 'en'),
-    pages: navPages.value,
-    plugins: navPlugins.value,
-    base: Routes.settings,
-}) : [])
+const searchGroups = computed(() => searching.value ? allGroups.value : [])
 
 /** Wait for lazy plugin content, but never let an abandoned search redirect a later navigation. */
 watch(() => $route.fullPath, async (_, __, onCleanup) => {

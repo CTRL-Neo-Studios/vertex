@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {packageFonts, parseThemePackage} from '#shared/utils/themePackage'
-import {stockPreset} from '#shared/utils/themePreset'
+import {stockDesign} from '#shared/utils/appearance'
 import {useAppearanceWrite, AppearanceConflict, type AppearanceSnapshot} from '~/composables/app/useAppearanceWrite'
 import {stateClient} from '~/utils/stateClient'
 import {changedParts, libraryAfter, reviewTheme, sourceChanged, type InstalledTheme, type ThemeReview} from '~/utils/themeLibrary'
 
-const props = defineProps<{library: InstalledTheme[], records: string[]}>()
+const props = defineProps<{library: InstalledTheme[], records: string[], disabled?: boolean}>()
 const {t} = useI18n()
 const text = (key: string) => t(`app.settings.library.${key}`)
 const writer = useAppearanceWrite()
@@ -77,7 +77,7 @@ function save() {
         v-model:open="open" :dismissible="!busy" :close="!busy" :title="text('title')" :description="text('description')"
         :ui="{content:'theme-safety max-w-2xl', header:'shrink-0', body:'space-y-4', footer:'shrink-0 justify-end flex-wrap'}"
     >
-        <UButton data-theme-library icon="i-lucide-package" size="sm" color="neutral" variant="ghost" :label="text('title')"/>
+        <UButton data-theme-library icon="i-lucide-plus" color="neutral" variant="soft" class="h-11 rounded-xl ps-3 pe-4 bg-(--settings-card)" :disabled="disabled" :label="text('add')"/>
         <template #body>
             <div v-if="review && pkg" data-package-review class="space-y-3 text-sm wrap-anywhere">
                 <h3 class="font-semibold text-base flex items-center gap-2">
@@ -104,15 +104,9 @@ function save() {
                 <template v-if="review.action !== 'remove'">
                     <UCheckbox v-if="changed" v-model="confirmed" data-source-confirm :label="text('confirmSource')"/>
                     <div class="grid sm:grid-cols-2 gap-2" data-package-preview>
-                        <SettingsThemeSampleLayout
-                            v-for="tone in (['light','dark'] as const)" :key="tone" :layout="pkg.design.layout ?? stockPreset.layout" miniature
-                            class="h-32 overflow-hidden rounded-md ring ring-default" :aria-label="t(`app.settings.theme.${tone}`)"
-                            :style="{'--ui-bg':pkg.design.palette?.[tone]?.surface ?? (tone === 'dark' ? '#18181b' : '#ffffff'),
-                                     '--ui-text-highlighted':pkg.design.palette?.[tone]?.ink ?? (tone === 'dark' ? '#ffffff' : '#18181b'),
-                                     '--ui-primary':pkg.design.palette?.[tone]?.accent ?? '#615fff', '--vertex-ground':'var(--ui-bg)'}"
-                        >
-                            <span :style="{fontFamily:pkg.design.editor?.font, lineHeight:pkg.design.editor?.lineHeight}">{{ t('app.settings.gallery.paragraph') }}</span>
-                        </SettingsThemeSampleLayout>
+                        <SettingsThemeStage
+                            v-for="tone in (['light','dark'] as const)" :key="tone" small :dark="tone === 'dark'"
+                            :design="{preset: pkg.design, theme: stockDesign.theme}" class="ring ring-default"/>
                     </div>
                     <div v-for="(item, index) in pkg.snippets" :key="index" class="space-y-1">
                         <strong>{{ item.name }}</strong>

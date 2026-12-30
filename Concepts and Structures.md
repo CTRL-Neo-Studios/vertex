@@ -480,24 +480,29 @@ In a narrow window, **Back** returns to the same list position or highlighted se
 
 ### Appearance and recovery
 
-In **Settings → Theme**, compare Vertex (the default), Manuscript and Technical. Replay motion on a card
-or select it to try the sample note, its tab menu and the Outline plugin when enabled. The preview changes
-only Settings, not your open notes. **Cancel**, switching scope or exiting without **Apply** discards it.
+**Settings → Theme** shows one large preview with the themes under it: Vertex (the default), Manuscript, Technical,
+[Flexoki](https://stephango.com/flexoki), [Catppuccin](https://catppuccin.com/palette) Latte, Frappé, Macchiato and Mocha,
+those you added and those you made. Point at one, or Tab to it, to see it in the preview; nothing else changes.
+Click it and it's on in every window, or in the workspace being edited. The line under the themes has **Undo**.
+Day, Night and System are at the top. A Catppuccin flavour is a day or a night look, so picking one also switches to its side:
+Latte to Day, the others to Night. By day the others are Latte; by night Latte is Mocha.
 
-- **Keep my changes** preserves pinned parts, even a pinned default. **Use the author’s look** starts
-  with all six parts from the card, clears pins and turns personal CSS off without deleting it.
-- **Choose parts** starts with your current settings. For example, choose Manuscript for Editor, Technical
-  for Layout and pin Palette. Check the source beside each part before applying. **Remember my choice**
-  keeps the switching rule for this scope.
-- Reset one part from the header menu. In a workspace, **Follow User** tracks future changes instead of
-  copying the current value. **Restore previous** swaps back to the last setup in that scope. A failed save
-  keeps the preview; if appearance changed elsewhere, cancel and reopen before applying.
-- Duplicate a card or **Customize current**, name the copy, edit the controls and choose **Apply** to keep
-  the copy in the gallery. No CSS is needed.
+- **Your changes** (accent, fonts and, under **More**, tabs, corners, greys and code fonts) stay on top of any theme.
+  The arrow beside one goes back to the theme's own. Greys only colour a theme without page colours of its own.
+  With **Keep my changes when I pick a theme** off, a theme arrives as its author made it and your CSS is turned off, not deleted.
+- **The pencil** opens a theme's own page (`/settings/theme/<id>`). Only its preview changes until you save. Vertex's and
+  installed themes save as a copy, yours in place. Leaving without saving keeps the edits; a dot on the pencil says so.
+  What you edited there replaces your own change of the same kind.
+- **Advanced** has the appearance before the last change, reset (in a workspace, **Follow User**), export, your CSS and the JSON.
+  A failed save changes nothing. If something else changed the appearance meanwhile, it says so; saving again uses yours.
 
-**Settings → Theme → Workspace layout** switches between top tabs (B) and a vertical tab rail without
-moving panel views or changing your saved widths. The rail returns to top tabs when space runs out.
-Use Up/Down to focus a rail tab and Alt+Up/Down to reorder. Left/Right still work.
+**More → Tabs** switches between tabs along the top and down the side without
+moving panel views or changing your saved widths. Tabs return to the top when space runs out.
+Use Up/Down to focus a side tab and Alt+Up/Down to reorder. Left/Right still work.
+
+In the code: `useThemeStudio` holds the themes and what a click does; `wear` (`shared/utils/appearance.ts`) puts your changes on a
+theme and `designPatch` writes the result. `advancedThemeConfig.own` lists what you changed by hand (older settings: whatever differs
+from the defaults). The preview is `Settings/Theme/Stage.vue`, coloured by `stageStyle`, never by the app's own variables.
 
 **Advanced → Edit preset** accepts [version 1 JSON](packages/vertex-plugin/docs/ui.md#theme-presets-v1).
 Apply validates the whole document. Unspecified values use the scope's colors, fonts, radius and Vertex
@@ -513,24 +518,24 @@ is deleted, so a normal restart will use the stored settings again.
 
 ### Sharing and updating themes
 
-**Export theme** shares the selected design, including an unapplied preview. Enter a public name, author,
+**Advanced → Export…** shares the look in use, and a theme's own page shares that theme, unsaved edits included. Enter a public name, author,
 stable ID and version. Check the font list: the file contains family names, not font files. Optionally draw
 a small badge and select individual restricted text rules. Notes, workspace paths, screenshots, private
 settings, personal stylesheets and unselected snippets stay out. Review public names and labels before
 sharing. **Advanced → Export design JSON** saves just a design for the preset editor.
 
-In **Settings → Theme**, choose **User** and open **Theme library**. Open a package file or paste a
+In **Settings → Theme**, choose **User** and **Add a theme**. Open a package file or paste a
 repository, release page or direct `theme.json` URL. Review the source, author, compatibility, version,
 changes, fonts, styles and day/night preview. The author is a label, not verified identity. **Install** adds
-the original to the gallery; choose its card and **Apply** to change your appearance. Package text styles
-are optional. Use **Customize current** to keep a named local variant.
+the original to the themes; click it to use it. Its own text styles stay off until you tick them, under the themes.
+Use its pencil to keep a named variant of your own.
 
 - **Check for updates** contacts the saved source only when asked. A release page tracks its repository;
   a direct URL checks that exact file. For a file install, pick the new file yourself. A changed source,
   new author or replacement local file needs separate confirmation. Cancel leaves the original untouched.
 - **Roll back** restores the preceding original without a download. **Uninstall** removes the original
-  and its backup. Neither changes the applied local copy, its history or your edits. Select a gallery card
-  to apply a different version. Workspaces cannot install themes, start a check or grant trust on opening.
+  and its backup. Neither changes the applied local copy, its history or your edits. Click the theme
+  to use a different version. Workspaces cannot install themes, start a check or grant trust on opening.
 - For a complete example and publishing instructions see [Theme packages v1](packages/vertex-plugin/docs/ui.md#theme-packages-v1).
 
 ### Panels
@@ -547,7 +552,7 @@ are optional. Use **Customize current** to keep a named local variant.
 - Side widths use local storage under the existing Nuxt UI ids, with the previous cookie as a starting point. Split ratios and bottom height are saved separately. The session remembers visible views and collapsed areas. Closing immediately disables interaction in that area, returns focus to its control if necessary and unmounts the views after the exit. Reversing in flight reuses them. Reduced motion skips the transition.
 - The writing surface has a subtle shadow only while a sidebar is open. With both shut the page meets the window edges. During a toggle the editor wraps at its destination width and keeps the visible caret or reading line in place; dragging a divider takes over directly.
 - Their headers (`UDashboardNavbar`) carry `data-tauri-drag-region="deep"` (Tauri 2.12's `drag.js`): a press anywhere inside drags the window, the navbar's own slot wrappers and gaps included, which a bare attribute (only the element itself) left out; buttons and other controls inside still click.
-- Windows and Linux use the system title bar, including its drag, resize and window controls. On macOS, use the empty space beside the tabs even when the strip is full. Restoring a window restores its position and size, not its old frame. A plugin's `bare` window still has no visible frame.
+- Windows and Linux use the system title bar, including its drag, resize and window controls. On macOS, drag it by the empty space of the tab bar and side panel headers; when the tabs are full, by the strip above and below them. Restoring a window restores its position and size, not its old frame. A plugin's `bare` window still has no visible frame.
 - Fading edges: `useScrollFade(el, {axis?})` (`app/composables/utility/useScrollFade.ts`) gives a scroll area the `scroll-fade` classes (`main.css`): each end fades while there's more past it (measured again when the content changes). Files, Chats, the panes' scrolling views, the side-panel chat, the Git list, Home, Settings' sidebar and, sideways, the tabs use it. A note and a Settings page aren't masked, since a mask would cut off menus inside them and fade a list's search: `ViewerLayout` and `SettingsScrollLayout` draw a gradient over each end instead (`ScrollEdges.vue`), and the editor keeps its caret clear of both (`scrollMargins`). Bases' side edges are a different thing and stay as they are.
 - Tooltips: a button that only shows an icon needs an `aria-label` and nothing else. `IconTooltip.vue`, one per window, shows it, for plugins' buttons too. Wrap a button in a `UTooltip` only to show more, as its keys. The webview's own right-click menu is kept off (`useOverlayFocus`), except in fields and on selected text; in dev, Alt+right-click still opens it.
 - Scrollbars: one style for every window (`main.css`): no track, the thumb shows while the pointer is over the area. `no-scrollbar` hides it where a wheel is enough (tabs, view buttons). A side panel's list puts it in the panel's padding (`panel-scroll`). A note's is Reka's, in the same colours.
@@ -584,10 +589,17 @@ as a Nuxt layer in `layers/<id>/`; a community plugin is a built folder loaded a
 - **Workflows** (`layers/workflows/`): the `.workflow` file type and viewer (the `@type32/workflows` canvas; its styles and `build.transpile` are the layer's, its classes scanned by `main.css`'s `@source`), the runner (`app/lib/useWorkflowRunner.ts`, one per session, over `session.files.vault()` and `ctx.trust`), its prompts (trust, trash, ask), Run and Dry run in the file menu, Run workflow on a note and the palette's Run workflow group, and its settings (`plugins.config.workflows`: the run limits and Ask before trashing; they were `workflowConfig`). The language is `buildLanguage(extensions)` (`shared/vertex.ts`: Vertex's nodes over `std`, plus each registered extension that builds); `app/api.ts` provides `run(path, {note?})`, `dryRun` and `registerNodes(language => language.node({…}))`, typed with Vertex's effects and types. `app/lib/language.ts` keeps the registered extensions and rebuilds the language when they change.
 - **AI** (`layers/ai/`): providers, model profiles and their parameters, keys (through its Rust crate), `aiFetch`, the model catalog, and Settings → AI (Providers, Model profiles, Features); its config is `plugins.config.ai` (was `aiConfig`). `app/api.ts` provides `config`, `featureOn`, `resolveFeature`, `resolveProfile`, `updateProfile`, `editProfile` and `registerFeature` (see AI requests).
 - **Panel views:** `ctx.views.panel(def)` (see Panels); a view gets `PanelViewProps` (`session`, `placement`, `actions(list)` for its header buttons), drawn once the session is handed to plugins (`pluginSession()`, reactive). An action gets `PanelActionContext`, whose `shownSearch` is the shown view's own `search` (Chats'); the palette's Search runs it, else opens the palette.
-- **Overlays:** `ctx.views.overlay({id, when?, component | mount})`: drawn once in each session window (`session.vue`) with `{session}`, once the session is handed to plugins. The palette is one (`UDashboardSearch`, ⌘P).
-- **File types:** `ctx.files.type({id, extensions, icon, label, new?: {label, command?, description?}})`: the icon `session.files.iconFor(name)` gives (Files' rows); with `new`, an item in `session.files.newItems()` (Files' New menus and header, the palette's Quick actions) and File → New (`file.new.<id>`, group 0, registered by `useSessionCommands` in workspace windows). Canvas, Base and Workflow are their plugins'.
+- **Overlays:** `ctx.views.overlay({id, when?, component | mount})`: drawn once in each session window (`session.vue`) with `{session}`, once the session is handed to plugins. The palette is one (see The palette).
+- **File types:** `ctx.files.type({id, extensions, icon, label, new?: {label, command?, description?}})`: the icon `session.files.iconFor(name)` gives (Files' rows); with `new`, an item in `session.files.newItems()` (Files' New menus and header, the palette's Commands) and File → New (`file.new.<id>`, group 0, registered by `useSessionCommands` in workspace windows). Canvas, Base and Workflow are their plugins'.
 - **File menus:** `ctx.files.menuItem({id, items({session, files})})`: each def's items are a group at the top of a row's file menu (and of a selection's), `session.files.menuFor`; Run workflow is the workflows plugin's.
-- **Palette groups:** `ctx.commands.paletteGroup({id, label(), items(), order?})`, read by the palette through `session.commands.paletteGroups()` (and the commands through `session.commands.list()`), computed when it draws: Quick actions 0, Commands 10, registered groups by `order` (default 50; Bases 20, Run workflow 30), Files 100.
+- **The palette** (`layers/palette/`, ⌘P): `Palette.vue` draws it (a `UModal`; focus stays in the field, rows are a listbox), `lib/usePalette.ts` holds what's typed, where it looks and what it found. Only this plugin's; it reads the kernel through the plugin API.
+  - **Names** (files, commands, groups' items) are matched at once by `shared/utils/nameMatch.ts` (`bestMatches`, published in `/text`): the name, its start, starts of words, a part, then letters in order, which count only when nothing in the list is better, and in All only when nothing anywhere is. The files are read into plain rows once per index change (`session.index.onChange`), so a key costs one pass over the names.
+  - **Note text** is `session.index.search(query, {text: true})` from two letters, 120 ms after the last key and one search at a time; heading lines in the reply are the Headings. Open notes are searched as they stand in the editor instead. Until a reply comes, the last one's hits that still fit stay; a late reply is dropped.
+  - **Commands** are `session.files.newItems()` and `session.commands.list()` (`listCommands` in `app/utils/commands.ts`: `MENU_LAYOUT` items with a handler, then registered ones) with `palette`. **Settings** are `ctx.settings.search` (`findSettings`, over the groups Settings' own search uses, `useSettingsSearch`); a result opens the Settings window, which gets the place on the page once it listens (`SETTINGS_READY_EVENT`), as the kernel's `window_open` takes pages only.
+  - **Looking inside** (→ on a note, or This note in the field's menu) keeps the place it came from (query, tab, row) for ← and Backspace. A passage or heading opens at its line, found again by its text (`lib/jump.ts`).
+  - **Before anything runs** the palette asks whether it's still there and enabled (`Row.ready`); if not, it searches again and does nothing. The row meant is the one drawn, so a list that just changed can't put another under Enter. Actions (⌘K) are for that row too.
+- **Palette groups:** `ctx.commands.paletteGroup({id, label(), items(), order?, tab?, search?})`, read through `session.commands.paletteGroups()`: under All and Commands, after the kernel's commands, by `order` (default 50; Bases 20, Run workflow 30); with `tab`, a tab of its own (Chats), and with `search`, rows it finds itself (chat titles, and message text through `chat_search`). A group that throws is left out and logged once.
+- **Palette cards:** `ctx.commands.paletteWidget({id, label(), answer(query, signal), component | mount})` answers a query above the results (`palette:calculator`, `writers-tools:words`). An answer that throws or takes over a second isn't shown. One turned off (its Actions menu, or Settings → Command palette) is in `plugins.config.palette.off`, id → name.
 - **Settings pages:** `ctx.settings.page({id, label, icon, children?, component | mount})` draws at `/settings/<id>/…` (`pages/settings/[...path].vue`, inside the settings layout), with the rest of the path as `path` (AI's list and detail pages) and `config`, the page's plugin's config in the scope being edited (`ScopedConfig`: `root`, `trusted`, `effective`, `value(path)`, `set(patch)`, `overridden(path)`, `isDirty(paths, defaults)`, `reset(paths, defaults)`, `path(p)` for `SettingsRow`; the plugin is the registration's owner, `contributionPlugin`); the kernel's own routes win, and their ids (`general`, `theme`, `view`, `trust`, `plugins`) are refused. **One page per plugin** (Settings Plan, U6): `Settings/PluginPage.vue` lays out both routes, a registered page and `/settings/plugins/<id>` (which goes to the registered page when there is one): the plugin's icon and name in the header, its schema's section (at the page's root only), then the registered page through `PluginMount`. A `SettingsScrollLayout` inside another draws its content only: its title replaces the outer one's while it's shown, its `header-leading` and `header-trailing` teleport into the outer header (`SCROLL_LAYOUT_HOST`, provided by the outer layout). The nav (`pluginNavGroups`) has one entry per plugin, after the kernel's pages and sorted by label, a page with `children` as a group. `ctx.settings.open(path)` opens the Settings window (or brings it forward) at `/settings/<path>`, on the calling window's scope (AI's `editProfile`).
 - **Home actions:** `ctx.home.action({id, label, icon, run(home)})`: buttons on the start page after New Workspace (`data-home-action`); `home.openWorkspace(path)` opens a folder as a workspace. Clone Workspace… is git's.
 - **State keys:** the kernel's `useState` keys are `StateKey`'s; a plugin names its own (`plugin.<id>.<name>[.<session uuid>]`, as chat's are).

@@ -40,6 +40,14 @@ export function themeContrast(surface: string, foreground: string) {
     return (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
 }
 
+/** How much ink a quieter text mixes into the surface: `amount`, or more where the ink is too pale for that to stay readable. */
+export function readableMix(surface: string, ink: string, amount: number) {
+    const part = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16)
+    const mixed = () => '#' + [1, 3, 5].map(at => Math.round((part(ink, at) * amount + part(surface, at) * (100 - amount)) / 100).toString(16).padStart(2, '0')).join('')
+    while (amount < 100 && themeContrast(surface, mixed()) < 4.5) amount++
+    return amount
+}
+
 const colors = z.strictObject({
     surface: color.optional(), ink: color.optional(), accent: color.optional(), secondary: color.optional(),
     success: color.optional(), info: color.optional(), warning: color.optional(), error: color.optional(),

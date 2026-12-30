@@ -148,6 +148,8 @@ export function useFileActions(session: ActiveSession) {
             label: t(kind.label),
             description: kind.description && t(kind.description),
             icon: kind.icon,
+            // File → New Folder's keys, which make one at the top level.
+            kbds: kind.ext || at ? undefined : ['meta', 'shift', 'n'],
             onSelect: () => openNew(t(kind.label), !kind.ext, kind.ext, at, at ? 'below' : 'same'),
         }))
     }

@@ -96,7 +96,7 @@ const {hits, more} = await session.index.search('todo', {folder: 'projects', con
 
 Notes (Markdown and text files) whose path or text matches, in path order, read from disk: each hit a workspace-relative
 `path`, and for a line, its `line` and `snippet`. Plain text and case-insensitive unless `regex` or `caseSensitive`;
-dot folders are skipped.
+dot folders are skipped. With `text: true` a matching path is no hit: only lines are, and they get all of `limit`.
 
 ## Documents
 
@@ -133,7 +133,9 @@ unregisters the buffer; the component's scope also unregisters it on disposal.
 
 ### `session.commands.list`, `session.commands.paletteGroups`
 
-Every registered command (with its plugin), and the palette's groups: what a command palette of one's own lists.
+Vertex's menu commands that something handles now (`plugin` is `kernel`), every registered command (with its plugin),
+and the palette's groups: what a command palette of one's own lists. Its cards are
+[`ctx.commands.paletteWidgets`](context.md#ctxcommandspalettewidgets).
 
 ## Files
 
@@ -249,10 +251,11 @@ The vault's property types (Obsidian's `types.json`: key → `text`, `multitext`
 
 ## Tabs
 
-### `session.tabs.open`, `session.tabs.close`, `session.tabs.active`, `session.tabs.list`
+### `session.tabs.open`, `session.tabs.close`, `session.tabs.active`, `session.tabs.list`, `session.tabs.recent`
 
 `open(uuid)` opens a file in a tab and shows it; `open(id, kind)` a tab of a [kind](context.md#ctxviewstabkind).
-`active()` is the shown tab's id; `list()` returns `{kind, id}` in strip order (no `kind` for a file).
+`active()` is the shown tab's id; `list()` returns `{kind, id}` in strip order (no `kind` for a file); `recent()` the
+open tabs' ids, the last shown first.
 `await session.tabs.close(id)` requests a close, including a save of any registered buffer. If saving fails,
 the tab stays open. Check `list()` before removing data that depends on the tab having closed.
 

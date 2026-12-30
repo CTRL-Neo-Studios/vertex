@@ -2,9 +2,53 @@
   "plugins": {
     "palette": {
       "search": "Search",
-      "quickActions": "Quick Actions",
+      "placeholder": "Search notes, text, commands and settings",
+      "placeholderNote": "Search this note",
+      "clear": "Clear",
+      "workspace": "This workspace",
+      "thisNote": "This note",
+      "kinds": "Categories",
+      "results": "Results",
+      "all": "All",
+      "notes": "Notes",
+      "recent": "Recent notes",
+      "headings": "Headings",
+      "text": "Text",
+      "inNotes": "In your notes",
+      "inNote": "In this note",
       "commands": "Commands",
-      "files": "Files ({count})"
+      "switch": "Switch",
+      "actions": "Actions",
+      "open": "Open",
+      "run": "Run",
+      "goTo": "Go to",
+      "copy": "Copy",
+      "copied": "Copied {text}",
+      "lookInside": "Look inside",
+      "turnOff": "Turn off {name}",
+      "searching": "Searching…",
+      "failed": "The text of your notes couldn't be searched.",
+      "noMatch": "Nothing matches “{query}”.",
+      "noMatchIn": "Nothing in {tab} matches “{query}”.",
+      "nothing": "Nothing here yet.",
+      "typeForText": "Type two letters or more to search the text of your notes.",
+      "typeForNote": "Type to search this note.",
+      "more": "These are the first {count}. Type more to narrow them down.",
+      "of": "{count} of {total}",
+      "count": "{count} results",
+      "calculator": {
+        "name": "Calculator",
+        "description": "Type a sum, like 12*(4+3).",
+        "question": "Question",
+        "answer": "Answer"
+      },
+      "settings": {
+        "name": "Settings",
+        "title": "Command palette",
+        "widgets": "Answers",
+        "widgetsDescription": "Small cards that answer what you type, above the results.",
+        "from": "From {plugin}"
+      }
     }
   }
 }

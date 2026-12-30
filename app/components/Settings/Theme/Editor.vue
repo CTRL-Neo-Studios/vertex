@@ -1,30 +1,21 @@
 <script setup lang="ts">
-import {TabsContent, TabsList, TabsRoot, TabsTrigger} from 'reka-ui'
-import type {AppThemeConfig} from '#shared/types/app/settings'
 import {withAt, withoutAt} from '#shared/utils/settings/paths'
-import {stockPreset, themeSchema, type ThemePreset} from '#shared/utils/themePreset'
+import {stockDesign} from '#shared/utils/appearance'
+import {stockPreset, themeChoices, themeSchema, type ThemePreset} from '#shared/utils/themePreset'
 
-const sections = ['palette', 'type', 'surfaces', 'editor', 'layout', 'motion', 'fields'] as const
-type Section = typeof sections[number]
-const props = defineProps<{fallback: AppThemeConfig}>()
+/** Everything a theme sets, as settings groups. An incomplete colour or name stays in its field, never in the theme. */
 const model = defineModel<ThemePreset>({required: true})
+const tone = defineModel<'light' | 'dark'>('tone', {required: true})
 const emit = defineEmits<{valid: [boolean]}>()
 const {t} = useI18n()
 const text = (key: string) => t(`app.settings.design.${key}`)
-const personal = toRef(props, 'fallback')
-const active = ref<Section>('palette')
-const tone = ref<'light' | 'dark'>('light')
 
-// Incomplete colors and labels stay editable across tabs, never in the applied preset.
+type Part = 'palette' | 'type' | 'surfaces' | 'editor' | 'layout' | 'motion' | 'fields'
 const pending = shallowRef<Partial<ThemePreset>>()
 const draft = computed(() => pending.value ? {...model.value, ...pending.value} : model.value)
 const problem = shallowRef<PropertyKey[]>([])
 const valid = computed(() => !pending.value)
-const problemLabel = computed(() => {
-    const mode = problem.value.find(key => key === 'light' || key === 'dark')
-    const part = text(String(problem.value[0]))
-    return mode ? `${part} · ${t(`app.settings.theme.${mode}`)}` : part
-})
+const wrong = (part: Part, key?: string) => !valid.value && problem.value[0] === part && (!key || problem.value.includes(key))
 function change(path: string, value?: unknown) {
     const next = value === undefined ? withoutAt(draft.value, path) : withAt(draft.value, path, value)
     const result = themeSchema.safeParse(next)
@@ -32,94 +23,118 @@ function change(path: string, value?: unknown) {
         pending.value = undefined
         model.value = result.data
     } else {
-        const part = path.split('.')[0] as Section
+        const part = path.split('.')[0] as Part
         pending.value = {...pending.value, [part]: next[part]}
         problem.value = result.error.issues[0]!.path
     }
     emit('valid', result.success)
 }
-function set(part: Section, key: string, value?: string | number) {
-    change(`${part}.${key}`, value)
-}
-const colors = computed(() => active.value === 'palette' ? draft.value.palette?.[tone.value] : draft.value.editor?.code?.[tone.value])
-function color(key: string, value: string) {
-    const path = active.value === 'palette' ? 'palette' : 'editor.code'
-    change(`${path}.${tone.value}.${key}`, value || undefined)
-}
 
-const fonts = computed(() => {
-    const editor = active.value === 'editor'
-    return [
-        {key: 'font', label: editor ? 'editorFont' : 'appFont', inherited: editor ? personal.value.editorFont : personal.value.appFont},
-        {key: 'mono', label: editor ? 'editorMonoFont' : 'appMonoFont', inherited: editor ? personal.value.editorMonoFont : personal.value.appMonoFont},
-    ] as const
-})
-const metrics = computed(() => {
-    const {type, editor, surfaces, motion} = draft.value
-    const stock = stockPreset
-    switch (active.value) {
-        case 'type': return [['size', type?.size, 1, .875, 1.25, .025]] as const
-        case 'editor': return [
-            ['size', editor?.size, text('auto'), .875, 1.75, .025],
-            ['measure', editor?.measure, stock.editor.measure, 28, 80, 1],
-            ['lineHeight', editor?.lineHeight, stock.editor.lineHeight, 1.3, 2.2, .05],
-        ] as const
-        case 'surfaces': return [
-            ['radius', surfaces?.radius, personal.value.roundedRadius, 0, 2, .125],
-            ['inset', surfaces?.inset, stock.surfaces.inset, 0, 20, 1],
-            ['sheetRadius', surfaces?.sheetRadius, stock.surfaces.sheetRadius, 0, 28, 1],
-        ] as const
-        case 'motion': return (['feedback', 'enter', 'exit'] as const).map(key => [key, motion?.[key], stock.motion[key], 0, 400, 1] as const)
-        default: return []
+const TONES = ['light', 'dark'] as const
+const MAIN = ['surface', 'ink', 'accent'], MORE = ['secondary', 'success', 'info', 'warning', 'error']
+const CODE = ['background', 'normal', 'comment', 'keyword', 'string', 'function', 'important', 'operator', 'property', 'punctuation', 'tag', 'value']
+const setColor = (path: 'palette' | 'editor.code', key: string, value: string) => change(`${path}.${tone.value}.${key}`, value || undefined)
+
+const fonts = stockDesign.theme
+type Row = {path: string, key: string, value?: number, fallback: number | string, range: [number, number, number]}
+const numbers = computed(() => {
+    const {type, editor, surfaces, motion} = draft.value, stock = stockPreset
+    const row = (path: string, value: number | undefined, fallback: number | string, ...range: Row['range']): Row => ({path, key: path.split('.')[1]!, value, fallback, range})
+    return {
+        text: [row('editor.size', editor?.size, text('auto'), .875, 1.75, .025), row('editor.measure', editor?.measure, stock.editor.measure, 28, 80, 1),
+            row('editor.lineHeight', editor?.lineHeight, stock.editor.lineHeight, 1.3, 2.2, .05)],
+        ui: [row('type.size', type?.size, 1, .875, 1.25, .025)],
+        shape: [row('surfaces.radius', surfaces?.radius, fonts.roundedRadius, 0, 2, .125), row('surfaces.sheetRadius', surfaces?.sheetRadius, stock.surfaces.sheetRadius, 0, 28, 1),
+            row('surfaces.inset', surfaces?.inset, stock.surfaces.inset, 0, 20, 1)],
+        motion: (['feedback', 'enter', 'exit'] as const).map(key => row(`motion.${key}`, motion?.[key], stock.motion[key], 0, 400, 1)),
     }
 })
 </script>
 
 <template>
-    <TabsRoot v-model="active" data-theme-design :data-design-valid="valid" class="min-w-0 space-y-3">
-        <TabsList class="flex flex-wrap gap-1" :aria-label="text('sections')">
-            <TabsTrigger
-                v-for="item in sections" :key="item" :value="item" :data-design-section="item"
-                class="rounded-md px-2 py-1.5 text-sm text-muted hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary data-[state=active]:bg-elevated data-[state=active]:text-highlighted data-[state=active]:font-medium">
-                {{ text(item) }}
-            </TabsTrigger>
-        </TabsList>
-        <p v-if="!valid" role="alert" class="text-sm text-error wrap-anywhere">{{ t('app.settings.design.invalid', {field: problemLabel}) }}</p>
-        <TabsContent :key="active" :value="active" class="min-w-0 space-y-4">
-            <SettingsThemeDesignChoices
-                v-if="active === 'palette' || active === 'surfaces' || active === 'motion' || active === 'fields'"
-                :preset="draft" :section="active" @choice="change" @fields="change('fields', $event)"/>
-            <SettingsThemeLayoutEditor v-if="active === 'layout'" :model-value="draft.layout ?? stockPreset.layout" @update:model-value="change('layout', $event)"/>
-            <template v-if="active === 'type' || active === 'editor'">
-                <div v-for="{key, label, inherited} in fonts" :key="key" class="space-y-1.5">
-                    <p class="text-sm">{{ t(`app.settings.theme.${label}`) }}</p>
-                    <div class="flex flex-wrap items-center gap-1.5" :data-design-font="key">
-                        <SettingsThemeFontPicker
-                            :monospace="key === 'mono'" :aria-label="t(`app.settings.theme.${label}`)"
-                            class="max-w-full" :model-value="draft[active]?.[key] ?? inherited" :default-value="inherited"
-                            @update:model-value="set(active, key, $event)"/>
-                        <UButton
-                            size="sm" color="neutral" variant="ghost" :label="text(draft[active]?.[key] ? 'inherit' : 'keepFont')"
-                            @click="set(active, key, draft[active]?.[key] ? undefined : inherited)"/>
-                    </div>
-                    <p v-if="!valid && problem[0] === active && problem[1] === key" class="text-xs text-error">{{ text('fontError') }}</p>
-                </div>
+    <div data-theme-design :data-design-valid="valid" class="space-y-7">
+        <SettingsSection :title="text('palette')" :description="text('swatches')" data-design-section="palette">
+            <template #actions>
+                <UButton
+                    v-for="mode in TONES" :key="mode" color="neutral" size="sm" :label="t(`app.settings.theme.${mode}`)"
+                    :icon="mode === 'light' ? 'i-lucide-sun' : 'i-lucide-moon'" :variant="mode === tone ? 'soft' : 'ghost'" :class="mode === tone && 'bg-accented/60'"
+                    :data-design-tone="mode" :aria-pressed="mode === tone" @click="tone = mode"/>
             </template>
-            <p v-if="active === 'motion'" class="text-xs text-muted">{{ text('reduced') }}</p>
-            <div v-if="metrics.length" class="space-y-2">
-                <div v-for="[key, value, inherited, min, max, step] in metrics" :key="key" class="flex flex-wrap items-center justify-between gap-1.5">
-                    <span class="text-sm">{{ text(key) }}</span>
-                    <UInputNumber
-                        class="w-36 max-w-full" size="sm" :model-value="value ?? null" :min="min" :max="max" :step="step"
-                        :data-design-number="key" :aria-label="text(key)" :placeholder="String(inherited)" disable-wheel-change
-                        :starting-value="typeof inherited === 'number' ? inherited : 1" :step-snapping="step === 1 && key !== 'measure'"
-                        :format-options="{maximumFractionDigits: 4}" @update:model-value="set(active, key, $event ?? undefined)"/>
-                </div>
-                <p class="text-xs text-muted">{{ text('emptyNumber') }}</p>
-            </div>
-            <SettingsThemeDesignColors
-                v-if="active === 'palette' || active === 'editor'" v-model:tone="tone"
-                :code="active === 'editor'" :colors="colors" @change="color"/>
-        </TabsContent>
-    </TabsRoot>
+            <SettingsRow stacked>
+                <SettingsThemeDesignColors :keys="MAIN" :colors="draft.palette?.[tone]" @change="(key, value) => setColor('palette', key, value)"/>
+            </SettingsRow>
+            <SettingsRow stacked>
+                <details data-design-more>
+                    <summary class="cursor-pointer text-sm text-toned">{{ text('moreColors') }}</summary>
+                    <SettingsThemeDesignColors class="pt-3" :keys="MORE" :colors="draft.palette?.[tone]" @change="(key, value) => setColor('palette', key, value)"/>
+                </details>
+            </SettingsRow>
+            <SettingsRow :label="text('mode')" :description="text('modeHint')">
+                <SettingsThemeChoices target="palette.mode" :choices="themeChoices['palette.mode']" :value="draft.palette?.mode" @pick="change('palette.mode', $event)"/>
+            </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="text('text')" data-design-section="editor">
+            <SettingsRow :label="t('app.settings.theme.editorFont')" :error="wrong('editor', 'font') ? text('fontError') : undefined">
+                <SettingsThemeRelease v-if="draft.editor?.font" :label="t('app.settings.theme.editorFont')" @click="change('editor.font')"/>
+                <SettingsThemeFontPicker data-design-font="editor" :aria-label="t('app.settings.theme.editorFont')" :model-value="draft.editor?.font ?? fonts.editorFont" :default-value="fonts.editorFont" @update:model-value="change('editor.font', $event)"/>
+            </SettingsRow>
+            <SettingsRow v-for="row in numbers.text" :key="row.path" :label="text(row.key)">
+                <SettingsThemeNumber v-bind="row" :label="text(row.key)" @change="change(row.path, $event)"/>
+            </SettingsRow>
+            <SettingsRow :label="t('app.settings.theme.appFont')" :error="wrong('type', 'font') ? text('fontError') : undefined">
+                <SettingsThemeRelease v-if="draft.type?.font" :label="t('app.settings.theme.appFont')" @click="change('type.font')"/>
+                <SettingsThemeFontPicker data-design-font="type" :aria-label="t('app.settings.theme.appFont')" :model-value="draft.type?.font ?? fonts.appFont" :default-value="fonts.appFont" @update:model-value="change('type.font', $event)"/>
+            </SettingsRow>
+            <SettingsRow v-for="row in numbers.ui" :key="row.path" :label="text('uiSize')">
+                <SettingsThemeNumber v-bind="row" key="uiSize" :label="text('uiSize')" @change="change(row.path, $event)"/>
+            </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="text('surfaces')" data-design-section="surfaces">
+            <SettingsRow :label="text('density')" :description="text('densityHint')">
+                <SettingsThemeChoices target="surfaces.density" :choices="themeChoices['surfaces.density']" :value="draft.surfaces?.density" @pick="change('surfaces.density', $event)"/>
+            </SettingsRow>
+            <SettingsRow v-for="row in numbers.shape" :key="row.path" :label="text(row.key)">
+                <SettingsThemeNumber v-bind="row" :label="text(row.key)" @change="change(row.path, $event)"/>
+            </SettingsRow>
+            <SettingsRow :label="text('elevation')">
+                <SettingsThemeChoices target="surfaces.elevation" :choices="themeChoices['surfaces.elevation']" :value="draft.surfaces?.elevation" @pick="change('surfaces.elevation', $event)"/>
+            </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="text('layout')" data-design-section="layout">
+            <SettingsRow stacked>
+                <SettingsThemeLayoutEditor :model-value="draft.layout ?? stockPreset.layout" @update:model-value="change('layout', $event)"/>
+            </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="text('code')" data-design-section="code">
+            <SettingsRow v-for="part in (['editor', 'type'] as const)" :key="part" :label="t(`app.settings.theme.${part === 'editor' ? 'editorMonoFont' : 'appMonoFont'}`)" :error="wrong(part, 'mono') ? text('fontError') : undefined">
+                <SettingsThemeRelease v-if="draft[part]?.mono" :label="t(`app.settings.theme.${part === 'editor' ? 'editorMonoFont' : 'appMonoFont'}`)" @click="change(`${part}.mono`)"/>
+                <SettingsThemeFontPicker monospace :aria-label="t(`app.settings.theme.${part === 'editor' ? 'editorMonoFont' : 'appMonoFont'}`)" :model-value="draft[part]?.mono ?? fonts.editorMonoFont" :default-value="fonts.editorMonoFont" @update:model-value="change(`${part}.mono`, $event)"/>
+            </SettingsRow>
+            <SettingsRow stacked>
+                <details data-design-code>
+                    <summary class="cursor-pointer text-sm text-toned">{{ text('syntax') }} · {{ t(`app.settings.theme.${tone}`) }}</summary>
+                    <SettingsThemeDesignColors class="pt-3" :keys="CODE" :colors="draft.editor?.code?.[tone]" @change="(key, value) => setColor('editor.code', key, value)"/>
+                </details>
+            </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="text('motion')" :description="text('reduced')" data-design-section="motion">
+            <SettingsRow v-for="row in numbers.motion" :key="row.path" :label="text(row.key)">
+                <SettingsThemeNumber v-bind="row" :label="text(row.key)" @change="change(row.path, $event)"/>
+            </SettingsRow>
+            <SettingsRow :label="text('ease')">
+                <SettingsThemeChoices target="motion.ease" :choices="themeChoices['motion.ease']" :value="draft.motion?.ease" @pick="change('motion.ease', $event)"/>
+            </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="text('fields')" :description="text('shortcuts')" data-design-section="fields">
+            <SettingsRow stacked>
+                <SettingsThemeOptions :preset="draft" @choice="change" @fields="change('fields', $event)"/>
+            </SettingsRow>
+        </SettingsSection>
+    </div>
 </template>

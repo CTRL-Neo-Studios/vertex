@@ -20,6 +20,8 @@ export async function themeSettings({find, part, frame, until, shot, win, check,
         await until(() => !blocked() && part('theme-recovery'), 'menu recovered Settings too')
     } else {
         await until(() => find('[data-theme-layout=rail]'), 'layout settings')
+        find('[data-theme-more]').open = true
+        await frame()
         find('[data-theme-layout=rail]').scrollIntoView({block: 'center'})
         await until(() => reachable(find('[data-theme-layout=rail]')), 'reachable layout settings')
         find('[data-theme-layout=rail]').click()
@@ -77,7 +79,9 @@ export async function themes({all, part, find, until, editor, check, update, rep
     const original = view.state.doc, order = JSON.stringify(tabs.list()), note = tabs.active()
     const settings = await stateClient.getSettings()
     const workspace = part('workspace')
-    const grip = () => find('[data-window-grip]')
+    // In a rail its own strip moves the window; in a row, the space over the tabs.
+    const grip = () => workspace.hasAttribute('data-rail') ? reachable(find('[data-window-grip]'))
+        : !!document.elementFromPoint(active().getBoundingClientRect().left + 20, 3)?.closest('[data-tauri-drag-region=deep]')
     const active = () => find('[data-part=tab] [aria-current=page]')
     const rail = side => workspace.dataset.rail === side && part('tabs')?.dataset.orientation === 'vertical'
     const row = () => !workspace.hasAttribute('data-rail') && part('tabs')?.dataset.orientation === 'horizontal'
@@ -88,7 +92,7 @@ export async function themes({all, part, find, until, editor, check, update, rep
         for (const name of ['tabs', 'tab-list', 'tabs-menu', 'workspace-switcher', 'editor']) {
             check(all(`[data-part=${name}]`).length === 1, `missing or duplicate ${name}`)
         }
-        check(reachable(grip()) && reachable(active()) && reachable(part('tabs-menu')) && reachable(part('workspace-switcher')), 'obstructed grip, tab or menu')
+        check(grip() && reachable(active()) && reachable(part('tabs-menu')) && reachable(part('workspace-switcher')), 'obstructed grip, tab or menu')
     }
     await size(1440, 900)
     await until(() => row() && reachable(active()), 'stock tabs')
@@ -176,8 +180,8 @@ export async function themes({all, part, find, until, editor, check, update, rep
     intact()
     await shot('rail')
     const saved = await stateClient.getSettings()
-    const {previous, preset, ...untouched} = saved.advancedThemeConfig
-    check(previous && JSON.parse(previous)['advancedThemeConfig.preset'] && JSON.parse(preset).surfaces.sheetRadius === 8, 'missing previous appearance')
+    const {previous, preset, own, ...untouched} = saved.advancedThemeConfig
+    check(previous && JSON.parse(previous)['advancedThemeConfig.preset'] && JSON.parse(preset).surfaces.sheetRadius === 8 && !own.includes('layout'), 'missing previous appearance, or JSON left as a change by hand')
     check(JSON.stringify({...untouched, preset:settings.advancedThemeConfig.preset}) === JSON.stringify(settings.advancedThemeConfig), 'switch changed other appearance settings')
     await update(next => { next.advancedThemeConfig = settings.advancedThemeConfig })
     await until(() => row() && reachable(active()), 'return to personal theme')

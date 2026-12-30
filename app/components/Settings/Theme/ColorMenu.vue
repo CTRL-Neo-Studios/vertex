@@ -4,8 +4,8 @@ import {NEUTRAL_COLORS, PRIMARY_COLORS} from "~/composables/app/useAppTheme";
 import type {AppThemeConfig} from '#shared/types/app/settings'
 import type {ThemePreset} from '#shared/utils/themePreset'
 
-/** A palette picker: a swatch-labelled trigger opening the palette grid (after Nuxt UI's ThemeStudioColorMenu). */
-const props = defineProps<{alias: 'primary' | 'neutral', theme: AppThemeConfig, palette: ThemePreset['palette']}>()
+/** A palette picker: a swatch-labelled trigger (or the slot's) opening the palette grid (after Nuxt UI's ThemeStudioColorMenu). */
+const props = defineProps<{alias: 'primary' | 'neutral', theme: AppThemeConfig, palette: ThemePreset['palette'], disabled?: boolean}>()
 const emit = defineEmits<{update: [patch: Partial<AppThemeConfig>]}>()
 
 const appConfig = useAppConfig()
@@ -33,10 +33,12 @@ function pick(color: string) {
 
 <template>
     <UPopover :content="{ align: 'end' }" :ui="{ content: 'p-2 grid grid-cols-3 gap-1 w-80' }">
+        <slot>
         <UButton
             color="neutral"
-            variant="outline"
+            variant="soft"
             class="w-52 capitalize group"
+            :disabled="disabled"
             :label="custom ?? (isBlack ? $t('app.generic.black') : value)"
             :trailing-icon="appConfig.ui.icons.chevronDown"
             :ui="{ label: 'flex-1 text-left truncate', trailingIcon: 'text-dimmed transition-transform duration-200 group-data-[state=open]:rotate-180' }"
@@ -49,6 +51,7 @@ function pick(color: string) {
                 />
             </template>
         </UButton>
+        </slot>
 
         <template #content>
             <UButton

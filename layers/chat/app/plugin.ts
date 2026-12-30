@@ -1,7 +1,8 @@
 import {h} from 'vue'
-import type {PanelViewContext, PluginContext, PluginMenuItem, SessionContext, TabProps} from '#shared/plugin/api'
+import type {PaletteItem, PanelViewContext, PluginContext, PluginMenuItem, SessionContext, TabProps} from '#shared/plugin/api'
 import {definePlugin} from '#shared/plugin/api'
-import type {ChatConfig} from '../shared/types'
+import {bestMatches} from '#shared/plugin/text'
+import type {ChatConfig, ChatHit, ChatSummary} from '../shared/types'
 import type {ChatApi} from './api'
 import {chatSummaryOf, stateKey, useChats} from './lib/chats'
 import {useChatActions} from './lib/actions'
@@ -87,7 +88,7 @@ export default definePlugin<ChatConfig>({
                 if (session === s) session = tabs = undefined
             })
             if (!s.session.workspaceSession) return
-            const {root, index, refresh, syncExternal, askInChat, liveChat, showInSidePanel} = useChats(s)
+            const {root, index, refresh, search, syncExternal, askInChat, liveChat, showInSidePanel, openInTab} = useChats(s)
             // A chat's tab takes its name from the index, which only the Chats view used to read.
             watch(() => !index.value && s.tabs.list().some(tab => tab.kind === 'chat'), needed => { if (needed) void refresh() }, {immediate: true})
             // Chats synced in from elsewhere (the index ignores `.vertex/`): one refresh per burst.
@@ -102,11 +103,42 @@ export default definePlugin<ChatConfig>({
                 void flush()
             })
             // File → New Chat: opens it in a tab; a locked vault or a failure shows as a toast (useChatActions.run).
-            const {newChat, chatActions} = useChatActions(s)
+            const {run, chatTitle, newChat, chatActions} = useChatActions(s)
             tabs = {liveChat, showInSidePanel, chatActions}
+            // The palette's Chats: the last ones, or those whose title or messages have the query.
+            const chatItem = (chat: ChatSummary): PaletteItem => ({
+                id: chat.id, label: chatTitle(chat), icon: 'i-lucide-message-square', meta: chat.folder, verb: t('plugins.chat.open'),
+                onSelect: () => run(() => openInTab(chat.id)),
+                actions: () => chatActions(chat) as PluginMenuItem[][],
+            })
+            watchEffect(onCleanup => {
+                if (!chatOn()) return
+                onCleanup(context.commands.paletteGroup({
+                    id: 'chats', label: () => t('plugins.chat.chats'), tab: true, order: 60,
+                    items() {
+                        // Read the first time it's looked at, not with every window.
+                        if (!index.value) void refresh()
+                        return [...index.value?.chats ?? []].sort((a, b) => b.updated - a.updated).slice(0, 50).map(chatItem)
+                    },
+                    async search(query, {limit}) {
+                        if (!index.value) await refresh()
+                        const chats = index.value?.chats ?? [], byId = new Map(chats.map(chat => [chat.id, chat]))
+                        const {found, loose} = bestMatches(chats, query, chatTitle, limit)
+                        const titles = loose ? [] : found.map(chatItem)
+                        // A locked store has titles neither: `refresh` left the index empty.
+                        const hits: ChatHit[] = query.length > 1 && chats.length ? await search(query) : []
+                        return [...titles, ...hits.flatMap(({id, snippet}) => {
+                            const chat = byId.get(id)
+                            return chat ? [{...chatItem(chat), id: `message:${id}`, label: snippet, icon: 'i-lucide-text-search', meta: chatTitle(chat)}] : []
+                        })].slice(0, limit)
+                    },
+                }))
+            })
             context.commands.register({
                 id: 'new',
                 label: 'plugins.chat.commandNewChat',
+                icon: 'i-lucide-message-square-plus',
+                palette: true,
                 accelerator: 'CmdOrCtrl+Shift+L',
                 menu: {section: 'file', group: 0},
                 enabled: chatOn,

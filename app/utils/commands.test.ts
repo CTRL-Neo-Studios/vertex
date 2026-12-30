@@ -1,5 +1,8 @@
 import {describe, expect, it} from 'vitest'
-import {commandHandlers, MENU_LAYOUT, menuSections, registerCommand, registerCommandHandlers, registeredCommands, resolveMenu, type RegisteredCommand} from './commands'
+import {
+    commandHandlers, commandRegistrations, listCommands, MENU_LAYOUT, menuSections, pluginCommands, registerCommand, registerCommandHandlers, registeredCommands,
+    resolveMenu, type RegisteredCommand,
+} from './commands'
 
 describe('resolveMenu', () => {
     it('disables items with no registered handler', () => {
@@ -60,6 +63,21 @@ describe('registered commands', () => {
         remove()
         expect(registeredCommands.get('a:x')).toBe(def)
         stop()
+    })
+
+    it('are listed for a palette after the menu\'s commands that something handles', () => {
+        const run = () => {}, enabled = () => false
+        const listed = listCommands({'file.save': {run, enabled}}, [command('a:x', {palette: true})])
+        expect(listed.map(c => c.id)).toEqual(['file.save', 'a:x'])
+        expect(listed[0]).toMatchObject({plugin: 'kernel', palette: true, label: 'app.commands.save', accelerator: 'CmdOrCtrl+S', run, enabled})
+    })
+
+    it('keep palette widgets by their plugin\'s id, until they\'re removed', () => {
+        const own = pluginCommands({id: 'tasks', name: 'Tasks'}, (point, def) => (commandRegistrations[point as 'paletteWidget'] as (d: typeof def) => () => void)(def))
+        const remove = own.paletteWidget({id: 'today', label: () => 'Today', answer: () => undefined})
+        expect(own.paletteWidgets()).toEqual([expect.objectContaining({id: 'tasks:today', plugin: 'tasks', pluginName: 'Tasks'})])
+        remove()
+        expect(own.paletteWidgets()).toEqual([])
     })
 
     it('does not restore the save handler of a session that ended under another session', () => {

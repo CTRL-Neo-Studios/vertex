@@ -34,7 +34,7 @@ async function move(event: MouseEvent, group: keyof typeof groups.value, from: s
             <div class="flex flex-wrap gap-1">
                 <UButton
                     v-for="position in positions" :key="position" size="sm" color="neutral"
-                    :variant="state.position === position ? 'solid' : 'subtle'" :aria-pressed="state.position === position"
+                    :variant="state.position === position ? 'soft' : 'ghost'" :class="state.position === position && 'bg-accented/60'" :aria-pressed="state.position === position"
                     :data-design-position="position" :label="text(position)" @click="update({position})"/>
             </div>
             <p class="text-xs text-muted">{{ text('railHint') }}</p>
@@ -52,7 +52,7 @@ async function move(event: MouseEvent, group: keyof typeof groups.value, from: s
                 <div class="flex flex-wrap gap-1">
                     <UButton
                         v-for="value in tools" :key="value" size="sm" color="neutral"
-                        :variant="state.tools === value ? 'solid' : 'subtle'" :aria-pressed="state.tools === value"
+                        :variant="state.tools === value ? 'soft' : 'ghost'" :class="state.tools === value && 'bg-accented/60'" :aria-pressed="state.tools === value"
                         :data-design-tools="value" :label="text(value)" @click="update({tools: value})"/>
                 </div>
             </fieldset>

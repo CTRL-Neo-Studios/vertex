@@ -1,24 +1,39 @@
 import {describe, expect, it} from 'vitest'
 import {defaultAppSettings} from './defaults/apps'
-import {appearancePatch, clearPresetFields, previousAppearance, replacePart, resolveAppearance, snapshotAppearance, stockDesign, switchSources} from './appearance'
+import {clearPresetFields, designPatch, previousAppearance, replacePart, resolveAppearance, snapshotAppearance, stockDesign, wear} from './appearance'
 import {officialThemes} from './officialThemes'
-import {stockPreset} from './themePreset'
 
 const preset = JSON.stringify(officialThemes.manuscript)
 const user = defaultAppSettings({themeConfig: {roundedRadius: 0}, advancedThemeConfig: {preset, customCss: '.user{}',
-    pins: ['palette'], snippets: [{name:'one', css: '.one{}', enabled:true}, {name:'two', css: '.two{}', enabled:false}]}})
+    snippets: [{name:'one', css: '.one{}', enabled:true}, {name:'two', css: '.two{}', enabled:false}]}})
 const current = resolveAppearance(user)
 
 describe('appearance composition', () => {
-    it('preserves explicit default pins, not unselected authors or fallback values', () => {
-        const base = defaultAppSettings({advancedThemeConfig:{preset:JSON.stringify(stockPreset)}})
-        const source = () => switchSources(resolveAppearance(base), 'keep', 'technical')
-        expect(source().palette).toBe('technical')
-        base.advancedThemeConfig.pins = ['palette']
-        expect(source().palette).toBe('current')
-        expect(switchSources(current,'keep','technical')).toMatchObject({palette:'current', editor:'technical'})
-        expect(switchSources(current,'author','technical').palette).toBe('technical')
-        expect(switchSources(current,'choose','technical').editor).toBe('current')
+    it('keeps an accent, a font and a layout on top of a theme, and leaves it its paper', () => {
+        const mine = resolveAppearance(defaultAppSettings({themeConfig: {primaryColor: 'rose', editorFont: 'Inter', neutralColor: 'slate'}}))
+        expect(mine.own).toEqual(['primaryColor', 'neutralColor', 'editorFont'])
+        const {preset: worn, theme} = wear(officialThemes.manuscript, [...mine.own, 'layout'], {...mine, preset: officialThemes.technical})
+        expect(worn.palette?.dark).toEqual({surface: '#25201d', ink: '#f3e7d1', secondary: '#9bccae'})
+        expect(worn.editor).toEqual({size: 1.125, measure: 36, lineHeight: 1.85})
+        expect(worn.type?.font).toBe('Inter')
+        expect(worn.layout?.navigation.kind).toBe('rail')
+        expect(theme).toEqual({...stockDesign.theme, primaryColor: 'rose', editorFont: 'Inter', neutralColor: 'slate'})
+        expect(wear(officialThemes.manuscript, [], mine)).toEqual({preset: officialThemes.manuscript, theme: stockDesign.theme})
+    })
+    it('counts only changes in use, and a default chosen by hand as one', () => {
+        // The theme's own radius covers the setting's.
+        expect(current.own).toEqual([])
+        const chosen = defaultAppSettings({advancedThemeConfig: {preset: JSON.stringify(clearPresetFields(officialThemes.manuscript, ['primaryColor'])), own: ['primaryColor']}})
+        expect(resolveAppearance(chosen).own).toEqual(['primaryColor'])
+        expect(resolveAppearance(chosen, {themeConfig: {editorMonoFont: 'SF Mono'}}).own).toEqual(['primaryColor', 'editorMonoFont'])
+    })
+    it('writes a workspace only what it changes, and hides User values a theme replaces', () => {
+        const parent = {...stockDesign.theme, primaryColor: 'rose'}
+        const kept = designPatch(wear(officialThemes.technical, ['primaryColor'], {...stockDesign, theme: parent}), ['primaryColor'], {local: {}, user: parent})
+        expect(kept['themeConfig.primaryColor']).toBeNull()
+        const plain = designPatch(wear(officialThemes.technical, [], {...stockDesign, theme: parent}), [], {local: {}, user: parent})
+        expect(plain['themeConfig.primaryColor']).toBe('indigo')
+        expect(plain['themeConfig.appFont']).toBeNull()
     })
     it('combines the selected typography, layout and field metadata without touching the source', () => {
         const mixed = replacePart(current, {...stockDesign,preset:officialThemes.technical},'layout')
@@ -29,10 +44,7 @@ describe('appearance composition', () => {
         expect(current.preset.layout?.navigation.kind).toBe('row')
     })
     it('uses live inheritance, not a copied palette, and layers only trusted enabled snippets in order', () => {
-        const patch = appearancePatch({...stockDesign,preset:officialThemes.technical}, [], ['palette'])
-        expect(patch['themeConfig.primaryColor']).toBeNull()
-        const source = String(patch['advancedThemeConfig.preset'])
-        expect(JSON.parse(source)).not.toHaveProperty('palette')
+        const source = JSON.stringify({...officialThemes.technical, palette: undefined})
         const local = {advancedThemeConfig: {preset:source, inherit:['palette' as const], snippets:[
             {name:'b',css:'.b{}',enabled:true}, {name:'a',css:'.a{}',enabled:true}]}}
         const resolved = resolveAppearance(user,local,true)
@@ -65,7 +77,9 @@ describe('appearance composition', () => {
         expect(restore).toEqual(saved)
         expect(restore?.['themeConfig.roundedRadius']).toBe(0)
         expect(restore?.['advancedThemeConfig.customCss']).toBe('.old{}')
-        expect(restore?.['advancedThemeConfig.pins']).toBeNull()
+        expect(restore?.['advancedThemeConfig.own']).toBeNull()
+        const {'advancedThemeConfig.own': _, ...older} = saved
+        expect(previousAppearance(JSON.stringify(older))).toEqual(saved)
         expect(previousAppearance('{')).toBeUndefined()
     })
 })

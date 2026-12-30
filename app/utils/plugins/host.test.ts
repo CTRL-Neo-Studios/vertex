@@ -24,7 +24,7 @@ const SESSION = {
         relocate: async () => ({done: [], skipped: []}), duplicate: async () => ({done: [], skipped: []}),
     },
     properties: {types: () => ({}), setType: async () => {}},
-    tabs: {open: async () => {}, close: async () => {}, active: () => null, list: () => []},
+    tabs: {open: async () => {}, close: async () => {}, active: () => null, list: () => [], recent: () => []},
     editor: {viewOf: () => undefined, embedFor: () => undefined, content: () => undefined, lastShownNote: () => undefined},
     watch: () => () => {},
 }
@@ -48,6 +48,7 @@ function setup(plugins: Record<string, { manifest?: Partial<PluginManifest>, set
         config: () => ({value: {}, set: async () => {}, overridden: () => false}),
         services: () => ({}) as HostServices,
         openSettings: async () => {},
+        searchSettings: async () => [],
         assetUrl: (id, path) => `${id}/${path}`,
         contribute(point, owner, def) {
             // Commands by their id; other points by `point:owner`, enough to see them come and go.

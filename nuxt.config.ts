@@ -72,6 +72,9 @@ export default defineNuxtConfig({
                 'lucide:bold', 'lucide:italic', 'lucide:strikethrough', 'lucide:highlighter', 'lucide:tags',
                 'lucide:text', 'lucide:type', 'lucide:list', 'lucide:table', 'lucide:layout-dashboard',
                 ...[1, 2, 3, 4, 5, 6].map(level => `lucide:heading-${level}`),
+                // The palette's commands and its row menu.
+                'lucide:save', 'lucide:maximize', 'lucide:paint-bucket', 'lucide:copy-x', 'lucide:square-x', 'lucide:bug',
+                'lucide:square-chevron-right', 'lucide:pen-line',
                 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:meta',
                 'simple-icons:mistralai', 'simple-icons:deepseek', 'simple-icons:qwen', 'simple-icons:alibabacloud',
                 'simple-icons:microsoft', 'simple-icons:nvidia', 'simple-icons:perplexity', 'simple-icons:ollama',

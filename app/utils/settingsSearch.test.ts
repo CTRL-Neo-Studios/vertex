@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import type {PluginManifest} from '#shared/plugin/manifest'
 import type {SettingsPageDef} from '#shared/plugin/api'
-import {settingsSearchGroups} from './settingsSearch'
+import {findSettings, settingsSearchGroups} from './settingsSearch'
 
 const manifest = (id: string, extra: Partial<PluginManifest> = {}): PluginManifest => ({id, name: id.toUpperCase(), version: '1', apiVersion: 1, ...extra})
 const schema = {config: {schema: [{key: 'x', type: 'switch' as const, label: 'x.label', default: true}]}}
@@ -36,6 +36,20 @@ describe('settingsSearchGroups', () => {
         const field = search(true, true).find(g => g.id === '/settings/chat')!.items.find(i => i.label === '«x.label»')!
         expect(field.to).toEqual({path: '/settings/chat', query: {find: '«x.label»', in: '«app.settings.plugins.settings»', field: 'x'}})
         expect(field.also).toContain('/settings/chat.title')
+    })
+
+    it('finds a label first, then what only its page or the other language says, and every page without a query', () => {
+        const groups = search(true, true)
+        const found = (query: string) => findSettings(groups, query, 10).map(item => item.label)
+        expect(found('chat.mode')).toEqual(['«chat.mode»'])
+        // Its own label, then the row on Plugins and the page's other rows, which only the page's title matches.
+        expect(found('chat')[0]).toBe('«CHAT»')
+        expect(found('theme.title')).toEqual(['«theme.font»'])
+        expect(found('zzz')).toEqual([])
+        expect(findSettings(groups, ' ', 10)).toEqual([expect.objectContaining({label: '«chat.nav»', page: '«/settings/chat.title»', to: '/settings/chat'})])
+        expect(findSettings(groups, 'chat', 1)).toHaveLength(1)
+        // Each with its page's icon.
+        expect([...findSettings(groups, 'theme.font', 10), ...findSettings(groups, 'chat.mode', 10)].map(item => item.icon)).toEqual(['i-lucide-palette', 'i-lucide-puzzle'])
     })
 
     it('keeps same-label fields separate and searchable by name or description in either language', () => {

@@ -8,9 +8,7 @@ import {useScrollFade} from '~/composables/utility/useScrollFade'
 import {useTabMenu} from '~/composables/active/useTabMenu'
 import {SESSION_SAVES} from '~/utils/sessionSaves'
 import {draggedTab, TAB_DRAG} from '~/utils/tabDrag'
-import {platform} from '@tauri-apps/plugin-os'
 
-const mac = platform() === 'macos'
 const props = defineProps<{layout: ThemeLayout, dockWorkspace: boolean}>()
 const navigation = computed(() => props.layout.navigation)
 const vertical = computed(() => navigation.value.kind === 'rail')
@@ -292,8 +290,6 @@ function navigate(event: KeyboardEvent, index: number) {
                     v-else class="flex-1 min-w-0 truncate" :kbds="['meta', 'p']" variant="subtle"
                     :label="items[0]?.label" :icon="items[0]?.icon" size="sm"
                 />
-                <!-- Room to drag the window by, however many tabs there are. -->
-                <div v-if="mac && !vertical" data-window-grip data-tauri-drag-region class="cursor-grab"/>
             </template>
         </template>
     </div>

@@ -84,19 +84,80 @@ is asked whenever the menu or the palette is drawn.
 
 ### `ctx.commands.paletteGroup`
 
-A group of items in the command palette, computed when the palette opens: the open base's commands, each workflow.
+A group of items in the command palette: the open base's commands, each workflow.
 
 ```ts
 ctx.commands.paletteGroup({
     id: 'hello-recent',
     label: () => ctx.i18n.t('plugins.hello.recent'),
-    items: () => [{id: 'a', label: 'A note', icon: 'i-lucide-file', onSelect: () => {}}],
+    items: () => [{id: 'a', label: 'A note', icon: 'i-lucide-file', meta: 'Drafts', verb: 'Open', onSelect: () => {}}],
     order: 40,
 })
 ```
 
-`label()` and the items' labels are already translated. Groups sort by `order`: Vertex's Quick actions are 0,
-Commands 10, Files 100; default 50.
+`label()` and the items' texts are already translated. `items()` is read while the palette is open, and the palette
+matches the labels to what's typed. The group shows under All (a few of its items) and Commands (all of them), after
+Vertex's commands; groups sort by `order`, default 50.
+
+An item can also have:
+
+- `kbds` (`['meta', 'n']`): its keys, or `meta`: where it is ("Drafts"), quietly at the row's end. `description` shows
+  there when it has neither.
+- `verb`: what Enter does, in one word, for the bar at the bottom ("Open"). Default "Run".
+- `actions()`: more to do with it, in the Actions menu (⌘K), as groups of menu items.
+- `disabled`: dimmed, and Enter does nothing.
+
+Just before an item runs, the palette checks that the group is still registered and `items()` still has it, enabled.
+A group that throws is left out and named in the console.
+
+For more than `items()` can hold (the text of every chat), add `search`; for a tab of its own beside Notes, Text,
+Commands and Settings, `tab: true`:
+
+```ts
+ctx.commands.paletteGroup({
+    id: 'hello-letters',
+    label: () => ctx.i18n.t('plugins.hello.letters'),
+    tab: true,
+    items: () => latestLetters(),
+    search: async (query, {signal, limit}) => findLetters(query, limit, signal),
+})
+```
+
+`search` is called once typing pauses, and its rows show as they come, so put the best first. `items()` is then what
+the group shows without a query. `signal` aborts when the query changes or the palette closes; an answer after that is
+dropped. `bestMatches` ([`/text`](package.md#what-the-plugin-shares-with-vertex)) ranks names as the palette does.
+
+### `ctx.commands.paletteWidget`
+
+A small card that answers what's typed, above the palette's results: a sum, a note's word count, a unit.
+
+```ts
+ctx.commands.paletteWidget({
+    id: 'fathoms',
+    label: () => ctx.i18n.t('plugins.hello.fathoms'),
+    answer(query) {
+        const fathoms = /^(\d+) fathoms$/.exec(query)?.[1]
+        if (!fathoms) return
+        const metres = (Number(fathoms) * 1.8288).toFixed(1)
+        return {from: {title: query, note: 'Depth'}, to: {title: `${metres} m`, note: 'Metres'}, copy: metres}
+    },
+})
+```
+
+- `answer(query, signal)` is asked for every query, trimmed and never empty: return `undefined` fast for one that isn't
+  yours. It may be async. An answer that takes over a second, throws or comes after the query changed isn't shown.
+- The answer is a card of two parts, or of one without `from`. With `run`, Enter runs it (`verb` names it: "Open");
+  with only `copy`, Enter copies that.
+- For a card of your own, add a `component` or `mount` ([UI](ui.md)) and answer `{data}` with what it needs (and
+  `run`, `copy`). It gets `{answer}`.
+- With results under it the first result is selected, so a card never takes Enter from one; the up arrow reaches it.
+- Users turn a card off from its Actions menu or on Settings → Command palette, which lists the cards of plugins that
+  also run in the Settings window, and those turned off. `description()` says there what to type for it.
+
+### `ctx.commands.paletteWidgets`
+
+Every card registered in the window, each with its plugin's id and name: what a command palette of one's own asks.
+Reactive.
 
 ## Views
 
@@ -270,6 +331,18 @@ by name, the page and its sub-entries by their labels, and the schema's fields; 
 ### `ctx.settings.open`
 
 Opens the Settings window (or brings it forward) at `/settings/<path>`, on the calling window's scope.
+
+### `ctx.settings.search`
+
+```ts
+const [first] = await ctx.settings.search('language', 5)
+await first?.open()
+```
+
+What the Settings window's own search finds, best first: pages, sections and settings, by their text in either
+language, each with its `label`, `page`, `icon` and `open()`, which shows it in the Settings window. An empty query gives
+every page. Plugins that only run in the Settings window aren't started for it: their schema's fields and their row
+on Plugins are found, a page they register themselves isn't.
 
 ### `ctx.home.action`
 

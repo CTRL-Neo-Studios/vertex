@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 done. UX12 and UX13 without the Theme page built, waiting for the user's look. Theme page and palette: new mockups to choose from.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page and UX8's palette are built, waiting for your look. Next: UX14.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -16,7 +16,7 @@ It is a drawing with synthetic notes, not Vertex.
 | [Settings](assets/redesign/now-settings.webp) | [Plugins](assets/redesign/settings-night.webp) |
 | [Theme](assets/redesign/now-theme.webp) | [Theme](assets/redesign/theme-night.webp) · [Just picked](assets/redesign/theme-picked.webp) · [Editing one](assets/redesign/theme-edit.webp) |
 | [Home](assets/redesign/now-home.webp) | [Home](assets/redesign/home-night.webp) |
-| Palette: not redesigned yet (UX8) | [Palette](assets/redesign/palette-night.webp) · [A plugin's widget](assets/redesign/palette-widget.webp) |
+| Palette: plain list, notes and commands only | [Palette](assets/redesign/palette-night.webp) · [A plugin's widget](assets/redesign/palette-widget.webp) |
 
 ## 1. What was found
 
@@ -116,7 +116,7 @@ resets and the narrow list/page view don't change.
 - **Navigator:** the same rows, scrollbars and fades, in its own repository.
 - **Plugin guide:** fades, scrollbars and row states as published behaviour, for authors.
 
-UX7 and UX8 follow. UX8's behaviour is in the [older plan](UI%20and%20UX%20Improvement%20Plan.md#ux8-the-workspace-palette). Its look and two
+UX7 follows. UX8's palette was brought forward and is built ([section 13](#13-the-palette-results-and-limits-30-dec-2026)). Its behaviour is in the [older plan](UI%20and%20UX%20Improvement%20Plan.md#ux8-the-workspace-palette). Its look and two
 additions, from the palettes you showed on 29 Dec (ompi's and Raycast's), are in the mockup:
 
 - **One field, then kinds:** All, Notes, Text, Commands, Settings, Chats, switched with Tab. A menu in the field sets where: this workspace, this note or every
@@ -167,7 +167,7 @@ written by hand, menus use Nuxt UI's own, and most of the app just switches (cou
 
 ## 9. Order and checks
 
-UX11 → UX12 → UX13 → UX14 → UX7 → UX8 → UX15 → UX9 → UX10. Each phase ends with captures beside the original (`f40c043`), today's and the mockup, and **isn't done until you have looked at it.**
+UX11 → UX12 → UX13 → UX8 → UX14 → UX7 → UX15 → UX9 → UX10. Each phase ends with captures beside the original (`f40c043`), today's and the mockup, and **isn't done until you have looked at it.**
 They are taken in the condition you work in: night, violet, many tabs, a deep tree with long names, system scrollbars always on. Then day.
 
 | Phase | Done when |
@@ -217,7 +217,7 @@ Built together, because your notes after trying UX11 fell in both. Not done unti
 | You reported | Cause | Now |
 | --- | --- | --- |
 | Empty space right of the tags in Files | UX11's own fault: springing back from the edge widened the rows, and they kept it | The tree can't be widened by its highlight |
-| Empty space right of the tabs menu | Room kept to move the window by, at the far end | 40 px, between the tabs and their menu. Still needed: with many tabs nothing else there moves the window |
+| Empty space right of the tabs menu | Room kept to move the window by, at the far end | Gone (30 Dec, after 40 px between the tabs and their menu still looked wrong). The strip above and below the tabs moves the window |
 | Chat tabs say Untitled | Names were only read once the Chats view had been open | Read when a chat's tab exists |
 | Right view buttons look odd, first one cut | Outlined pills in a masked strip | No outline, grey when selected, whole |
 | "Restore previous" too large, padding over the Settings list | A leaked font rule; a strip of its own for the window buttons | Normal size. The scope's label sits beside the window buttons |
@@ -240,12 +240,60 @@ Added as you asked:
 [Chat dragged to the side](assets/ux12/docked.webp) · [Tab preview](assets/ux12/preview.webp) · [Tab menu](assets/ux12/menu.webp) · [Links](assets/ux12/links.webp) ·
 [Day](assets/ux12/day.webp) · [720 px, Git](assets/ux12/narrow.webp) · [Plugins, scrolled](assets/ux12/settings.webp)
 
-**Left for later:** the checkbox that takes the plugin icon's place on hover, and the Theme page.
+**Left for later:** the checkbox that takes the plugin icon's place on hover.
 **Not checked:** physical drags and hovers, Windows and Linux, a real chat in progress while its tab moves.
 
 [Smoke cases 168–170](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --look`.
 
-## 12. Left out
+## 12. The Theme page: results and limits (30 Dec 2026)
+
+As in the mockup, with your answer: accent and fonts stay on top of any theme you pick.
+
+[Night](assets/ux13/theme-night.webp) · [Pointing at Manuscript](assets/ux13/theme-pointed.webp) · [Just picked, with your accent and font](assets/ux13/theme-picked.webp) ·
+[A theme's own page](assets/ux13/theme-edit.webp) · [Your own theme on](assets/ux13/theme-own.webp)
+
+- Pointing at a theme shows it in the preview only. A click puts it on everywhere, says what was kept, and can be undone.
+- Your changes hold the accent, fonts, corners, greys, code fonts and where tabs go. Each can go back to the theme's own. Greys do nothing on
+  a theme with page colours of its own, so Manuscript always keeps its paper.
+- Your own themes can now be changed in place, renamed and deleted. Before, every edit made another copy.
+- **Asked for after it was built:** Flexoki and all four Catppuccin flavours. They only bring colours; shape and type stay Vertex's.
+  A flavour also switches to its own day or night. [Latte](assets/ux13/latte.webp) · [Frappé](assets/ux13/frappe.webp) ·
+  [Macchiato](assets/ux13/macchiato.webp) · [Mocha](assets/ux13/mocha.webp) · Flexoki by [night](assets/ux13/flexoki-night.webp) and [day](assets/ux13/flexoki-day.webp)
+- Unsaved edits wait on that theme's page. If something else changed the appearance meanwhile, saving says so once, and the second press saves yours.
+- **Gone, on purpose:** choosing each part's source and pinning parts (the switch and "Your changes" replace it), the editable sample note
+  with Outline, and replaying a theme's motion on its card. Older settings are read as they are: whatever differs from Vertex's defaults counts as yours.
+- Checked in the app with scripted input: every step above, a failed write, a change made elsewhere, a workspace of its own, an untrusted one, sharing, installing, updating and
+  rolling back a theme, restart, and an edit abandoned by killing the app. **Not checked:** a physical hover, screen readers, Windows and Linux.
+
+[Smoke cases 159–164](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --settings`, `--packages` and `--author`.
+
+## 13. The palette: results and limits (30 Dec 2026)
+
+[Open](assets/ux8/open.webp) · [A search](assets/ux8/query.webp) · [Word count card](assets/ux8/card.webp) · [Actions](assets/ux8/actions.webp) ·
+[Inside a note](assets/ux8/inside.webp) · [Day](assets/ux8/day.webp)
+
+- One field finds note names, note text, headings, commands, settings, and chats by title or message. Text finds what isn't saved yet and lands on its line.
+- → looks inside a note, Backspace goes back to the same search and row. ⌘K or a right-click has the row's actions.
+- Two cards: sums, and Writer's Tools' word count. Each can be turned off from its own menu or in Settings → Command palette. Plugins can add their own.
+- A plugin's group or card that throws or is slow is left out. A deleted note or a stopped plugin's row does nothing on Enter.
+- "New Markdown File" is now "New Note" in every menu. It shows no keys: ⌘N is "New File…", which saves anywhere.
+
+| 10,000 notes, ms | Before | Now |
+| --- | --- | --- |
+| Field ready, first opening | not measured | 70 |
+| Field ready, later | 64 | 30 |
+| First note names | 185 | 44 |
+
+Note text takes about 400 ms there, in a debug build, with the 120 ms pause after typing. In a small vault the very first opening took 68 and 102 ms, against about 45 before.
+
+**Left for later:** every open workspace as a scope (UX9), changing shortcuts (UX7).
+**Limits:** a `# comment` inside a code block shows as a heading when searching the workspace. Settings lists a plugin's card only if that plugin
+also runs in the Settings window, or once the card is off.
+**Not checked:** physical keys, screen readers, reduced motion, locked chats, a card drawn with a Vue component, Windows and Linux.
+
+[Smoke cases 171–173](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --palette`, and `--large` for the timings.
+
+## 14. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

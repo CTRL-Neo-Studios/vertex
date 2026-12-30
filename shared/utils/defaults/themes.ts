@@ -1,4 +1,4 @@
-import type {AppAdvancedThemeConfig, AppThemeConfig} from "#shared/types/app/settings";
+import type {AppAdvancedThemeConfig, AppThemeConfig, OwnSetting} from "#shared/types/app/settings";
 import type {DeepPartial} from '#shared/types/types'
 
 // Theme values end up in CSS text (app.vue, Nuxt UI's color variables), and a workspace's settings come from
@@ -24,13 +24,15 @@ export function defaultAppThemeConfig(data?: Partial<AppThemeConfig>): AppThemeC
 }
 
 export const themeParts = ['palette', 'type', 'surfaces', 'layout', 'editor', 'motion'] as const
+export const themeKeys = Object.keys(defaultAppThemeConfig()) as (keyof AppThemeConfig)[]
+const ownSettings: OwnSetting[] = [...themeKeys, 'layout']
 export function defaultAppAdvancedThemeConfig(data?: DeepPartial<AppAdvancedThemeConfig>): AppAdvancedThemeConfig {
     return {
         customCss: typeof data?.customCss === 'string' ? data.customCss : '',
         preset: typeof data?.preset === 'string' ? data.preset : '',
-        ...(Array.isArray(data?.pins) && {pins: themeParts.filter(part => data.pins!.includes(part))}),
+        ...(Array.isArray(data?.own) && {own: ownSettings.filter(key => data.own!.includes(key))}),
         ...(Array.isArray(data?.inherit) && {inherit: themeParts.filter(part => data.inherit!.includes(part))}),
-        ...(data?.policy === 'author' || data?.policy === 'keep' || data?.policy === 'choose' ? {policy: data.policy} : {}),
+        ...(data?.policy === 'author' || data?.policy === 'keep' ? {policy: data.policy} : {}),
         ...(typeof data?.previous === 'string' && {previous: data.previous}),
         ...(typeof data?.stylesOff === 'boolean' && {stylesOff: data.stylesOff}),
         ...(Array.isArray(data?.designs) && {designs: data.designs.filter((item): item is string => typeof item === 'string')}),

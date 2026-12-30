@@ -1,4 +1,4 @@
-import {emitTo} from "@tauri-apps/api/event";
+import {emitTo, once} from "@tauri-apps/api/event";
 import {defaultAppSettings} from "#shared/utils/defaults/apps";
 import type {AppSettings} from "#shared/types/app/settings";
 import type {DeepPartial} from "#shared/types/types";
@@ -10,6 +10,8 @@ import {stateClient} from "~/utils/stateClient";
 export const SETTINGS_SCOPE_EVENT = 'vertex://settings-scope'
 /** Sent to an open Settings window with the page (path) to show. */
 export const SETTINGS_ROUTE_EVENT = 'vertex://settings-route'
+/** Sent by a new Settings window once it listens for both. */
+export const SETTINGS_READY_EVENT = 'vertex://settings-ready'
 
 /**
  * Per-window mirror of app settings. Rust (src-tauri/src/state.rs) is the only writer of settings.json
@@ -94,7 +96,10 @@ export function useAppSettings() {
             if (path) await emitTo(WindowLabel.settings, SETTINGS_ROUTE_EVENT, path)
             return
         }
-        await $win.openAppWindow({kind: 'settings', path, scope})
+        // The kernel opens pages only: a place on one (`?find=…`) is sent once the window listens.
+        const [page, place] = path?.split('?') ?? []
+        if (place) await once(SETTINGS_READY_EVENT, () => void emitTo(WindowLabel.settings, SETTINGS_ROUTE_EVENT, path))
+        await $win.openAppWindow({kind: 'settings', path: page, scope})
     }
 
     async function createOrFocusAboutWindow() {

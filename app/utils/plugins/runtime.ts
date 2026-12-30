@@ -1,4 +1,4 @@
-import {computed, nextTick, shallowRef, watch} from 'vue'
+import {computed, nextTick, shallowRef, watch, type Ref} from 'vue'
 import {listen} from '@tauri-apps/api/event'
 import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {pluginConfig} from '#shared/plugin/config'
@@ -10,6 +10,7 @@ import {getAt, withAt, withoutAt} from '#shared/utils/settings/paths'
 import {workspaceSwitches, type AppSettingPath} from '#shared/utils/settings/scopes'
 import {commandRegistrations} from '~/utils/commands'
 import {fileMenuItems, fileTypes, homeActions, linkExtractors, pluginWindowDefs, settingsPages} from '~/utils/contributions'
+import {findSettings, type SettingsSearchGroup} from '~/utils/settingsSearch'
 import {editorRegistrations} from '~/utils/editor'
 import {viewRegistrations} from '~/utils/views'
 import {excludedPlugins, loadInstalledPlugins, missingPlugins, pluginEntries, workspacePlugins} from '~/utils/plugins/catalog'
@@ -108,6 +109,12 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
     if (kind !== 'main' && kind !== 'plugin') await trust.load().catch(e => console.error('[plugins] trust unavailable:', e))
     await listInstalled()
     const entries = () => (owner ? pluginEntries().filter(e => e.manifest.id === owner) : pluginEntries())
+    /** What `ctx.settings.search` looks through: loaded by the first search, with the other language, which it finds too. */
+    let settingsIndex: Promise<Ref<SettingsSearchGroup[]>> | undefined
+    const settingsGroups = () => settingsIndex ??= Promise.all([
+        import('~/composables/app/useSettingsSearch'),
+        i18n.loadLocaleMessages(i18n.locale.value === 'en' ? 'zh-CN' : 'en'),
+    ]).then(([{useSettingsSearch}]) => nuxtApp.runWithContext(() => useSettingsSearch().groups))
 
     host = createPluginHost(entries(), {
         window: {kind, label},
@@ -142,6 +149,11 @@ export async function startPlugins(t: (key: string, params?: Record<string, unkn
         },
         services: (manifest, own) => hostServices(manifest, workspace(), own, {trust, i18n: strings}),
         openSettings: path => appSettings.createOrFocusSettingsWindow(workspace(), `/settings/${path}`),
+        async searchSettings(query, limit = 20) {
+            return findSettings((await settingsGroups()).value, query, limit).map(({id, label, page, icon, to}) => ({
+                id, label, page, icon, open: () => appSettings.createOrFocusSettingsWindow(workspace(), nuxtApp.$router.resolve(to).fullPath),
+            }))
+        },
         assetUrl: pluginAssetUrl,
         onFailed(manifest, error) {
             console.error(`[plugins] ${manifest.id} failed:`, error)

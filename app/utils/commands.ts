@@ -1,5 +1,5 @@
 import {computed, shallowReactive} from 'vue'
-import type {MenuSection, PaletteGroupDef, PluginCommand, PluginContext} from '#shared/plugin/api'
+import type {MenuSection, PaletteGroupDef, PluginCommand, PluginContext, RegisteredPaletteWidget} from '#shared/plugin/api'
 import {type AddContribution, createRegistry} from '~/utils/registry'
 
 /**
@@ -24,33 +24,33 @@ export interface Command {
     enabled?: () => boolean
 }
 
-/** Ordered list of every command the menu knows about. Order defines menu order within a section. */
-export const MENU_LAYOUT: {id: string, section: MenuSection, group: number, label: string, accelerator?: string}[] = [
-    {id: 'app.settings', section: 'app', group: 0, label: 'app.commands.settings', accelerator: 'CmdOrCtrl+,'},
-    {id: 'app.about', section: 'app', group: 0, label: 'app.commands.about'},
-    {id: 'app.checkUpdates', section: 'app', group: 0, label: 'app.commands.checkUpdates'},
-    {id: 'app.quit', section: 'app', group: 1, label: 'app.commands.quit', accelerator: 'CmdOrCtrl+Q'},
+/** Ordered list of every command the menu knows about. Order defines menu order within a section; `icon` is the palette's. */
+export const MENU_LAYOUT: {id: string, section: MenuSection, group: number, label: string, icon?: string, accelerator?: string}[] = [
+    {id: 'app.settings', section: 'app', group: 0, label: 'app.commands.settings', icon: 'i-lucide-settings', accelerator: 'CmdOrCtrl+,'},
+    {id: 'app.about', section: 'app', group: 0, label: 'app.commands.about', icon: 'i-lucide-info'},
+    {id: 'app.checkUpdates', section: 'app', group: 0, label: 'app.commands.checkUpdates', icon: 'i-lucide-download'},
+    {id: 'app.quit', section: 'app', group: 1, label: 'app.commands.quit', icon: 'i-lucide-power', accelerator: 'CmdOrCtrl+Q'},
 
-    {id: 'file.newFile', section: 'file', group: 0, label: 'app.commands.newFile', accelerator: 'CmdOrCtrl+N'},
-    {id: 'file.newFolder', section: 'file', group: 0, label: 'app.commands.newFolder', accelerator: 'CmdOrCtrl+Shift+N'},
-    {id: 'file.newWorkspace', section: 'file', group: 1, label: 'app.commands.newWorkspace'},
-    {id: 'file.openFile', section: 'file', group: 1, label: 'app.commands.openFile', accelerator: 'CmdOrCtrl+O'},
-    {id: 'file.openFolder', section: 'file', group: 1, label: 'app.commands.openFolder', accelerator: 'CmdOrCtrl+Shift+O'},
-    {id: 'file.save', section: 'file', group: 2, label: 'app.commands.save', accelerator: 'CmdOrCtrl+S'},
+    {id: 'file.newFile', section: 'file', group: 0, label: 'app.commands.newFile', icon: 'i-lucide-file-plus-2', accelerator: 'CmdOrCtrl+N'},
+    {id: 'file.newFolder', section: 'file', group: 0, label: 'app.commands.newFolder', icon: 'i-lucide-folder-plus', accelerator: 'CmdOrCtrl+Shift+N'},
+    {id: 'file.newWorkspace', section: 'file', group: 1, label: 'app.commands.newWorkspace', icon: 'i-lucide-folder-plus'},
+    {id: 'file.openFile', section: 'file', group: 1, label: 'app.commands.openFile', icon: 'i-lucide-file', accelerator: 'CmdOrCtrl+O'},
+    {id: 'file.openFolder', section: 'file', group: 1, label: 'app.commands.openFolder', icon: 'i-lucide-folder-open', accelerator: 'CmdOrCtrl+Shift+O'},
+    {id: 'file.save', section: 'file', group: 2, label: 'app.commands.save', icon: 'i-lucide-save', accelerator: 'CmdOrCtrl+S'},
 
-    {id: 'view.reload', section: 'view', group: 0, label: 'app.commands.reload', accelerator: 'CmdOrCtrl+R'},
-    {id: 'view.toggleFullscreen', section: 'view', group: 0, label: 'app.commands.toggleFullscreen', accelerator: 'Ctrl+CmdOrCtrl+F'},
-    {id: 'view.toggleLeftPanel', section: 'view', group: 0, label: 'app.commands.toggleLeftPanel', accelerator: 'CmdOrCtrl+\\'},
-    {id: 'view.toggleRightPanel', section: 'view', group: 0, label: 'app.commands.toggleRightPanel', accelerator: 'CmdOrCtrl+Shift+\\'},
-    {id: 'view.toggleBottomPanel', section: 'view', group: 0, label: 'app.commands.toggleBottomPanel'},
-    {id: 'view.stockTheme', section: 'view', group: 0, label: 'app.commands.stockTheme'},
-    {id: 'view.closeTab', section: 'view', group: 1, label: 'app.commands.closeTab', accelerator: 'CmdOrCtrl+W'},
-    {id: 'view.closeAllTabs', section: 'view', group: 1, label: 'app.commands.closeAllTabs', accelerator: 'CmdOrCtrl+Shift+W'},
-    {id: 'view.closeWindow', section: 'view', group: 1, label: 'app.commands.closeWindow', accelerator: 'CmdOrCtrl+Alt+W'},
+    {id: 'view.reload', section: 'view', group: 0, label: 'app.commands.reload', icon: 'i-lucide-rotate-cw', accelerator: 'CmdOrCtrl+R'},
+    {id: 'view.toggleFullscreen', section: 'view', group: 0, label: 'app.commands.toggleFullscreen', icon: 'i-lucide-maximize', accelerator: 'Ctrl+CmdOrCtrl+F'},
+    {id: 'view.toggleLeftPanel', section: 'view', group: 0, label: 'app.commands.toggleLeftPanel', icon: 'i-lucide-panel-left', accelerator: 'CmdOrCtrl+\\'},
+    {id: 'view.toggleRightPanel', section: 'view', group: 0, label: 'app.commands.toggleRightPanel', icon: 'i-lucide-panel-right', accelerator: 'CmdOrCtrl+Shift+\\'},
+    {id: 'view.toggleBottomPanel', section: 'view', group: 0, label: 'app.commands.toggleBottomPanel', icon: 'i-lucide-panel-bottom'},
+    {id: 'view.stockTheme', section: 'view', group: 0, label: 'app.commands.stockTheme', icon: 'i-lucide-paint-bucket'},
+    {id: 'view.closeTab', section: 'view', group: 1, label: 'app.commands.closeTab', icon: 'i-lucide-x', accelerator: 'CmdOrCtrl+W'},
+    {id: 'view.closeAllTabs', section: 'view', group: 1, label: 'app.commands.closeAllTabs', icon: 'i-lucide-copy-x', accelerator: 'CmdOrCtrl+Shift+W'},
+    {id: 'view.closeWindow', section: 'view', group: 1, label: 'app.commands.closeWindow', icon: 'i-lucide-square-x', accelerator: 'CmdOrCtrl+Alt+W'},
 
-    {id: 'help.docs', section: 'help', group: 0, label: 'app.commands.docs'},
-    {id: 'help.reportIssue', section: 'help', group: 0, label: 'app.commands.reportIssue'},
-    {id: 'help.repo', section: 'help', group: 0, label: 'app.commands.repo'},
+    {id: 'help.docs', section: 'help', group: 0, label: 'app.commands.docs', icon: 'i-lucide-book-open'},
+    {id: 'help.reportIssue', section: 'help', group: 0, label: 'app.commands.reportIssue', icon: 'i-lucide-bug'},
+    {id: 'help.repo', section: 'help', group: 0, label: 'app.commands.repo', icon: 'i-lucide-square-arrow-out-up-right'},
 ]
 
 export type CommandHandlers = Record<string, Pick<Command, 'run' | 'enabled'>>
@@ -82,14 +82,26 @@ const commands = createRegistry<RegisteredCommand>('command', d => d.id)
 export const registeredCommands = commands.items
 export const registerCommand = commands.register
 export const paletteGroups = createRegistry<PaletteGroupDef>('palette group', d => d.id)
+const paletteWidgets = createRegistry<RegisteredPaletteWidget>('palette widget', d => d.id)
 
-export const commandRegistrations = {command: registerCommand, paletteGroup: paletteGroups.register}
+export const commandRegistrations = {command: registerCommand, paletteGroup: paletteGroups.register, paletteWidget: paletteWidgets.register}
 
-export function pluginCommands(id: string, add: AddContribution): PluginContext['commands'] {
+export function pluginCommands({id, name}: {id: string, name: string}, add: AddContribution): PluginContext['commands'] {
     return {
         register: command => add('command', {...command, id: `${id}:${command.id}`, plugin: id}),
         paletteGroup: def => add('paletteGroup', def),
+        paletteWidget: def => add('paletteWidget', {...def, id: `${id}:${def.id}`, plugin: id, pluginName: name}),
+        paletteWidgets: () => [...paletteWidgets.items.values()],
     }
+}
+
+/** Every command a palette can run (`session.commands.list`): the menu's own with a handler now, then the registered ones. */
+export function listCommands(handlers: CommandHandlers, registered: Iterable<RegisteredCommand>): RegisteredCommand[] {
+    const kernel = MENU_LAYOUT.flatMap(({id, label, icon, accelerator}) => {
+        const handler = handlers[id]
+        return handler ? [{id, plugin: 'kernel', label, icon, accelerator, palette: true, ...handler}] : []
+    })
+    return [...kernel, ...registered]
 }
 
 /**

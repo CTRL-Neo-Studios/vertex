@@ -4,7 +4,7 @@ import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {defaultAppThemeConfig} from "#shared/utils/defaults/themes";
 import {useThemeRecovery} from './useThemeRecovery'
 import {stockPreset, type ThemePreset} from '#shared/utils/themePreset'
-import {portableCss, type ThemePackage} from '#shared/utils/themePackage'
+import {portableCss} from '#shared/utils/themePackage'
 import {resolveAppearance, stockDesign, type Design} from '#shared/utils/appearance'
 import {useAppSettings} from './useAppSettings'
 import {themeStyle} from '~/utils/themeStyle'
@@ -32,8 +32,6 @@ export interface FontFamily {
 
 // One validated preset per webview. Layout changes never change the identity of the mounted page.
 const applied = shallowRef<ThemePreset>(stockPreset)
-// A webview-local draft, never part of persisted settings or a cross-window event.
-export const themePreview = shallowRef<(Design & {stylesOff: boolean, portableStyles?: ThemePackage['snippets']}) | null>(null)
 export function useThemePreset() {
     return computed(() => applied.value)
 }
@@ -65,11 +63,9 @@ export function useAppTheme() {
     const saved = computed(() => config.value && resolveAppearance(config.value,
         scope.root.value ? scope.local.value : undefined, scope.trusted.value))
     const parsed = computed<Design & {error?: string}>(() => active.value ? stockDesign : saved.value ?? stockDesign)
-    let previewing = false
     const portable = computed(() => {
-        const rules = themePreview.value ? themePreview.value.portableStyles : saved.value?.portableStyles
         try {
-            return rules?.map(rule => portableCss(rule.css)).join('\n') ?? ''
+            return saved.value?.portableStyles?.map(rule => portableCss(rule.css)).join('\n') ?? ''
         } catch {
             // A damaged local copy cannot become unrestricted CSS or block recovery.
             return ''
@@ -77,23 +73,14 @@ export function useAppTheme() {
     })
 
     function apply() {
-        const preview = !active.value && themePreview.value
-        const {theme: t, preset} = preview || parsed.value
+        const {theme: t, preset} = parsed.value
         appConfig.ui.colors.primary = PRIMARY_COLORS.includes(t.primaryColor) ? t.primaryColor : defaults.primaryColor
         appConfig.ui.colors.neutral = NEUTRAL_COLORS.includes(t.neutralColor) ? t.neutralColor : defaults.neutralColor
-        const mode = preset.palette?.mode ?? t.colorMode
-        if (!preview) colorMode.preference = mode
-        // Writing colorMode.preference would also write the preview into shared browser storage.
-        if (preview || previewing) {
-            const dark = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : mode === 'dark'
-            document.documentElement.classList.toggle('dark', dark)
-            document.documentElement.classList.toggle('light', !dark)
-        }
-        previewing = !!preview
+        colorMode.preference = preset.palette?.mode ?? t.colorMode
         document.documentElement.dataset.vertexTheme = String(preset.version)
         sheet('vertex-preset', themeStyle(t, preset))
         sheet('vertex-portable-css', active.value ? '' : portable.value)
-        const stylesOff = active.value || (preview ? preview.stylesOff : saved.value?.options.stylesOff)
+        const stylesOff = active.value || saved.value?.options.stylesOff
         sheet('vertex-custom-css', stylesOff ? '' : saved.value?.personalCss ?? '')
         applied.value = preset
     }

@@ -38,7 +38,7 @@
 
 /* Package approval uses host colors and fonts, never the package under review. */
 .theme-safety {
-    color-scheme: light dark;
+    color-scheme: light;
     --font-sans: 'Geist', sans-serif;
     --font-mono: 'Geist Mono', monospace;
     --text-xs: .75rem;
@@ -65,6 +65,7 @@
     background-color: var(--ui-bg);
     font-family: var(--font-sans);
 }
+.dark .theme-safety { color-scheme: dark; }
 /* In a layer, so a button or label in it keeps its own size. */
 @layer base {
     .theme-safety { font-size: 1rem; font-weight: 400; line-height: 1.5; }
@@ -186,7 +187,6 @@
     & [data-part=tabs][data-orientation=horizontal] {
         display: flex;
         padding-right: var(--header-end);
-        & [data-window-grip] { flex: none; align-self: stretch; width: var(--grip); }
         & [data-part=workspace-switcher] { max-width: min(10rem, 21vw); }
         & [data-part=tab-list] { flex: 1; height: 100%; }
         /* Centred while they fit. */

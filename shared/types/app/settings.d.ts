@@ -85,7 +85,8 @@ export interface AppThemeConfig {
 }
 
 export type ThemePart = 'palette' | 'type' | 'surfaces' | 'layout' | 'editor' | 'motion'
-export type MixPolicy = 'keep' | 'author' | 'choose'
+/** An appearance setting changed by hand. It stays on top of any theme picked. */
+export type OwnSetting = keyof AppThemeConfig | 'layout'
 export interface CssSnippet {
     name: string
     css: string
@@ -96,10 +97,12 @@ export interface AppAdvancedThemeConfig {
     customCss: string,
     /** One complete JSON document. Never recursively merge a workspace layout with a user layout. */
     preset: string,
-    /** Absent in older versions: infer personal changes once. An explicit [] unpins every part. */
-    pins?: ThemePart[]
+    /** Absent in older versions: whatever differs from the defaults. */
+    own?: OwnSetting[]
+    /** A workspace's: the parts of `preset` that follow User's. */
     inherit?: ThemePart[]
-    policy?: MixPolicy
+    /** `author`: a picked theme replaces the changes made by hand. Default: they stay. */
+    policy?: 'keep' | 'author'
     previous?: string
     designs?: string[]
     /** User-only installed originals. A workspace can use a local copy but cannot install one. */

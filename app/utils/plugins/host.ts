@@ -1,6 +1,6 @@
 import {Context, type Fiber} from 'cordis'
 import {shallowReactive} from 'vue'
-import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, PluginContext, PluginEntry, SessionContext} from '#shared/plugin/api'
+import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, PluginContext, PluginEntry, SessionContext, SettingsHit} from '#shared/plugin/api'
 import {Execution, reportSlowStop} from './execution'
 import {parseRequirement, pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
 import {resolvePlugins, unavailable, type OffReason, type Resolution} from '#shared/plugin/resolve'
@@ -28,6 +28,8 @@ export interface PluginHostOptions {
     services(manifest: PluginManifest, own: (dispose: () => void) => void): HostServices
     /** `ctx.settings.open`: the Settings window at `/settings/<path>`, on this window's scope. */
     openSettings(path: string): Promise<void>
+    /** `ctx.settings.search`. */
+    searchSettings(query: string, limit?: number): Promise<SettingsHit[]>
     /** `ctx.plugin.assetUrl`: a URL for a file of an installed plugin's folder. */
     assetUrl(id: string, path: string): string
     /** Restore Nuxt context when Cordis starts a callback on a later turn. */
@@ -245,13 +247,17 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             config: options.config(manifest),
             ...options.services(manifest, own),
             window: {...options.window},
-            commands: pluginCommands(id, add),
+            commands: pluginCommands(manifest, add),
             views: pluginViews(source, add),
             files: {
                 type: def => add('fileType', def),
                 menuItem: def => add('fileMenuItem', def),
             },
-            settings: {page: def => add('settingsPage', def), open: path => options.openSettings(path)},
+            settings: {
+                page: def => add('settingsPage', def),
+                open: path => options.openSettings(path),
+                search: (query, limit) => options.searchSettings(query, limit),
+            },
             home: {action: def => add('homeAction', def)},
             editor: pluginEditor(add),
             index: {linkExtractor: def => add('linkExtractor', def)},

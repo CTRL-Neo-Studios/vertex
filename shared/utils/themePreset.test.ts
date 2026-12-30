@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest'
 import {defaultAppSettings} from './defaults/apps'
 import {effectiveSettings, WORKSPACE_OVERRIDABLE} from './settings/scopes'
-import {MAX_PRESET_LENGTH, parsePreset, railPreset, stockPreset, themeContrast} from './themePreset'
+import {MAX_PRESET_LENGTH, parsePreset, railPreset, readableMix, stockPreset, themeContrast} from './themePreset'
 
 const parse = (data: unknown) => parsePreset(JSON.stringify(data))
 
@@ -41,6 +41,15 @@ describe('public theme v1', () => {
         expect(themeContrast(surface, accent)).toBeLessThan(4.5)
         expect(parse({version: 1, palette: {light: {surface, ink: accent}}}).error).toBeTruthy()
         expect(parse({version: 1, palette: {light: {surface, ink: '#767676', accent}}}).error).toBeUndefined()
+    })
+
+    it('mixes more ink into quieter text only where the ink is too pale', () => {
+        expect(readableMix('#fffbf1', '#382f26', 68)).toBe(68)
+        const latte = readableMix('#eff1f5', '#4c4f69', 68)
+        expect(latte).toBeGreaterThan(68)
+        expect(latte).toBeLessThan(86)
+        // Ink that only just passes has nothing to give away.
+        expect(readableMix('#ffffff', '#767676', 68)).toBeGreaterThan(98)
     })
 
     it('falls back as a whole and explains untrusted, incompatible and unusable data', () => {

@@ -21,9 +21,9 @@ const items = computed(() => [
         :content="false"
         color="neutral"
         size="xs"
-        class="w-60"
+        class="w-66"
         :ui="{
-            list: 'bg-elevated/50 ring ring-default p-0.5',
+            list: 'bg-elevated p-0.5',
             indicator: 'bg-default inset-y-0.5',
             trigger: 'data-[state=active]:text-highlighted w-full p-1.5',
         }"

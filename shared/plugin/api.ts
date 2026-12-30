@@ -11,8 +11,8 @@ import type {Vault} from '#shared/utils/vault'
 import type {PanelViewId} from '#shared/types/app/settings'
 import type {
     CodeBlockDef, EditorActionDef, EditorHost, EmbedDef, FileMenuItemDef, FileTypeDef, HomeActionDef, LinkExtractorDef,
-    MarkdownSyntaxDef, NoteMenuItemDef, OverlayDef, PaletteGroupDef, PaneRuleDef, PanelViewDef, PluginMenuItem, PluginWindowDef, PluginWindowHandle,
-    SettingsPageDef, StatusItemDef, TabKindDef, ViewerDef, WindowMessage,
+    MarkdownSyntaxDef, NoteMenuItemDef, OverlayDef, PaletteGroupDef, PaletteWidgetDef, PaneRuleDef, PanelViewDef, PluginMenuItem, PluginWindowDef,
+    PluginWindowHandle, RegisteredPaletteWidget, SettingsPageDef, StatusItemDef, TabKindDef, ViewerDef, WindowMessage,
 } from './contributions'
 import type {PluginManifest, WindowKind} from './manifest'
 
@@ -158,8 +158,9 @@ export interface SessionContext {
          */
         search(query: string, options?: NoteSearchOptions): Promise<NoteSearch>
     }
-    /** The registered commands and palette groups, for a command palette. Reactive. */
+    /** The commands and palette groups, for a command palette. Reactive. */
     commands: {
+        /** Vertex's menu commands that something handles now (`plugin` is `kernel`), then the registered ones. */
         list(): readonly (PluginCommand & { plugin: string })[]
         paletteGroups(): readonly PaletteGroupDef[]
     }
@@ -264,6 +265,8 @@ export interface SessionContext {
         /** The shown tab's id (a file's uuid, or another kind's id). */
         active(): string | null
         list(): { kind?: string, id: string }[]
+        /** The open tabs' ids, the last shown first. */
+        recent(): string[]
     }
     editor: {
         /** The note editor of a tab while it's mounted (its tab is shown). */
@@ -283,6 +286,8 @@ export interface SessionContext {
 }
 
 export interface NoteSearchOptions {
+    /** Only lines of text: a note whose path matches is no hit of its own, and takes none of `limit`. */
+    text?: boolean
     /** `query` is a regular expression (Rust's `regex` syntax) instead of plain text. */
     regex?: boolean
     caseSensitive?: boolean
@@ -308,6 +313,18 @@ export interface NoteSearch {
     hits: NoteHit[]
     /** Hits past the limit. */
     more: number
+}
+
+/** What `ctx.settings.search` finds: a page, a section or a setting, in the window's language. */
+export interface SettingsHit {
+    /** Unique among the hits. */
+    id: string
+    label: string
+    /** The page it's on; the same as `label` for a page. */
+    page: string
+    icon?: string
+    /** Shows it in the Settings window, on this window's scope. */
+    open(): Promise<void>
 }
 
 /** `session.files.outside`'s result. */
@@ -498,6 +515,10 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
         register(command: PluginCommand): () => void
         /** A group in the command palette. */
         paletteGroup(def: PaletteGroupDef): () => void
+        /** A card that answers a query, above the command palette's results. */
+        paletteWidget(def: PaletteWidgetDef): () => void
+        /** Every widget registered in this window, for a palette or its settings. Reactive. */
+        paletteWidgets(): readonly RegisteredPaletteWidget[]
     }
     views: {
         panel(def: PanelViewDef): () => void
@@ -517,6 +538,11 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
         page(def: SettingsPageDef): () => void
         /** Opens the Settings window (or brings it forward) on this window's scope, at `/settings/<path>`. */
         open(path: string): Promise<void>
+        /**
+         * What the Settings window's own search finds, best first, at most `limit` (default 20); every page for an empty
+         * `query`. It starts no plugin that only runs in the Settings window.
+         */
+        search(query: string, limit?: number): Promise<SettingsHit[]>
     }
     home: {
         action(def: HomeActionDef): () => void

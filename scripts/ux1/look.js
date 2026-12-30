@@ -1,6 +1,7 @@
 // What a person sees at an edge, a line, a scrollbar and a highlight. Reads the rendered app; changes only the scratch vault.
 import {getAllWindows} from '@tauri-apps/api/window'
 import {stateClient} from '~/utils/stateClient'
+import {officialThemes, themeSides} from '#shared/utils/officialThemes'
 import controls from '~/ux-controls'
 
 const shown = el => {
@@ -317,7 +318,19 @@ export default async function look(helpers) {
         strip().scrollLeft = 140
         await audit(`workspace-${colorMode}`)
     }
-    await update(settings => { settings.themeConfig.colorMode = 'dark' })
+    // The colour themes in a whole window, each by its own day or night.
+    for (const [id, side] of [...Object.entries(themeSides), ['flexoki', 'dark'], ['flexoki', 'light']]) {
+        await update(settings => {
+            settings.themeConfig.colorMode = side
+            settings.advancedThemeConfig.preset = JSON.stringify(officialThemes[id])
+        })
+        await until(() => getComputedStyle(root).getPropertyValue('--vertex-surface').trim() === officialThemes[id].palette[side].surface, id)
+        await audit(`theme-${id}-${side}`)
+    }
+    await update(settings => {
+        settings.themeConfig.colorMode = 'dark'
+        settings.advancedThemeConfig.preset = ''
+    })
     find('[data-panel-toggle=right]').click()
     await pause(500)
     await audit('workspace-both')

@@ -17,6 +17,7 @@ import {themes, themeSettings, recovery} from '~/ux-themes'
 import runStudio from '~/ux-studio'
 import runPackages from '~/ux-packages'
 import look from '~/ux-look'
+import paletteTrial from '~/ux-palette'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -97,8 +98,8 @@ async function palette() {
     input().value = target
     input().dispatchEvent(new Event('input', {bubbles: true}))
     await until(() => {
-        const options = all('[role=dialog] [role=option]')
-        return options.length === 1 && options[0].innerText.includes(target)
+        const notes = all('[role=dialog] [data-section=notes] [role=option]')
+        return notes.length === 1 && notes[0].innerText.includes(target) && notes[0].ariaSelected === 'true'
     }, 'filtered file result')
     const result = elapsed(start)
     key('Escape')
@@ -218,11 +219,11 @@ async function wrapping() {
 
 async function geometry(label) {
     await pause(300)
-    const paper = part('paper'), grip = find('[data-window-grip]')
+    const paper = part('paper')
     const active = find('[data-part=tab][data-active=true] button:first-child')
     const pane = paper.getBoundingClientRect(), tab = active.getBoundingClientRect()
     const result = {label, width: innerWidth, height: innerHeight, pane: width(paper), line: width(editor().contentDOM),
-        grip: reachable(grip), tab: reachable(active) && tab.left >= pane.left - 1 && tab.right <= pane.right + 1,
+        grip: !!document.elementFromPoint(tab.left + tab.width / 2, 3)?.closest('[data-tauri-drag-region=deep]'), tab: reachable(active) && tab.left >= pane.left - 1 && tab.right <= pane.right + 1,
         overflow: paper.scrollWidth - paper.clientWidth}
     await report({geometry: result})
     check(result.grip && result.tab && result.overflow <= 1, `crowded workspace: ${label}`)
@@ -582,6 +583,7 @@ async function restored() {
 }
 async function run() {
     if (root.dataset.launch === 'look') return look(helpers)
+    if (root.dataset.launch === 'palette') return paletteTrial(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()
