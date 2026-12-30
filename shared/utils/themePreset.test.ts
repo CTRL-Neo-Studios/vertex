@@ -19,7 +19,7 @@ describe('public theme v1', () => {
             {target: 'surfaces.density', label: 'Spacing', choices: ['compact', 'roomy']},
             {target: 'surfaces.elevation', label: 'Shadow', choices: ['soft', 'none']},
             {target: 'palette.mode', label: '明暗', choices: ['light', 'dark']},
-            {target: 'motion.ease', label: 'Movement', choices: ['linear', 'standard', 'ease-out', 'ease-in-out']},
+            {target: 'motion.ease', label: 'Movement', choices: ['standard', 'ease-out', 'ease-in-out']},
         ]
         const preset = {...stockPreset, name: 'Paper', fields}
         expect(parse({...preset, name: ' Paper ', fields: [{...fields[0], label: ' Spacing '}, ...fields.slice(1)]})).toEqual({preset})
@@ -56,7 +56,7 @@ describe('public theme v1', () => {
         for (const source of ['{', ' '.repeat(MAX_PRESET_LENGTH + 1), ...[
             null, [], {version: 2}, {version: 1, css: 'body { display:none }'}, {version: 1, plugins: {enabled: {}}},
             {version: 1, type: {font: "X'; background: url(https://invalid)"}},
-            {version: 1, surfaces: {inset: -2}}, {version: 1, editor: {measure: 2}}, {version: 1, motion: {enter: 60000}},
+            {version: 1, surfaces: {inset: -2}}, {version: 1, editor: {measure: 2}}, {version: 1, motion: {enter: 301}}, {version: 1, motion: {ease: 'linear'}},
             {version: 1, palette: {dark: {surface: '#121212'}}},
             {version: 1, palette: {light: {surface: '#eeeeee', ink: '#ffffff'}}},
             {version: 1, editor: {code: {light: {keyword: 'url(file:///test)'}}}},

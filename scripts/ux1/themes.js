@@ -145,7 +145,7 @@ export async function themes({all, part, find, until, editor, check, update, rep
     drag(source, 'dragstart')
     drag(target, 'dragover')
     await frame()
-    check(target.closest('[data-part=tab]').dataset.drop === 'before', 'vertical drop used the horizontal edge')
+    check(/^0px \d/.test(target.closest('[data-part=tab]').style.translate), 'the tab below didn\'t make room downwards')
     drag(target, 'drop')
     drag(source, 'dragend')
     await until(() => tabs.list()[0].id !== note && document.activeElement?.ariaLabel === 'North Harbour.md', 'rail drag')

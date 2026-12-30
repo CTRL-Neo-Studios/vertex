@@ -33,11 +33,13 @@ export default async function({find, part, editor, frame, pause, until, key, che
     paper.scrollTop = 0
     await until(() => !find('.cm-selection-toolbar') && find('.cm-heading-1') && reachable(metadata), 'note title')
     metadata.click()
-    await frame()
+    await pause(150)
     const heading = find('.cm-heading-1').closest('.cm-line'), body = view.coordsAtPos(start)
     check(heading.textContent.includes(title) && find('.cm-properties').offsetHeight &&
         find('.cm-properties').getBoundingClientRect().bottom <= heading.getBoundingClientRect().top &&
         heading.getBoundingClientRect().bottom <= body.top && text() === original, 'title or metadata displaced the prose')
+    const cursor = find('.cm-cursor-primary').getBoundingClientRect()
+    check(!cursor.height || Math.abs(cursor.top - view.coordsAtPos(word).top) <= 3, `the cursor is ${Math.round(cursor.top - view.coordsAtPos(word).top)} px off its line`)
     const measure = Math.round(view.contentDOM.getBoundingClientRect().width)
     await shot('writing-properties')
     metadata.click()

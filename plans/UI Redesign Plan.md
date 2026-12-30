@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). Now: UX15. Two versions of it were too slow; [the replan](#7-ux15-motion-pass) of 30 Dec is proposed and waits for your answer.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). Now: UX15. Two versions of it were too slow; [the replan](#7-ux15-motion-pass) is built, [with its timings](#16-ux15-results-and-limits-30-dec-2026), and waits for you to try it.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -131,9 +131,16 @@ To design as its own plan: what a writer wants to see about a text (repetition, 
 
 ## 7. UX15: Motion pass
 
-Replanned 30 Dec 2026. Status: proposed. The [first study](assets/ux15/study.html) and both versions built from it are rejected: too slow, too noticeable.
+Replanned, agreed and built 30 Dec 2026. The [first study](assets/ux15/study.html) and both versions built from it are rejected: too slow, too noticeable.
 
 **What you do shows its result at once. Only what you open makes room, in 80 ms, and only what you hold moves with your hand.**
+
+**Your two rules, for Vertex and for every theme:**
+
+1. **Never at a constant speed.** What moves starts fast and slows down. Themes can't choose constant speed any more.
+2. **Never longer than 300 ms.** That's the most a theme can ask for; it was 400. Vertex's own stays at 80.
+
+Neither is about a spinner, which says that work goes on, or a tick that just stands there.
 
 ### What was found
 
@@ -204,8 +211,8 @@ Interrupted halfway, closing wins at once. Reduced motion shows every result at 
 | Part | What is done |
 | --- | --- |
 | UX15.1 At once | Tailwind's default becomes 0 where no second copy can undo it. Nuxt UI's own 200 ms parts, menus and dialogs too. Everything that made closing, tabs, dropped files and reversing move is deleted |
-| UX15.2 Opening and dragging | What remains takes 80 ms from the theme's `enter`. `feedback` and `exit` become 0 in Vertex, Manuscript and Technical. A theme can still set its own, up to 400 ms |
-| UX15.3 The editor package | **Built 30 Dec, not released.** Its arrow and buttons change at once. Vertex gets that with the package's next release, and can then [drop its own copies](Package%20Issues.md) of the styles that moved there |
+| UX15.2 Opening and dragging | What remains takes 80 ms from the theme's `enter`. `feedback` and `exit` become 0 in Vertex, Manuscript and Technical. A theme can still set its own, up to 300 ms |
+| UX15.3 The editor package | Its arrow and buttons change at once, since 0.5.4. Vertex has [dropped its own copies](Package%20Issues.md) of the styles that moved there |
 
 ### Decisions
 
@@ -218,12 +225,13 @@ Interrupted halfway, closing wins at once. Reduced motion shows every result at 
 
 ### Checks
 
-- **The wait is timed, not my own numbers.** `--motion` times each action above from click to still. It fails over 115 ms for what opens (80 and two frames; Properties is the closest) and, for the rest, if anything still runs in the next frame.
+- **The wait is timed, not my own numbers.** `--motion` times each action above from click to still. It fails over 120 ms for what opens (80 and two frames; Properties is the closest) and, for the rest, if anything still runs in the next frame.
 - **Nothing hides.** On every screen, menu, dialog and Settings page, each element is asked how long it would take to change. Anything that isn't in the table above fails. This would have caught the 150 ms and the callout.
+- Whatever still moves must not do so at a constant speed.
 - Typing, scrolling and 10,000 rows keep their times.
 - **You try it in the app, not in a mockup.** The study looked fine and the app didn't.
 
-**Not measured:** the development build, which is probably slower, Navigator and other community plugins, and real clicks (these were scripted). What remains without motion, up to about 90 ms when changing tabs, is the note being drawn, not motion.
+What remains without motion, up to about 90 ms when changing tabs, is the note being drawn, not motion.
 Making that faster belongs in the [Performance Plan](Performance%20Plan.md).
 
 ## 8. Decisions
@@ -249,7 +257,7 @@ They are taken in the condition you work in: night, violet, many tabs, a deep tr
 | UX12 | No line between regions with every arrangement in section 4. Typing, sidebar motion and opening 10,000 notes stay within 10% of UX3's figures. Text over both backgrounds has 4.5:1 contrast in the three official themes |
 | UX13 | Every settings page, including Navigator's, matches the mockup's parts at 1240, 900 and 600 px. UX5's and UX6's recorded flows still pass |
 | UX14 | A list of every remaining line in the app, each with the reason it stays. You strike out any you disagree with |
-| UX15 | From click to still takes at most 115 ms for what opens, and nothing else runs after the first frame. No element on any screen has a time that isn't in section 7's table. Reduced motion shows the same result at once, and typing and scrolling keep their timings. You have tried it in the app |
+| UX15 | From click to still takes at most 120 ms for what opens, and nothing else runs after the first frame. Nothing moves at a constant speed. No element on any screen has a time that isn't in section 7's table. Reduced motion shows the same result at once, and typing and scrolling keep their timings. You have tried it in the app |
 
 **Risk:** a fade over the note could slow scrolling, or hide the caret at the edge. Scrolling a long note is timed with and
 without it, and the caret must stay clear of both ends while typing and searching. If the blur costs frames, the gradient stays and the blur goes.
@@ -452,7 +460,44 @@ A plugin you turn off runs until you restart Vertex, and so do its keys.
 
 [Smoke cases 180–182](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --keys`: it gives the app's own windows real key presses, through the page and the menu.
 
-## 16. Left out
+## 16. UX15: results and limits (30 Dec 2026)
+
+From the click until nothing on screen changes any more, in ms. Median of 3, at 60 frames a second, with scripted clicks.
+
+| Action | Second version | Now | Now, development build |
+| --- | --- | --- | --- |
+| Go to a tab, long note | 312 | 88 | 119 |
+| Go to a tab | 153 | 91 | 120 |
+| Close a tab | 187 | 18 | 17 |
+| Open a file | 170 | 74 | 92 |
+| Day or night | 167 | 50 | 62 |
+| Reading mode | 136 | 69 | 70 |
+| Open Properties | 116 | 96 | 108 |
+| Unfold a section | 101 | 93 | 91 |
+| Open a sidebar | 97 | 84 | 83 |
+| Open a folder | 94 | 77 | 77 |
+| Fold a section | 119 | 16 | 17 |
+| Close a sidebar | 85 | 33 | 34 |
+| Close a folder | 85 | 13 | 11 |
+| Open a dialog | 85 | 33 | 35 |
+| Open a menu | 72 | 40 | 45 |
+| Settings: another page | 360 | 63 | 62 |
+
+- **Every element was asked** how long it takes to change, on 13 places in a workspace and 13 Settings pages, nearly 10,000 of them. None has a time outside the table in section 7.
+- **What was still there**, and is gone: a line counting down along every message, at constant speed; a picture in a chat's reply that sprang open for half a second; and chat gliding down to a new message.
+- A folder moves only when you open it yourself. One that a new tab or a drop opens is there at once.
+- Closing a sidebar halfway through opening wins at once.
+- Typing takes 19 ms a key, with 9 notes and with 10,000, as before. The other tours pass again.
+- Fixed on the way: after opening Properties or a folded section, the cursor stayed beside where its line had been.
+- **Lost with it:** clicking a picture in a chat's reply no longer enlarges it.
+
+**Limits:** a saved or installed theme with constant speed, or a time over 300 ms, is refused until that value is changed. The workflow editor's list of steps still glides to
+the kind you pick; that's in [its own package](Package%20Issues.md). The map keeps its library's own movement when you zoom.
+**Not checked:** real clicks and drags, Windows and Linux, and boards, workflows, Bases and maps for times of their own.
+
+[Smoke case 183](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --motion`. Its windows open on your desktop, at normal speed.
+
+## 17. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

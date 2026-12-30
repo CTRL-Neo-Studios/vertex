@@ -1,7 +1,7 @@
 /**
- * How Vertex moves: only what gets another place, so you don't lose it, and quicker than you'd notice. The time and the
- * curve are the theme's (`--vertex-pane-enter`, `--vertex-pane-ease`), nought under reduced motion. What is interrupted
- * goes on from where it's drawn. For the kernel and Vertex's own plugins; not part of the SDK.
+ * How Vertex moves: only what opens, and what makes way for something you drag, quicker than you'd notice. All else is at
+ * once. The time and the curve are the theme's (`--vertex-pane-enter`, `--vertex-pane-ease`), nought under reduced
+ * motion. For the kernel and Vertex's own plugins; not part of the SDK.
  */
 let timing: {duration: number, easing: string} | undefined
 /** Read once per task: every animation started would have the next read recalculate the page's styles. */
@@ -16,25 +16,26 @@ function theme() {
 /** Whether anything moves now: not under reduced motion, nor in a theme without it. */
 export const moves = () => theme().duration > 0
 
-const MOVING = 'vertex-moving', CUT = 'vertex-cut'
+const id = 'vertex-moving'
 
-export function stop(el: Element, ids = [MOVING, CUT]) {
-    for (const animation of el.getAnimations()) if (ids.includes(animation.id)) animation.cancel()
+/** Puts an element where it's going, at once. */
+export function stop(el: Element) {
+    for (const animation of el.getAnimations()) if (animation.id === id) animation.cancel()
 }
 
-/** Runs `frames`, in place of what `el` was doing under the same `id`. Nothing when nothing moves. */
-export function play(el: Element, frames: PropertyIndexedKeyframes, id = MOVING) {
-    stop(el, [id])
+/** Runs `frames`, in place of what `el` was doing. Nothing when nothing moves. */
+export function play(el: Element, frames: PropertyIndexedKeyframes) {
+    stop(el)
     return moves() ? el.animate(frames, {...theme(), id}) : undefined
 }
 
 /** How far along `animation` is, its curve included; `undefined` once it's over. */
-export const along = (animation: Animation | undefined) => animation?.effect?.getComputedTiming().progress ?? undefined
+const along = (animation: Animation | undefined) => animation?.effect?.getComputedTiming().progress ?? undefined
 
-/** Lights an element for a moment, to say "this". */
+/** Lights an element for half a second, to say "this". */
 export function lightUp(el: Element) {
-    const lit = {backgroundColor: 'color-mix(in oklab, var(--ui-primary) 24%, transparent)', borderRadius: '6px'}
-    el.animate([lit, {...lit, backgroundColor: 'transparent'}], {duration: 500, easing: 'ease-in'})
+    const lit = 'color-mix(in oklab, var(--ui-primary) 24%, transparent)'
+    el.animate({backgroundColor: [lit, lit], borderRadius: ['6px', '6px']}, 500)
 }
 
 let said: HTMLElement | undefined
@@ -63,65 +64,43 @@ export function rowsAt<K>(drawn: Iterable<readonly [K, HTMLElement]>): Rows<K> {
     }))
 }
 
-export interface Fold<K> {
-    /** What opens or closes: doing it again meanwhile turns the same movement around. */
+export interface Opening<K> {
+    /** What opens. More of its rows coming in later join the movement that's under way. */
     spot: K
     /** The rows drawn before (`rowsAt`), and those drawn now. */
     before: Rows<K>
     drawn: Iterable<readonly [K, HTMLElement]>
-    /** Where the content that opens or closes starts on screen, and how high it is, before and now. */
-    edge: readonly [number, number]
+    /** Where the content that opens starts on screen, and how high it was and is. */
+    edge: number
     height: readonly [number, number]
     /** The bottom of what's in view: nothing travels further than that. */
     floor: number
 }
 
 /**
- * Opens or closes part of a list whose rows are already at their new places: what's below slides there, and the part
- * itself is uncovered or covered by it. Only rows on screen move, so a long list costs as much as a short one.
- * `leave(el, top)` draws a row that's gone where it was, over the list; it's removed again here.
+ * Opens part of a list whose rows are already at their new places: what's below slides there, and the part itself is
+ * uncovered by it. Only rows on screen move, so a long list costs as much as a short one. Closing is at once: `stop` its rows.
+ * Gives one of the movements, all of which end together.
  */
-export function createFold<K>(leave: (el: HTMLElement, top: number) => HTMLElement | undefined) {
-    let running: {spot: K, from: number, to: number, animation: Animation} | undefined
-    let leaving: HTMLElement[] = []
-    return function fold({spot, before, drawn, edge, height, floor}: Fold<K>) {
-        const inView = (at: 0 | 1) => Math.min(height[at], Math.max(0, floor - edge[at]))
-        const done = running?.spot === spot ? along(running.animation) : undefined
-        const from = done === undefined ? inView(0) : running!.from + (running!.to - running!.from) * done, to = inView(1)
-        running = undefined
-        for (const el of leaving) el.remove()
-        leaving = []
+export function createUnfold<K>() {
+    let last: {spot: K, from: number, to: number, animation?: Animation} | undefined
+    return function unfold({spot, before, drawn, edge, height, floor}: Opening<K>) {
+        const inView = (height: number) => Math.min(height, Math.max(0, floor - edge))
+        const done = last?.spot === spot ? along(last.animation) : undefined
+        const from = done === undefined ? inView(height[0]) : last!.from + (last!.to - last!.from) * done, to = inView(height[1])
+        last = undefined
         const now = [...drawn]
         for (const [, el] of now) stop(el)
-        if (!moves()) return
-        const after = rowsAt(now)
-        const rise = edge[0] - edge[1], shift = rise + from - to
-        const started: (Animation | undefined)[] = []
-        const slide = (el: HTMLElement, start: number, end = 0) => {
-            const animation = Math.abs(start - end) < .5 ? undefined : play(el, {translate: [`0px ${start}px`, `0px ${end}px`]})
-            started.push(animation)
-            return animation
+        if (!moves() || from >= to) return
+        let animation: Animation | undefined
+        for (const [key, {el, top, height: own}] of rowsAt(now)) {
+            const was = before.get(key)
+            if (top < edge - 1) continue
+            // Cut off where the rows below are, all along.
+            if (top < edge + height[1] - 1) animation = play(el, {clipPath: [from, to].map(end => `inset(0px -100vw ${top + own - edge - end}px 0px)`)})
+            else if (was && was.top < floor) animation = play(el, {translate: [`0px ${was.top - top}px`, `0px ${top > floor ? was.top + to - from - top : 0}px`]})
         }
-        /** Covers a row up to where the rows below are, all along: what's past that is cut off. */
-        const cut = (el: HTMLElement, bottom: number) => play(el, {clipPath: [from, to].map(end => `inset(0px -100vw ${bottom - end}px 0px)`)}, CUT)
-        for (const [key, row] of after) {
-            const was = before.get(key), inside = row.top > edge[1] - 1 && row.top < edge[1] + height[1] - 1
-            if (inside) started.push(cut(row.el, row.top - edge[1] + row.height))
-            const start = was && was.top < floor ? was.top - row.top : inside || row.top < edge[1] ? rise : shift
-            slide(row.el, start, was && row.top > floor ? was.top - shift - row.top : 0)
-        }
-        for (const [key, was] of before) {
-            if (after.has(key) || was.top > floor || was.top + was.height < edge[0] + 1) continue
-            const el = leave(was.el, was.top)
-            if (!el) continue
-            leaving.push(el)
-            const inside = was.top < edge[0] + height[0] - 1
-            if (inside) cut(el, was.top - edge[0] + was.height)
-            const gone = slide(el, 0, inside ? -rise : -shift) ?? el.getAnimations()[0]
-            if (gone) gone.finished.then(() => el.remove(), () => {})
-            else el.remove()
-        }
-        const animation = started.find(started => started)
-        if (animation) running = {spot, from, to, animation}
+        last = {spot, from, to, animation}
+        return animation
     }
 }

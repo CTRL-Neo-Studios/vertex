@@ -87,7 +87,6 @@
     --desk-min: 240px;
     --side-limit: calc(100vw - 2 * var(--strip) - var(--desk-min));
     background: var(--ui-bg);
-    transition: background-color var(--vertex-pane-enter) var(--vertex-pane-ease);
 
     &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); --grip: 40px; }
     &[data-strip=true] { --strip: 2.75rem; --toggle: 0px; }
@@ -139,9 +138,6 @@
     & [data-part=bottom][data-open=false] { max-height: 0; }
     & [role=separator][inert] { visibility: hidden; }
     & [data-part=desk] > [data-slot=body] { background: var(--ui-bg); }
-    & [data-part=desk] > [data-slot=body], & [data-part=sheet] {
-        transition: border-radius var(--vertex-pane-enter) var(--vertex-pane-ease), box-shadow var(--vertex-pane-enter) var(--vertex-pane-ease);
-    }
     /* While the bottom panel shows, the page ends above it and the panel lies on the ground, as the sidebars do. */
     &[data-bottom] {
         & [data-part=desk] > [data-slot=body] { background: none; }

@@ -44,11 +44,11 @@ export default async function tabsTrial({pluginSession, editor, find, all, frame
         send(source, 'dragstart')
         send(target, 'dragover')
         await frame()
-        check(target.parentElement.dataset.drop === 'after' && order() === start, 'destination or premature move')
+        check(all('[data-tab]').some(el => el.style.translate) && order() === start, 'no room made or premature move')
         if (!cancel) send(target, 'drop')
         send(source, 'dragend')
         await frame()
-        check(!find('[data-part=tab][data-drop]'), 'stale tab drop')
+        check(all('[data-tab]').every(el => !el.style.translate), 'tabs left apart')
     }
     await drag(true)
     check(start === order(), 'cancel changed tab order')

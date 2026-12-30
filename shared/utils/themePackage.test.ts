@@ -26,7 +26,7 @@ describe('portable theme v1', () => {
         for (const changes of [
             {format: 'plugin'}, {packageVersion: 2}, {themeApi: '1'}, {source: 'https://invalid.test'}, {main: 'script.js'},
             {design: {version: 1}}, {design: {...design, version: 2}}, {design: {...design, workspace: 'home'}},
-            {design: {...design, type: {font: 'url(https://invalid.test)'}}}, {design: {...design, motion: {exit: 401}}},
+            {design: {...design, type: {font: 'url(https://invalid.test)'}}}, {design: {...design, motion: {exit: 301}}},
             {design: {...design, palette: {light: {surface: '#ffffff', ink: '#eeeeee'}}}},
             {snippets: [{...snippet, enabled: true}]}, {snippets: [snippet, {...snippet, css: 'body{}'}]},
             ...['a--b', 'A', 'a-', '-a', 'a.b', 'a/b', 'a'.repeat(65), ''].map(id => ({id})),

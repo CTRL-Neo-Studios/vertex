@@ -251,7 +251,6 @@ under Quick options for the Reading space control.
       "navigation": {"kind": "row", "items": ["tabs", "workspace", "tabs-menu"]},
       "tab": {"kind": "row", "items": ["title", "status", "icon", "close"]}
     },
-    "motion": {"feedback": 140, "enter": 260, "exit": 200, "ease": "ease-in-out"},
     "fields": [{"label": "Reading space", "target": "surfaces.density", "choices": ["regular", "roomy"]}]
   }
 }
@@ -356,7 +355,7 @@ Each top-level section can also be used on its own with `version`.
     "font": "Georgia", "mono": "IBM Plex Mono", "size": 1.125, "measure": 30, "lineHeight": 1.8,
     "code": {"dark": {"keyword": "#ecab74"}}
   },
-  "motion": {"feedback": 90, "enter": 180, "exit": 140, "ease": "ease-out"}
+  "motion": {"enter": 120, "ease": "ease-out"}
 }
 ```
 
@@ -383,8 +382,8 @@ redraw a canvas on changes **and reversions**. CSS consumers normally use the se
 | `editor.font`, `editor.mono`, `editor.size` | `editor-font`, `editor-mono`, `editor-size` | Independent local families, defaults Geist and Geist Mono. Size 0.875–1.75 rem, default responsive 0.9375–1 rem. |
 | `editor.measure`, `editor.lineHeight` | `measure`, `leading` | Maximum width 28–80 rem (41), unitless line height 1.3–2.2 (1.7). |
 | `editor.code.light` / `editor.code.dark` | `code-` followed by token | Optional `#RRGGBB` for `background`, `normal`, `comment`, `keyword`, `string`, `function`, `important`, `operator`, `property`, `punctuation`, `tag`, `value`. Omitted tokens keep the editor's syntax palette. |
-| `motion.feedback`, `motion.enter`, `motion.exit` | `feedback`, `pane-enter`, `pane-exit` | Integer 0–400 ms (120, 210, 165). Zero is immediate. System reduced motion wins. |
-| `motion.ease` | `pane-ease` | `standard` (default, cubic-bezier(.2,.78,.24,1)), `linear`, `ease-out`, `ease-in-out`. |
+| `motion.feedback`, `motion.enter`, `motion.exit` | `feedback`, `pane-enter`, `pane-exit` | Integer 0–300 ms (0, 80, 0). Zero is immediate; more than 300 is refused. `feedback`: colors, switches and arrows. `enter`: what opens in the window (panels, folders, folded sections, collapsibles), what parts around something dragged, and a message coming in. `exit`: a panel closing; everything else closes at once. System reduced motion wins. |
+| `motion.ease` | `pane-ease` | `standard` (default, cubic-bezier(.2,.78,.24,1)), `ease-out`, `ease-in-out`. |
 
 ### Layout and parts
 
@@ -403,8 +402,8 @@ redraw a canvas on changes **and reversions**. CSS consumers normally use the se
   `bottom`, `panel-button`, `workspace-switcher`, `tabs`, `tabs-menu`, `tab-list`, `tab`, `tab-icon`,
   `tab-title`, `tab-parent`, `tab-status`, `tab-close`. Optional or closed parts may be absent.
 - States: `workspace` has `data-rail="left|right"` only in rail mode. `tabs` has `data-orientation` horizontal
-  or vertical. `tab` exposes `data-active`, `data-dirty`, `data-failed` as `"true"` or `"false"` and `data-drop`
-  as `before` or `after` during reorder. Panel buttons use `aria-pressed`. `metadata` uses `aria-expanded`.
+  or vertical. `tab` exposes `data-active`, `data-dirty`, `data-failed` as `"true"` or `"false"`.
+  Panel buttons use `aria-pressed`. `metadata` uses `aria-expanded`.
   Interactive parts support `:focus-visible` and `:hover`; don't remove focus cues.
 
 If personal CSS hides the app, **View → Use Stock Appearance** bypasses it and the saved theme across

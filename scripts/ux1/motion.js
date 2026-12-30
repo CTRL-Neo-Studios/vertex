@@ -1,8 +1,12 @@
-// UX15: motion is quick enough not to be noticed. Nothing takes longer than 120 ms, only what gets another place moves, and
-// reduced motion moves nothing. Slowed down, no movement jumps when it starts or is turned around. Scratch profile only.
+// UX15: motion isn't noticed. What opens is still within 120 ms of the click and moves for no more than 80, never at a
+// constant speed; everything else is there at once. No element on any screen has a time of its own beyond that. What opens
+// or parts starts from where it was. Reduced motion moves nothing. Nothing is slowed down here: these windows can be seen.
+// Scratch profile only.
 import {foldEffect, foldable, unfoldEffect} from '@codemirror/language'
 import {commandHandlers} from '~/utils/commands'
 import {stateClient} from '~/utils/stateClient'
+
+const MOVES = 80, STILL = 120
 
 export default async function motion(helpers) {
     const {win, root, find, all, part, editor, frame, until, pause, shot, report, size, check, pluginSession, update, key} = helpers
@@ -11,74 +15,155 @@ export default async function motion(helpers) {
         await until(recent, 'Home')
         return recent().click()
     }
-    const pace = ms => {
-        root.style.setProperty('--vertex-pane-enter', `${ms}ms`)
-        root.style.setProperty('--vertex-pane-exit', `${ms}ms`)
-    }
-    const natural = () => { for (const name of ['enter', 'exit']) root.style.removeProperty(`--vertex-pane-${name}`) }
-    const box = el => el?.getBoundingClientRect()
-    const running = () => document.getAnimations().filter(a => a.playState === 'running' && !a.timeline?.source && Number.isFinite(a.effect.getComputedTiming().endTime))
+    const box = el => el.getBoundingClientRect()
+    const running = () => document.getAnimations().filter(a => a.playState === 'running' && !a.timeline?.source && Number.isFinite(a.effect.getComputedTiming().endTime) && !a.effect.target?.closest('.cm-cursorLayer'))
+    const nameOf = el => `${el.localName}${el.dataset?.part ? `[${el.dataset.part}]` : el.dataset?.slot ? `[${el.dataset.slot}]` : ''}.${String(el.className?.baseVal ?? el.className).slice(0, 40)}`
     const quiet = () => until(() => !running().length, 'everything at rest')
-    const press = (el, type = 'pointerdown') => {
+    const click = el => {
         const {left, top, width, height} = box(el)
-        el.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', clientX: left + width / 2, clientY: top + height / 2}))
+        el.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', clientX: left + width / 2, clientY: top + height / 2}))
+        el.click()
     }
-    const click = el => { press(el); el.click() }
+    const run = command => commandHandlers.value[command].run()
+    const median = list => Math.round([...list].sort((a, b) => a - b)[list.length >> 1])
     const failures = []
-    /** `act` starts, or turns around, a movement: at its very start, what `at` measures is still where it was. */
-    async function smooth(name, at, act) {
-        const before = at(), known = new Set(document.getAnimations())
-        act()
-        const fresh = () => document.getAnimations().filter(a => !known.has(a) && (a.id?.startsWith('vertex-') || a.animationName?.startsWith('vertex-')))
-        await until(() => fresh().length, `${name}: something moves`)
+
+    /** What's on screen at 16 x 12 points: which element, where, and its colours. */
+    const seen = () => Array.from({length: 192}, (_, i) => {
+        const el = document.elementFromPoint((i % 16 + .5) * innerWidth / 16, (Math.floor(i / 16) + .5) * innerHeight / 12)
+        if (!el) return
+        const {left, top, width, height} = box(el), {color, backgroundColor, opacity} = getComputedStyle(el)
+        return [el.localName, el.dataset.part, left | 0, top | 0, width | 0, height | 0, color, backgroundColor, opacity].join()
+    }).join('|')
+    const even = ({effect}) => effect.getTiming().easing === 'linear' && effect.getKeyframes().every(({easing}) => easing === 'linear')
+    const results = {}
+    /** `opens`: it may move, briefly. Anything else may not at all. */
+    async function measure(what, act, opens = false) {
+        await quiet()
+        await pause(120)
         await frame()
-        for (const animation of fresh()) animation.currentTime = 0
-        const after = at(), jumps = Object.keys(before).filter(id => id in after).map(id => [id, Math.round(Math.abs(after[id] - before[id]))]).sort((a, b) => b[1] - a[1])
-        const [worst] = jumps
-        await report({smooth: name, seen: jumps.length, worst: worst?.join(' ')})
-        if (!jumps.length || worst[1] > 5) failures.push(`${name}: ${worst?.join(' ') ?? 'nothing to see'}`)
+        let last = seen(), still = 0
+        const start = performance.now(), result = results[what] ??= {opens, times: [], moved: new Map()}
+        act()
+        while (performance.now() - start < 450) {
+            await frame()
+            const at = performance.now() - start, live = running(), look = seen()
+            for (const animation of live) {
+                const {animationName, transitionProperty, id, effect} = animation, name = `${animationName ?? transitionProperty ?? id} on ${nameOf(effect.target)}`
+                result.moved.set(name, effect.getComputedTiming().duration)
+                if (even(animation)) result.even = name
+            }
+            if (look !== last || live.length) still = at
+            last = look
+        }
+        result.times.push(still)
+    }
+    async function tell() {
+        const times = {}
+        for (const [what, {opens, times: list, moved, even}] of Object.entries(results)) {
+            if (even) failures.push(`${what}: constant speed, ${even}`)
+            times[what] = median(list)
+            const [worst] = [...moved].sort((a, b) => b[1] - a[1])
+            if (worst && worst[1] > (opens ? MOVES : 0)) failures.push(`${what}: ${worst.join(' ')}`)
+            if (opens && !worst) failures.push(`${what}: doesn't move`)
+            if (opens && times[what] > STILL) failures.push(`${what}: still after ${times[what]}`)
+        }
+        await report({window: win.label, still: times})
+    }
+
+    const longest = time => Math.max(...time.split(',').map(one => parseFloat(one) * (one.trim().endsWith('ms') ? 1 : 1000)))
+    const slow = new Map()
+    let looked = 0
+    const places = []
+    /** Every element's own times, and those of its ::before and ::after. */
+    async function audit(where) {
+        await quiet()
+        places.push(where)
+        const loose = document.getAnimations().find(({animationName, timeline}) => animationName?.startsWith('vertex-fade') && !(timeline instanceof ScrollTimeline))
+        if (loose) failures.push(`${where}: an edge fades by the clock on ${nameOf(loose.effect.target)}`)
+        for (const el of document.querySelectorAll('body, body :not(.cm-cursorLayer)')) for (const pseudo of [null, '::before', '::after']) {
+            const style = getComputedStyle(el, pseudo)
+            if (pseudo && style.content === 'none') continue
+            looked++
+            const opens = el.matches('[data-slot=content][data-state], [data-swipe-direction]') ? MOVES : 0
+            const waits = style.animationIterationCount === 'infinite' || style.animationName.includes('vertex-fade')
+            const changes = style.transitionProperty === 'none' ? 0 : longest(style.transitionDuration), moves = waits || style.animationName === 'none' ? 0 : longest(style.animationDuration)
+            if (changes > 0 || moves > opens) slow.set(`${nameOf(el)}${pseudo ?? ''} ${changes || moves}`, slow.get(`${nameOf(el)}${pseudo ?? ''} ${changes || moves}`) ?? where)
+        }
+    }
+    async function tellAudit() {
+        await report({window: win.label, places, looked, slow: [...slow].map(([what, where]) => `${where}: ${what}`).slice(0, 60)})
+        if (slow.size) failures.push(`${slow.size} elements with times of their own`)
     }
 
     if (win.label === 'settings') return settings()
     await until(() => pluginSession() && editor()?.state.doc.length && part('files')?.querySelector('li'), 'workspace')
-    const {tabs, index, session, files} = pluginSession()
+    const {tabs, index, session} = pluginSession()
     check(/\/vertex-ux\d+-[^/]+\/Estuary$/.test(session.rootPath), 'not the disposable vault')
-    await size(1100, 720)
+    await size(1240, 800)
     await document.fonts.ready
     await pause(600)
     const id = path => index.byPath(`${session.rootPath}/${path}`).uuid
-    const ferry = id('Drafts/The night ferry.md'), harbour = id('Places/North Harbour.md'), tide = id('Research/Tide tables.md'), winter = id('Drafts/Winter light.md')
+    const ferry = id('Drafts/The night ferry.md'), tide = id('Research/Tide tables.md'), winter = id('Drafts/Winter light.md')
+    const tab = uuid => find(`[data-tab="${uuid}"]`), row = uuid => part('files')?.querySelector(`li [data-id="${uuid}"]`)
+    const folder = () => row(id('Drafts')).closest('[role=treeitem]') ?? row(id('Drafts'))
+    const layer = () => all('[data-slot=content][role=dialog], [data-reka-popper-content-wrapper] > [data-state]').at(-1)
+    const view = name => find(`[data-panel-list=left] [aria-label="${name}"]`)
+    const palette = () => pluginSession().commands.list().find(command => command.id === 'palette:open').run()
+    const messages = () => all('[data-swipe-direction]')
+    const toast = await find('#__nuxt').__vue_app__.$nuxt.runWithContext(() => useToast())
+    const say = title => toast.add({title, color: 'success', icon: 'i-lucide-circle-check'})
+    const heading = () => {
+        const note = editor(), {doc} = note.state, line = [...Array(doc.lines).keys()].map(n => doc.line(n + 1)).find(({text}) => text === '## The crossing')
+        return foldable(note.state, line.from, line.to)
+    }
 
-    // Tabs
-    const tab = uuid => find(`[data-tab="${uuid}"]`)
-    const names = () => Object.fromEntries(all('[data-tab]').map(el => [el.dataset.tab.slice(0, 6), box(el).left]))
-    pace(1500)
-    await smooth('tab opens', names, () => { void tabs.open(winter) })
-    await pause(250)
-    await shot('motion-tab-opens')
-    await smooth('tab closes halfway', names, () => { void tabs.close(harbour) })
-    await quiet()
-    check(tabs.list().length === 3, 'a closed tab stayed')
-
-    // Dragging one: the others part, and nothing is reordered until it's dropped.
+    // What opens, and what parts, starts from where it was: held at its start, looked at, and finished.
+    async function smooth(name, at, act) {
+        await quiet()
+        const before = at()
+        act()
+        const ours = () => document.getAnimations().filter(({id}) => id === 'vertex-moving')
+        const hold = time => {
+            for (const animation of ours()) {
+                animation.pause()
+                animation.currentTime = time
+            }
+            return ours().length
+        }
+        await until(() => hold(0), `${name}: something moves`)
+        await frame()
+        hold(0)
+        const after = at(), jumps = Object.keys(before).filter(it => it in after).map(it => [it, Math.round(Math.abs(after[it] - before[it]))]).sort((a, b) => b[1] - a[1])
+        await report({smooth: name, seen: jumps.length, worst: jumps[0]?.join(' ')})
+        if (!jumps.length || jumps[0][1] > 5) failures.push(`${name}: jumps ${jumps[0]?.join(' ') ?? 'nothing to see'}`)
+        hold(16)
+        await shot(`motion-${name.replaceAll(' ', '-')}`)
+        for (const animation of ours()) animation.finish()
+        await frame()
+    }
     const send = (el, type, x, y, dataTransfer) => el.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer, clientX: x, clientY: y}))
+    await tabs.open(tide)
+    await tabs.open(winter)
+    await tabs.open(ferry)
+    await until(() => editor()?.state.doc.length > 1000, 'the long note')
+    await quiet()
     const list = () => part('tab-list'), order = () => tabs.list().map(tab => tab.id).join()
     {
-        const first = all('[data-tab]')[0], last = all('[data-tab]').at(-1), data = new DataTransfer(), was = order(), y = box(first).top + 10
-        const x = box(last).right - 8
+        const names = () => Object.fromEntries(all('[data-tab]').slice(1).map(el => [el.dataset.tab.slice(0, 6), box(el).left]))
+        const first = all('[data-tab]')[0], last = all('[data-tab]').at(-1), data = new DataTransfer(), was = order(), y = box(first).top + 10, x = box(last).right - 8
         send(first.querySelector('button'), 'dragstart', box(first).left + 20, y, data)
         await pause(50)
         check(getComputedStyle(first).opacity === '0', 'the dragged tab still shows in its place')
         await smooth('tabs part', names, () => send(last, 'dragover', x, y, data))
-        await quiet()
-        check(order() === was && box(last).left < box(first).left + box(first).width + 40 + box(last).width, 'dragging reordered the tabs')
-        await shot('motion-tab-drag')
+        check(order() === was, 'dragging reordered the tabs')
         send(list(), 'drop', x, y, data)
         send(first.querySelector('button'), 'dragend', x, y, data)
-        await quiet()
+        await frame()
+        await frame()
+        check(!running().length && all('[data-tab]').every(el => !el.style.translate), 'the dropped tab isn\'t just there')
         check(order() !== was && order().endsWith(was.split(',')[0]), `dropped at ${order()}, from ${was}`)
-        const back = order(), moved = all('[data-tab]').at(-1)
-        const again = new DataTransfer()
+        const back = order(), moved = all('[data-tab]').at(-1), again = new DataTransfer()
         send(moved.querySelector('button'), 'dragstart', box(moved).left + 20, y, again)
         await pause(50)
         send(list(), 'dragover', box(all('[data-tab]')[0]).left + 5, y, again)
@@ -88,167 +173,224 @@ export default async function motion(helpers) {
         await quiet()
         check(order() === back && all('[data-tab]').every(el => !el.style.translate), 'giving up a drag left the tabs apart')
     }
-
-    // Files: rows are drawn again wherever they move, so they're found by name.
-    const tree = () => part('files'), row = uuid => tree().querySelector(`li [data-id="${uuid}"]`)
-    const rows = () => Object.fromEntries([...tree().querySelectorAll('li [data-id]')].map(el => [index.byUuid(el.dataset.id)?.fileName, box(el.closest('li')).top]))
-    const drafts = id('Drafts'), folder = () => row(drafts).closest('[role=treeitem]') ?? row(drafts)
-    await smooth('folder closes', () => { const {['Places']: a, ['Research']: b} = rows(); return {a, b} }, () => folder().click())
-    await pause(200)
-    await shot('motion-folder')
-    await smooth('folder turns', () => { const {['Places']: a, ['Research']: b} = rows(); return {a, b} }, () => folder().click())
-    await quiet()
-    check(row(winter) && !all('[data-part=files]')[1].childElementCount, 'folder left open or something behind')
     {
+        const slots = () => all('[data-panel-list=left] [data-panel-slot]'), [first, , third] = slots(), data = new DataTransfer(), labels = () => slots().map(el => el.ariaLabel).join(), before = labels(), at = box(third)
+        send(first, 'dragstart', box(first).left + 8, box(first).top + 8, data)
+        await pause(50)
+        await smooth('buttons part', () => Object.fromEntries(slots().filter(el => el !== first).map(el => [el.ariaLabel, box(el).left + box(el).top * 1000])), () => send(third, 'dragover', at.right - 3, at.top + 8, data))
+        send(third, 'drop', at.right - 3, at.top + 8, data)
+        send(first, 'dragend', at.right - 3, at.top + 8, data)
+        await until(() => labels() !== before, 'buttons rearranged')
+        await frame()
+        check(!running().length && slots().every(el => !el.style.order && !('lifted' in el.dataset)), 'a drag left its order behind')
+    }
+    {
+        const below = () => Object.fromEntries(['Places', 'Research'].map(name => [name, box(row(id(name)).closest('li')).top]))
+        folder().click()
+        await until(() => !row(winter), 'folder closed')
+        await smooth('folder opens', below, () => folder().click())
+        check(row(winter), 'folder left closed')
+        const lines = names => Object.fromEntries([...editor().contentDOM.children].filter(el => names.some(name => el.innerText.startsWith(name))).map(el => [el.innerText.slice(0, 9), box(el).top]))
+        const range = heading()
+        check(range, 'nothing to fold')
+        editor().dispatch({effects: foldEffect.of(range)})
+        await pause(100)
+        await smooth('section opens', () => lines(['The crossing', 'Soundings']), () => editor().dispatch({effects: unfoldEffect.of(range)}))
+        await smooth('properties open', () => lines(['The crossing']), () => part('metadata').click())
+        part('metadata').click()
+    }
+    {
+        // Moving a file: its row is where it went, and nothing slides.
         const data = new DataTransfer(), from = row(winter), to = row(id('Places')), grab = from.querySelector('[data-grab]'), y = box(to).top + 8
         send(grab, 'dragstart', box(from).left + 40, box(from).top + 8, data)
         send(to, 'dragover', box(to).left + 40, y, data)
         send(to, 'drop', box(to).left + 40, y, data)
         send(grab, 'dragend', box(to).left + 40, y, data)
-        await until(() => index.byPath(`${session.rootPath}/Places/Winter light.md`) && row(winter), 'moved file drawn')
-        await pause(200)
-        await shot('motion-drop')
-        check(running().length, 'the rows don\'t part for the dropped file')
-        await quiet()
+        const slid = new Set(), look = () => { for (const {id, animationName, transitionProperty, effect} of running()) if (!effect.target.closest('[data-swipe-direction]')) slid.add(`${id || animationName || transitionProperty} on ${nameOf(effect.target)}`) }
+        await until(() => { look(); return index.byPath(`${session.rootPath}/Places/Winter light.md`) && row(winter) }, 'moved file drawn')
+        await frame()
+        look()
+        check(!slid.size, `a dropped file moves ${[...slid].slice(0, 5).join('; ')}`)
+        for (const message of messages()) message.querySelector('[data-slot=close]').click()
+        await until(() => !messages().length, 'no message left')
     }
 
-    // Panels
-    const view = name => find(`[data-panel-list=left] [aria-label="${name}"]`)
-    const names2 = () => Object.fromEntries(all('[data-panel-list=left] [data-panel-slot]').map(el => [el.ariaLabel, box(el).left + box(el).top * 1000]))
-    {
-        const buttons = all('[data-panel-list=left] [data-panel-slot]'), [first, , third] = buttons, data = new DataTransfer(), before = buttons.map(el => el.ariaLabel).join()
-        const at = box(third)
-        send(first, 'dragstart', box(first).left + 8, box(first).top + 8, data)
-        await pause(50)
-        await smooth('buttons part', () => { const rest = names2(); delete rest[first.ariaLabel]; return rest }, () => send(third, 'dragover', at.right - 3, at.top + 8, data))
-        await quiet()
-        await shot('motion-buttons')
-        send(third, 'drop', at.right - 3, at.top + 8, data)
-        send(first, 'dragend', at.right - 3, at.top + 8, data)
-        const labels = () => all('[data-panel-list=left] [data-panel-slot]').map(el => el.ariaLabel).join()
-        await until(() => labels() !== before, 'buttons rearranged')
-        await quiet()
-        check(all('[data-panel-list=left] [data-panel-slot]').every(el => !el.style.order && !('lifted' in el.dataset)), 'a drag left its order behind')
-        await report({buttons: [before, labels()]})
-    }
+    // Closing halfway through opening wins at once.
+    run('view.toggleLeftPanel')
+    await until(() => !part('left'), 'closed sidebar')
+    run('view.toggleLeftPanel')
+    await until(() => part('left') && running().length, 'opening sidebar')
+    run('view.toggleLeftPanel')
+    await frame()
+    await frame()
+    check(!part('left') && !running().length, 'closing waited for opening')
+    run('view.toggleLeftPanel')
+    await until(() => row(tide), 'files again')
 
-    // The note
-    await tabs.open(ferry)
-    await until(() => editor()?.state.doc.length > 1000, 'the long note')
-    await quiet()
-    if (part('bottom')) commandHandlers.value['view.toggleBottomPanel'].run()
-    await until(() => !part('bottom'), 'room for the note')
-    await quiet()
-    const note = editor(), {doc} = note.state, line = [...Array(doc.lines).keys()].map(n => doc.line(n + 1)).find(({text}) => text === '## The crossing')
-    const range = foldable(note.state, line.from, line.to)
-    const heads = () => Object.fromEntries([...note.contentDOM.children].filter(el => el.innerText.startsWith('Soundings') || el.innerText.startsWith('The crossing')).map(el => [el.innerText.slice(0, 9), box(el).top]))
-    check(range, 'nothing to fold')
-    await smooth('fold closes', heads, () => note.dispatch({effects: foldEffect.of(range)}))
-    await pause(200)
-    await shot('motion-fold')
-    await smooth('fold turns', heads, () => note.dispatch({effects: unfoldEffect.of(range)}))
-    await quiet()
-    check(!note.dom.querySelector('.cm-scroller[inert]')?.innerText, 'folded lines left behind')
-    await smooth('properties open', () => { const {['The cross']: a} = heads(); return {a} }, () => part('metadata').click())
-    await pause(200)
-    await shot('motion-properties')
-    await quiet()
+    // As it really is, from the click until nothing changes any more.
+    const other = part('bottom') ? [] : [run('view.toggleBottomPanel')]
+    await pause(300)
+    for (let round = 0; round < 3; round++) {
+        await measure('Go to a tab', () => tab(tide).querySelector('button').click())
+        await measure('Go to a long note\'s tab', () => tab(ferry).querySelector('button').click())
+        await measure('Close a tab', () => { void tabs.close(winter) })
+        await measure('Open a file', () => { void tabs.open(winter) })
+        await tabs.open(ferry)
+        await measure('Close a folder', () => folder().click())
+        await measure('Open a folder', () => folder().click(), true)
+        await measure('Close a sidebar', () => run('view.toggleLeftPanel'))
+        await measure('Open a sidebar', () => run('view.toggleLeftPanel'), true)
+        await measure('Close the bottom panel', () => run('view.toggleBottomPanel'))
+        const range = heading()
+        await measure('Fold a section', () => editor().dispatch({effects: foldEffect.of(range)}))
+        await measure('Unfold a section', () => editor().dispatch({effects: unfoldEffect.of(range)}), true)
+        await measure('Open Properties', () => part('metadata').click(), true)
+        await measure('Close Properties', () => part('metadata').click())
+        await measure('Open the bottom panel', () => run('view.toggleBottomPanel'), true)
+        await measure('Another panel view', () => view('Chats').click())
+        await measure('And back', () => view('Files').click())
+        await measure('Open a menu', () => click(part('tabs-menu')))
+        check(layer(), 'no menu')
+        await measure('Close a menu', () => key('Escape'))
+        check(!layer(), 'the menu stayed')
+        await measure('Open a dialog', () => run('file.newNote'))
+        check(layer(), 'no dialog')
+        await measure('Close a dialog', () => key('Escape'))
+        check(!layer(), 'the dialog stayed')
+        await measure('Open the palette', palette)
+        await measure('Close the palette', () => key('Escape'))
+        await measure('Reading mode', () => part('reading').click())
+        await measure('Back to writing', () => part('reading').click())
+        await measure('A message comes', () => say(`Estuary ${round}`), true)
+        check(messages().length === 1, 'no message')
+        await measure('And goes', () => messages()[0].querySelector('[data-slot=close]').click())
+        check(!messages().length, 'the message stayed')
+    }
+    // The cursor is drawn where its line ends up, not where it set out from.
+    const soundings = editor().state.doc.toString().indexOf('## Soundings'), range = heading()
+    editor().dispatch({selection: {anchor: soundings}})
+    for (const [what, open, close] of [
+        ['Properties', () => part('metadata').click(), () => part('metadata').click()],
+        ['a section', () => editor().dispatch({effects: unfoldEffect.of(range)}), () => editor().dispatch({effects: foldEffect.of(range)})],
+    ]) {
+        const off = () => parseFloat(find('.cm-cursorLayer .cm-cursor-primary').style.top) - editor().coordsAtPos(soundings).top
+        if (what === 'a section') close()
+        await pause(250)
+        const before = off()
+        open()
+        await pause(250)
+        const by = Math.round(off() - before)
+        await report({cursorOff: what, by})
+        if (by) failures.push(`${what}: the cursor is ${by} px off its line`)
+        if (what === 'Properties') close()
+        await pause(250)
+    }
+    for (const mode of ['light', 'dark', 'light', 'dark']) await measure('Day or night', () => { void update(settings => { settings.themeConfig.colorMode = mode }) })
+    await tell()
+
+    // Every element, on every kind of screen.
+    await audit('a note')
     part('metadata').click()
-    await quiet()
-    // As it really is: everything at its own pace.
-    natural()
-    let longest = ['nothing', 0]
-    const time = async (name, act, ms = 250) => {
-        act()
-        const from = performance.now()
-        while (performance.now() - from < ms) {
-            for (const {animationName, transitionProperty, id: own, effect} of running()) {
-                const {duration, delay} = effect.getComputedTiming()
-                if (duration > longest[1] && !(effect.target.closest?.('.cm-cursorLayer'))) longest = [`${name}: ${animationName ?? transitionProperty ?? own} on ${effect.target.dataset?.part ?? effect.target.dataset?.slot ?? effect.target.className}`, duration + delay]
-            }
-            await frame()
-        }
+    await audit('properties')
+    part('metadata').click()
+    for (const button of all('[data-panel-list] [data-part=panel-button]').map(el => el.ariaLabel)) {
+        find(`[data-panel-list] [data-part=panel-button][aria-label="${button}"]`)?.click()
+        await pause(400)
+        await audit(`panel ${button}`)
     }
-    const layer = () => all('[data-slot=content][data-state], [data-reka-popper-content-wrapper] > [data-state]').at(-1)
-    const moving = () => running().filter(({effect}) => effect.getKeyframes().some(({translate, scale, clipPath, transform}) => translate || scale || clipPath || transform)).length
-    await time('go to a tab', () => tab(tide).querySelector('button').click())
-    await time('go back', () => tab(ferry).querySelector('button').click())
-    await time('close a folder', () => folder().click())
-    await time('open a folder', () => folder().click())
-    await time('close a panel', () => commandHandlers.value['view.toggleLeftPanel'].run())
-    await time('open a panel', () => commandHandlers.value['view.toggleLeftPanel'].run())
-    await time('open a menu', () => click(part('tabs-menu')))
-    check(layer(), 'no menu')
-    await time('close a menu', () => key('Escape'))
-    check(!layer(), 'the menu stayed')
-    await time('open a dialog', () => commandHandlers.value['file.newNote'].run())
-    check(layer(), 'no dialog')
-    await time('close a dialog', () => key('Escape'))
-    check(!layer(), 'the dialog stayed')
-    await time('read', () => part('reading').click())
-    await time('write', () => part('reading').click())
-    pluginSession().commands.list().find(command => command.id === 'palette:open').run()
-    await until(() => find('[data-part=palette] input') === document.activeElement, 'palette')
-    check(getComputedStyle(layer()).opacity === '1' && !running().some(({effect}) => layer().contains(effect.target) && effect.target === layer()), 'the palette isn\'t just there')
-    await shot('motion-palette')
+    const kinds = new Map(index.files().filter(file => !file.isFolder).map(file => [file.fullPath.split('.').at(-1), file]))
+    for (const [kind, file] of kinds) {
+        await tabs.open(file.uuid)
+        await pause(700)
+        await audit(`a ${kind} file`)
+    }
+    await tabs.open(ferry)
+    await until(() => editor()?.state.doc.length > 1000, 'the note again')
+    click(part('tabs-menu'))
+    await until(layer, 'menu')
+    await audit('a menu')
     key('Escape')
-    await frame()
-    await frame()
-    check(!find('[data-part=palette]'), 'the palette takes its time to go')
-    await report({longest})
-    check(longest[1] <= 120, `slow: ${longest.join(' ')}`)
+    run('file.newNote')
+    await until(layer, 'dialog')
+    await audit('a dialog')
+    key('Escape')
+    await until(() => !layer(), 'dialog gone')
+    palette()
+    await until(() => find('[data-part=palette] input') === document.activeElement, 'palette')
+    await audit('the palette')
+    key('Escape')
+    say('Estuary')
+    await until(() => messages().length, 'message')
+    await audit('a message')
+    messages()[0].querySelector('[data-slot=close]').click()
+    await tellAudit()
 
     // Signs are there at once, and still.
-    commandHandlers.value['file.save'].run()
+    run('file.save')
     await until(() => tab(ferry).dataset.saved === 'true', 'saved sign')
-    await pause(100)
     await shot('motion-saved')
     await until(() => tab(ferry).dataset.saved === 'false', 'saved sign gone')
 
     // Reduced: the same result, at once.
+    pluginSession().views.show('files')
+    await until(() => row(tide), 'Files')
+    await quiet()
     root.setAttribute('data-reduce', '')
-    await frame()
-    folder().click()
-    await frame()
-    await frame()
-    check(!moving() && !row(winter)?.isConnected, `reduced motion still moves ${moving()}`)
-    folder().click()
-    click(part('tabs-menu'))
-    await until(layer, 'menu')
-    check(getComputedStyle(layer()).opacity === '1', 'reduced menu fades')
+    if (row(id('Places/Winter light.md'))) row(id('Places')).click()
+    for (const [what, act] of Object.entries({
+        'a folder': () => folder().click(), 'a folder again': () => folder().click(), 'a sidebar': () => run('view.toggleRightPanel'), 'Properties': () => part('metadata').click(),
+        'a message': () => say('Estuary'), 'a menu': () => click(part('tabs-menu')),
+    })) {
+        await frame()
+        act()
+        await frame()
+        await frame()
+        check(!running().length, `reduced motion still moves ${what}: ${running().map(({effect}) => nameOf(effect.target))}`)
+    }
     key('Escape')
-    await until(() => !layer(), 'reduced menu gone')
     root.removeAttribute('data-reduce')
 
-    await report({failures})
-    check(!failures.length, `jumps: ${failures.join('; ')}`)
-    const done = new Promise(resolve => { void stateClientSettings(resolve) })
-    commandHandlers.value['app.settings'].run()
-    await done
+    run('app.settings')
+    for (const from = performance.now(); (await stateClient.getSettings()).themeConfig?.colorMode !== 'light';) {
+        check(performance.now() - from < 90000, 'Settings never finished')
+        await pause(500)
+    }
     await until(() => !root.classList.contains('dark'), 'day here too')
     await pause(300)
     await shot('motion-day')
+    await report({failures})
+    check(!failures.length, failures.join('; '))
     await report({finished: true})
     return stateClient.quit()
 
-    /** Settings has done its part once it's day. */
-    async function stateClientSettings(resolve) {
-        await until(async () => (await stateClient.getSettings()).themeConfig?.colorMode === 'light', 'Settings done')
-        resolve()
-    }
-
+    /** Measures and audits Settings, then says it's done by making it day. */
     async function settings() {
         const link = path => all('[data-settings-nav] a').find(a => a.pathname === path)
         await until(() => link('/settings/view'), 'Settings')
-        link('/settings/view').click()
-        await until(() => find('[role=switch]'), 'a switch')
-        await size(900, 700)
-        await pause(300)
-        const button = find('[role=switch]'), dot = button.firstElementChild
-        const slow = [button, dot].map(el => Math.max(...getComputedStyle(el).transitionDuration.split(',').map(time => parseFloat(time) * (time.trim().endsWith('ms') ? 1 : 1000))))
-        await report({switch: slow})
-        check(Math.max(...slow) <= 120, `slow switch: ${slow}`)
+        await size(1000, 750)
+        await pause(700)
+        for (let round = 0; round < 3; round++) {
+            await measure('Another page', () => link('/settings/view').click())
+            await measure('A switch', () => find('[role=switch]').click())
+            await measure('And back', () => find('[role=switch]').click())
+            await measure('The Theme page', () => link('/settings/theme').click())
+        }
+        await tell()
+        for (const path of all('[data-settings-nav] a').map(a => a.pathname)) {
+            link(path)?.click()
+            await pause(500)
+            await audit(path)
+            const menu = all('main [aria-haspopup=listbox], main [aria-haspopup=menu]').find(el => !el.disabled && el.offsetHeight)
+            if (!menu) continue
+            click(menu)
+            await pause(150)
+            await audit(`${path}, a menu`)
+            key('Escape')
+            await pause(50)
+        }
+        await tellAudit()
+        await report({settingsFailures: failures})
+        check(!failures.length, failures.join('; '))
         await update(settings => { settings.themeConfig.colorMode = 'light' })
-        await until(() => !root.classList.contains('dark'), 'day')
     }
 }

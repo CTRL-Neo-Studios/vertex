@@ -1,5 +1,6 @@
 import {EditorView} from '@codemirror/view'
 import type {SessionContext} from '#shared/plugin/api'
+import {lightUp} from '#shared/plugin/motion'
 import {lineNow, type Passage} from './passages'
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
@@ -32,5 +33,5 @@ export async function jumpTo(session: SessionContext, uuid: string, passage: Pas
     await frame()
     const {node} = view.domAtPos(at)
     const lit = (node instanceof Element ? node : node.parentElement)?.closest('.cm-line')
-    lit?.animate([{backgroundColor: 'color-mix(in oklab, var(--ui-primary) 24%, transparent)', borderRadius: '6px'}, {backgroundColor: 'transparent', borderRadius: '6px'}], {duration: 500, easing: 'ease-in'})
+    if (lit) lightUp(lit)
 }

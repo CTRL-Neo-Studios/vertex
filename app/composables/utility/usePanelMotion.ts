@@ -86,7 +86,8 @@ export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaSta
         }
         const animate = !!pluginSession() && reduced.value !== 'reduce'
             && changed.some(area => durationOf(area) > 0)
-        if (animate) for (const area of changed) present[area] = true
+        // One that closes at once doesn't wait for another that opens.
+        if (animate) for (const area of changed) if (durationOf(area) > 0) present[area] = true
         await nextTick()
         if (current !== generation) return
         if (closing) {

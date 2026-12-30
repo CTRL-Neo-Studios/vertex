@@ -25,7 +25,7 @@ const open = defineModel('open', {type: Boolean, default: undefined})
                     class="flex items-center justify-center size-3.5 rounded bg-elevated transition-colors group-hover/collapsible:bg-accented">
                     <UIcon
                         name="i-lucide-chevron-right"
-                        class="size-2.5 text-muted transition-transform duration-(--vertex-pane-enter) group-data-[state=open]/collapsible:rotate-90"
+                        class="size-2.5 text-muted transition-transform group-data-[state=open]/collapsible:rotate-90"
                     />
                 </div>
                 <span class="text-xs font-medium text-highlighted tracking-tight">{{ label }}</span>

@@ -111,7 +111,8 @@ useEventListener(window, 'drop', (event: DragEvent) => {
 </script>
 
 <template>
-    <UTheme :props="overlayProps">
+    <!-- No countdown running along a message, and no picture springing open in a chat's reply. -->
+    <UTheme :props="{...overlayProps, toaster: {progress: false}, prose: {img: {zoom: false}}}">
         <UApp>
             <NuxtLayout>
                 <NuxtPage/>

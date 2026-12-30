@@ -79,7 +79,7 @@ function toggleProperties() {
     const input = propertiesOpen.value && propertyDraft()
     if (input) return input.focus()
     const view = editorView.value, panel = view?.dom.querySelector<HTMLElement>('.cm-properties-widget')
-    if (view && panel) foldPart(view, panel)
+    if (view && panel) foldPart(view, panel, !propertiesOpen.value)
     propertiesOpen.value = !propertiesOpen.value
 }
 
@@ -334,39 +334,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     font-weight: 400;
     letter-spacing: -.008em;
 }
-.markdown-editor :deep(.cm-heading) { line-height: 1.25 !important; font-weight: 580; letter-spacing: -.022em; }
-.markdown-editor :deep(.cm-heading-1) { font-size: clamp(1.625rem, 5cqw, 2.25rem) !important; font-weight: 620; letter-spacing: -.038em; }
-.markdown-editor :deep(.cm-heading-2) { font-size: 1.375rem !important; }
-.markdown-editor :deep(.cm-heading-3) { font-size: 1.1875rem !important; }
-.markdown-editor :deep(.cm-heading-4) { font-size: 1.0625rem !important; }
-.markdown-editor :deep(.cm-content .cm-line:has(.cm-heading)) { padding-block: .35em 0; scroll-margin-top: 1rem; }
-.markdown-editor :deep(.cm-content .cm-line:has(.cm-heading-1)) { padding-top: 0; }
-/* No margin: CodeMirror doesn't see one under a widget, so the arrows below would sit that much too high. */
-.markdown-editor :deep(.cm-properties) { padding: 4px 0 20px; }
 .markdown-editor :deep(.cm-properties [data-slot=root]:not(:focus-within, :hover)) { box-shadow: none; }
-.markdown-editor :deep(.cm-property-key input), .markdown-editor :deep(.cm-properties-actions button) { color: var(--vertex-hint); font-size: 13px; }
-.markdown-editor :deep(.cm-property-icon) { width: 21px; }
-
-.markdown-editor :deep(:is(.cm-link, .cm-clickable-link)) {
-    overflow-wrap: anywhere;
-    text-underline-offset: .16em;
-    text-decoration-thickness: 1px;
-}
-.markdown-editor :deep(.cm-embed-widget) { max-inline-size: 100%; overflow: auto; padding-block: .5rem; }
-.markdown-editor :deep(.cm-codeblock-flair-container) { max-width: calc(100% - 1rem); }
-.markdown-editor :deep(.cm-codeblock-copy-button) { max-width: 100%; overflow: hidden; white-space: nowrap; }
-.markdown-editor :deep(.cm-line-codeblock-begin:has(.cm-codeblock-flair-container)) { min-height: 2rem; }
+.markdown-editor :deep(.cm-property-key input), .markdown-editor :deep(.cm-properties-actions button) { color: var(--vertex-hint); }
 </style>
 
 <style>
-/* Reka portals these outside the sheet. Scroll on the available side instead of crossing the selection. */
-.cm-slash-menu, .cm-link-suggest, .cm-selection-toolbar {
-    max-width: var(--reka-popover-content-available-width);
-    overflow: auto;
-}
-.cm-slash-menu { max-height: min(16rem, var(--reka-popover-content-available-height)); }
-.cm-link-suggest { max-height: min(15rem, var(--reka-popover-content-available-height)); }
-.cm-selection-toolbar { max-height: var(--reka-popover-content-available-height); }
+/* Reka portals these outside the sheet. */
 body:has(.markdown-editor[data-composing=true]) [data-reka-popper-content-wrapper]:has(.cm-slash-menu, .cm-link-suggest, .cm-selection-toolbar) {
     visibility: hidden;
     pointer-events: none;

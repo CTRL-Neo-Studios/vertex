@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {withAt, withoutAt} from '#shared/utils/settings/paths'
 import {stockDesign} from '#shared/utils/appearance'
-import {stockPreset, themeChoices, themeSchema, type ThemePreset} from '#shared/utils/themePreset'
+import {MAX_MOTION, stockPreset, themeChoices, themeSchema, type ThemePreset} from '#shared/utils/themePreset'
 
 /** Everything a theme sets, as settings groups. An incomplete colour or name stays in its field, never in the theme. */
 const model = defineModel<ThemePreset>({required: true})
@@ -46,7 +46,7 @@ const numbers = computed(() => {
         ui: [row('type.size', type?.size, 1, .875, 1.25, .025)],
         shape: [row('surfaces.radius', surfaces?.radius, fonts.roundedRadius, 0, 2, .125), row('surfaces.sheetRadius', surfaces?.sheetRadius, stock.surfaces.sheetRadius, 0, 28, 1),
             row('surfaces.inset', surfaces?.inset, stock.surfaces.inset, 0, 20, 1)],
-        motion: (['feedback', 'enter', 'exit'] as const).map(key => row(`motion.${key}`, motion?.[key], stock.motion[key], 0, 400, 1)),
+        motion: (['feedback', 'enter', 'exit'] as const).map(key => row(`motion.${key}`, motion?.[key], stock.motion[key], 0, MAX_MOTION, 1)),
     }
 })
 </script>

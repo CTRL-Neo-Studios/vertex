@@ -129,8 +129,8 @@ const status = computed(() => {
         :title="t('plugins.palette.search')"
         :transition="false"
         :ui="{
-            overlay: 'transition-none! animate-none! bg-black/18',
-            content: 'transition-none! animate-none! top-[min(92px,12dvh)] sm:max-h-none translate-y-0 max-w-[620px] rounded-none bg-transparent shadow-none ring-0 divide-y-0 overflow-visible',
+            overlay: 'bg-black/18',
+            content: 'top-[min(92px,12dvh)] sm:max-h-none translate-y-0 max-w-[620px] rounded-none bg-transparent shadow-none ring-0 divide-y-0 overflow-visible',
         }"
     >
         <template #content>

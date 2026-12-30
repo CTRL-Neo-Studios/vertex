@@ -112,7 +112,6 @@ watch([at, shown], async () => {
 <template>
     <Teleport to="body">
         <!-- The window behind the list is lightly blurred and dimmed while switching. -->
-        <Transition enter-active-class="transition" leave-active-class="transition" enter-from-class="opacity-0" leave-to-class="opacity-0">
         <div v-if="shown" data-tab-switcher class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none bg-default/20 backdrop-blur-xs">
             <div
                 ref="listRef"
@@ -135,6 +134,5 @@ watch([at, shown], async () => {
                 </div>
             </div>
         </div>
-        </Transition>
     </Teleport>
 </template>

@@ -150,14 +150,10 @@ async function close(id: string) {
 
 // Never reorder the strip on hover: that would draw the dragged tab again and end its drag. The others only move aside.
 let source: string | undefined, to = -1
-/** Where in the tab it's held, so it's let go of where its picture is. */
-let grab = {x: 0, y: 0}
 const lifted = ref<string>()
 function start(event: DragEvent, id: string) {
     if (!event.dataTransfer) return
     source = id
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    grab = {x: event.clientX - box.left, y: event.clientY - box.top}
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData(TAB_DRAG, id)
     // Drawing the places to drop it in the same task would end the drag it just started.
@@ -189,7 +185,7 @@ function finish(event: DragEvent) {
     event.preventDefault()
     const from = items.value.findIndex(item => item.id === source), destination = to
     if (from >= 0 && from !== destination) {
-        motion.drop(source, event.clientX - grab.x, event.clientY - grab.y)
+        motion.drop()
         moveShown(from, destination)
     }
     cancel()

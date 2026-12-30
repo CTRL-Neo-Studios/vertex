@@ -124,9 +124,13 @@ function select(id: string, e: MouseEvent | KeyboardEvent) {
 }
 
 const treeRef = useTemplateRef<{ $el: HTMLElement }>('treeRef')
-const motion = useTreeMotion(() => treeRef.value?.$el, useTemplateRef<HTMLElement>('leaving'))
+const folding = useTreeMotion(() => treeRef.value?.$el)
+/** You open or close folders. What a new tab or a drop opens is there at once. */
+function setExpanded(ids: string[]) {
+    folding(ids.filter(id => !expandedFolders.value.includes(id)))
+    expandedFolders.value = ids
+}
 watch(expandedFolders, (next, old) => {
-    motion.folding([...next.filter(id => !old.includes(id)), ...old.filter(id => !next.includes(id))])
     if (wanted.value.size && old.some(id => !next.includes(id))) wanted.value = selected.value
 })
 
@@ -462,7 +466,7 @@ function openLater(id: string | undefined) {
     clearTimeout(opening?.timer)
     opening = undefined
     if (!id || !byUuid(id)?.isFolder || expandedFolders.value.includes(id)) return
-    opening = {id, timer: setTimeout(() => { expandedFolders.value = [...expandedFolders.value, id] }, 600)}
+    opening = {id, timer: setTimeout(() => setExpanded([...expandedFolders.value, id]), 600)}
 }
 
 function onDragStart(event: DragEvent) {
@@ -507,10 +511,8 @@ async function onDrop(event: DragEvent) {
     if (!drop) return
     event.preventDefault()
     if (drop.mode === 'none') return
-    const landed = motion.dropping(drop.mode === 'move' ? [...selected.value] : [], event.clientY)
     const made = await files.importDrop(event.dataTransfer!, drop.dest, {copy: drop.mode === 'copy'})
     reveal(made)
-    landed()
 }
 </script>
 
@@ -525,7 +527,7 @@ async function onDrop(event: DragEvent) {
             :virtualize="TREE_VIRTUALIZE"
             expanded-icon="i-lucide-folder-open"
             collapsed-icon="i-lucide-folder-closed"
-            v-model:expanded="expandedFolders"
+            :expanded="expandedFolders"
             multiple
             :model-value="selectedItems"
             color="neutral"
@@ -534,6 +536,7 @@ async function onDrop(event: DragEvent) {
             :ui="TREE_UI"
             size="sm"
             @pointerdown="onBoxStart"
+            @update:expanded="setExpanded"
             @contextmenu.capture="onContextMenu"
             @click="onBlankClick"
             @keydown="onKeydown"
@@ -578,13 +581,11 @@ async function onDrop(event: DragEvent) {
                         <span class="text-[0.8125rem] text-toned">{{ item.label }}</span>
                     </span>
                     <span class="grow"/>
-                    <UIcon v-if="config.showFoldArrows" data-tail :class="['sticky right-2.5 text-sm size-4 shrink-0 transition-transform duration-(--vertex-pane-enter)', expanded ? 'rotate-180' : '']" name="i-lucide-chevron-up"/>
+                    <UIcon v-if="config.showFoldArrows" data-tail :class="['sticky right-2.5 text-sm size-4 shrink-0 transition-transform', expanded ? 'rotate-180' : '']" name="i-lucide-chevron-up"/>
                 </div>
             </template>
         </UTree>
     </UContextMenu>
-    <!-- Rows that are gone, on their way out (`useTreeMotion`). -->
-    <div ref="leaving" data-part="files" aria-hidden="true" inert class="pointer-events-none absolute inset-0 overflow-hidden"/>
     <div v-if="target" role="status" class="pointer-events-none absolute bottom-2 inset-x-2 z-10 truncate rounded-md bg-elevated p-2 text-xs font-medium shadow-sm" :class="target.mode === 'none' ? 'text-error' : 'text-highlighted'">{{ dropLabel }}</div>
     <!-- The drag-select box, on screen over the tree (`drawBox`). -->
     <Teleport to="body">

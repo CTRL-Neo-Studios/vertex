@@ -297,7 +297,6 @@
 				"later": "Move {item} later",
 				"ease": "Pane movement",
 				"standard": "Standard",
-				"linear": "Constant speed",
 				"ease-out": "Slow finish",
 				"ease-in-out": "Slow start and finish",
 				"feedback": "Buttons (ms)",

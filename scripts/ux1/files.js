@@ -120,7 +120,8 @@ export default async function filesTrial({find, all, part, editor, frame, until,
         const cancelButton = () => all('[role=dialog] button').find(button => button.textContent.trim() === 'Cancel')
         await until(cancelButton, `${label} clash`)
         cancelButton().click()
-        await until(() => !find('[role=dialog]'), `${label} clash cancelled`)
+        // Not any dialog: with the Mac's focus, the editor can show its own popup for the text dropped above.
+        await until(() => !cancelButton(), `${label} clash cancelled`)
         check(names.every(name => byPath(`${source}/${name}`)), `${label} Cancel moved a file`)
         await files.undo()
         check(names.every(name => !byPath(`${dest}/${name}`)), `${label} copy Undo`)

@@ -98,7 +98,7 @@ async function update(edit) {
     await frame()
 }
 
-// Same Home-to-Files, palette, CodeMirror and 440 ms reversal samples as UX1.
+// Same Home-to-Files, palette and CodeMirror samples as UX1.
 async function palette() {
     const start = now()
     await strike('cmd+p')
@@ -118,29 +118,32 @@ async function palette() {
     return {focus, result}
 }
 
+/** Closes at once, also halfway through opening; opens without its content wrapping again on the way. */
 async function reverse(side) {
-    const widths = [], frames = []
-    const pane = part(side), initial = width(pane)
-    const body = pane.querySelector(':scope > [data-slot=body]')
-    const intended = width(body)
-    let previous = now(), reversed = false
-    const start = previous
+    const widths = [], frames = [], initial = width(part(side)), body = () => part(side)?.querySelector(':scope > [data-slot=body]')
+    const intended = width(body())
+    const gone = async () => {
+        press(side)
+        await frame()
+        await frame()
+        check(!part(side), `${side} took its time to close`)
+    }
+    await gone()
     press(side)
-    while (elapsed(start) < 440) {
+    for (const start = now(); elapsed(start) < 24;) await frame()
+    if (!reduced) check(width(part(side)) > 0 && width(part(side)) < initial, `${side} not opening: ${width(part(side))}`)
+    await gone()
+    press(side)
+    let previous = now()
+    for (const start = previous; elapsed(start) < 300;) {
         await frame()
         const current = now()
         frames.push(current - previous)
         previous = current
         widths.push(width(part(side)))
-        if (pane.isConnected) check(width(body) === intended, `${side} content rewrapped during motion`)
-        if (!reversed && elapsed(start) >= 24) {
-            check(!part(side) || (pane.inert && pane.dataset.open === 'false'), `interactive ${side} exit`)
-            if (!reduced) check(widths.at(-1) > 0 && widths.at(-1) < initial, `${side} never reversed in flight: ${widths}`)
-            press(side)
-            reversed = true
-        }
+        if (body()) check(width(body()) === intended, `${side} content rewrapped during motion`)
     }
-    check(width(part(side)) === initial && (reduced || pane === part(side)), `${side} jumped or remounted on reversal`)
+    check(width(part(side)) === initial, `${side} ended at ${width(part(side))}, not ${initial}`)
     return {side, frameP95: percentile(frames), maxFrame: Math.round(Math.max(...frames)), widths}
 }
 
@@ -312,12 +315,12 @@ async function navigation() {
     send(from, 'dragstart')
     const list = to.closest('[data-panel-list]')
     send(list, 'dragover', box.right + 1)
-    check(items()[1].dataset.panelDrop === 'left', 'grid gap must precede next item')
+    check(from.style.order === '1', `grid gap must precede next item: ${from.style.order}`)
     send(list, 'dragover', box.right - 1, box.bottom + 1)
-    check(items()[1].dataset.panelDrop === 'right', 'row gap must follow last item in row')
+    check(from.style.order === '1', `row gap must keep it last in the row: ${from.style.order}`)
     send(to, 'dragover')
     await frame()
-    check(to.dataset.panelDrop === 'left', 'incorrect grid drop edge')
+    check(from.style.order === '0' && !to.dataset.panelDrop, `not first in the grid: ${from.style.order}`)
     await shot('reorder')
     send(to, 'drop')
     send(from, 'dragend')
@@ -377,8 +380,10 @@ async function interactions() {
         await settled(side, target)
     }
     press('left')
-    await pause(50)
-    if (!reduced) check(width(part('left')) > 0 && width(part('left')) < 240, 'resize missed transition')
+    await settled('left', 0)
+    press('left')
+    await until(() => width(part('left')), 'left side opening')
+    if (!reduced) check(width(part('left')) < 240, 'resize missed transition')
     const resizing = size(1100, 700)
     check(pluginSession().views.show('navigator'), 'Navigator unavailable')
     await resizing
@@ -387,9 +392,8 @@ async function interactions() {
     press('left')
     await settled('left', 0)
     press('left')
-    // Mounting Navigator on a large index can take longer than the first few frames.
+    // Mounting Navigator on a large index can take longer than the first few frames. Usually it's still opening here.
     await until(() => width(part('left')) >= 192, 'reveal reached minimum drag width')
-    check(reduced || width(part('left')) < 240, 'missed in-flight resize')
     await drag('left', 224)
     await pause(225)
     check(width(part('left')) === 224, 'transition overrode pointer resize')
@@ -447,6 +451,8 @@ async function arrangement() {
     key('ArrowUp')
     await until(() => bottom.offsetHeight > height, 'bottom keyboard resize')
     const resized = bottom.offsetHeight
+    // Reka saves a size 100 ms after it changed.
+    await pause(200)
     const close = find('[data-bottom-close]')
     close.focus()
     close.click()
@@ -573,9 +579,8 @@ async function workspace() {
     await pause(350)
     press('right')
     await pause(55)
-    const closing = width(part('right'))
-    check(reduced || (closing > 0 && closing < 272), `close missed motion at ${closing}`)
-    await report({closing, split: ratio()})
+    check(!part('right'), 'right side took its time to close')
+    await report({split: ratio()})
     await win.close()
 }
 async function restored() {

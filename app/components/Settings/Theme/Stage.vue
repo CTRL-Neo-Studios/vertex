@@ -82,8 +82,6 @@ const TABS = ['harbour', 'ferry', 'tides'] as const
     font: 400 var(--ui-size) / 1.4 var(--ui-font);
     box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 8px 24px rgb(0 0 0 / 10%);
     user-select: none;
-    transition: var(--vertex-pane-enter) ease;
-    transition-property: --surface, --ink, --accent, --ground, --text, --quiet;
 }
 .files { grid-row: 1 / -1; display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 0 0 9px; }
 .files .workspace { height: 30px; margin-bottom: 6px; }

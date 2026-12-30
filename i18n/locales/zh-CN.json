@@ -297,7 +297,6 @@
 				"later": "后移「{item}」",
 				"ease": "面板移动方式",
 				"standard": "标准",
-				"linear": "匀速",
 				"ease-out": "结束时减速",
 				"ease-in-out": "缓入缓出",
 				"feedback": "按钮（毫秒）",

@@ -4,12 +4,14 @@ import {layoutSchema, railLayout, stockLayout} from './themeLayout'
 const color = z.string().regex(/^#[\da-f]{6}$/i, 'Expected #RRGGBB')
 const family = z.string().trim().min(1).max(128).regex(/^[\p{L}\p{M}\p{N} ._+()-]+$/u, 'Expected one font family name')
 const fonts = {font: family.optional(), mono: family.optional()}
-const ms = z.int().min(0).max(400)
+/** Longer than this is a wait, and constant speed (`linear`) looks like a machine: a theme can ask for neither. */
+export const MAX_MOTION = 300
+const ms = z.int().min(0).max(MAX_MOTION)
 const label = z.string().trim().min(1).max(80)
 const mode = z.enum(['system', 'light', 'dark'])
 const density = z.enum(['compact', 'regular', 'roomy'])
 const elevation = z.enum(['none', 'soft'])
-const ease = z.enum(['standard', 'linear', 'ease-out', 'ease-in-out'])
+const ease = z.enum(['standard', 'ease-out', 'ease-in-out'])
 export const themeChoices = {
     'palette.mode': mode.options, 'surfaces.density': density.options,
     'surfaces.elevation': elevation.options, 'motion.ease': ease.options,
@@ -90,7 +92,7 @@ export const stockPreset = {
     layout: stockLayout,
     surfaces: {density: 'regular', inset: 9, sheetRadius: 12, elevation: 'soft'},
     editor: {measure: 41, lineHeight: 1.7},
-    motion: {feedback: 80, enter: 100, exit: 80, ease: 'standard'},
+    motion: {feedback: 0, enter: 80, exit: 0, ease: 'standard'},
 } satisfies ThemePreset
 export const railPreset = {version: 1, layout: railLayout} satisfies ThemePreset
 
