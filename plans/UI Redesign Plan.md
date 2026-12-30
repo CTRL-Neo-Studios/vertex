@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). Now: UX15. Two versions of it were too slow; [the replan](#7-ux15-motion-pass) is built, [with its timings](#16-ux15-results-and-limits-30-dec-2026), and waits for you to try it.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). [UX15's replan](#7-ux15-motion-pass) is built too, [with its timings](#16-ux15-results-and-limits-30-dec-2026); you tried it and it feels much better. Now: UX9.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
