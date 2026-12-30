@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {writeText} from "@tauri-apps/plugin-clipboard-manager";
+import {tickOff} from "#shared/plugin/motion";
 import type {SettingsPageProps} from "#shared/plugin/api";
 import {SettingsRow, SettingsScrollLayout, SettingsSection} from "~/plugin/ui";
 import {chatContext} from "../plugin";
@@ -45,11 +46,11 @@ async function clear() {
     await discard(entries.value)
 }
 
-async function copyIssue(entry: FeedbackEntry) {
-    const {title, body} = feedbackIssue(entry)
+async function copyIssue(event: MouseEvent, entry: FeedbackEntry) {
+    const {title, body} = feedbackIssue(entry), button = event.currentTarget as HTMLElement
     try {
         await writeText(`# ${title}\n\n${body}`)
-        $qt.success(t('plugins.chat.settings.feedback.copied'))
+        tickOff(button, t('plugins.chat.settings.feedback.copied'))
     } catch (error) {
         $qt.error(t('plugins.chat.actionFailed'), String(error))
     }
@@ -95,7 +96,7 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
                         <p class="text-xs text-muted">{{ t('plugins.chat.settings.feedback.model', {model: entry.model}) }}</p>
                         <div class="flex gap-1">
                             <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-clipboard-copy"
-                                     :label="t('plugins.chat.settings.feedback.copyIssue')" @click="copyIssue(entry)"/>
+                                     :label="t('plugins.chat.settings.feedback.copyIssue')" @click="copyIssue($event, entry)"/>
                             <UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2"
                                      :label="t('plugins.chat.settings.feedback.remove')" @click="remove(entry)"/>
                         </div>

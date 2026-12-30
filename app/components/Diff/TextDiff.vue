@@ -64,13 +64,14 @@ const signClass = (line?: DiffLine) => (line?.kind === 'add' ? 'text-success' : 
                 :title="t('app.diff.noChanges')"
             />
             <!-- Only the rows on screen exist (a new 20 000-line file is otherwise 160 000 elements); rows wrap, so each is
-                 measured. Find in page reaches only the drawn rows. -->
+                 measured. Find in page reaches only the drawn rows. The scrollbar's room is always kept: WebKit leaves
+                 rows drawn before it appears at the width they had. -->
             <UScrollArea
                 v-else-if="sides && sideBySide"
                 key="split"
                 :items="rows"
                 :virtualize="{estimateSize: 20, paddingStart: 8, paddingEnd: 8}"
-                class="h-full font-mono text-xs leading-5 fade-edges"
+                class="h-full overflow-y-scroll! font-mono text-xs leading-5 fade-edges"
                 data-diff-layout="split"
             >
                 <template #default="{item: row}: {item: SplitRow}">
@@ -96,7 +97,7 @@ const signClass = (line?: DiffLine) => (line?.kind === 'add' ? 'text-success' : 
                 key="unified"
                 :items="shown"
                 :virtualize="{estimateSize: 20, paddingStart: 8, paddingEnd: 8}"
-                class="h-full font-mono text-xs leading-5 fade-edges"
+                class="h-full overflow-y-scroll! font-mono text-xs leading-5 fade-edges"
                 data-diff-layout="unified"
             >
                 <template #default="{item}: {item: UnifiedRow}">

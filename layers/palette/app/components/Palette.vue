@@ -129,8 +129,8 @@ const status = computed(() => {
         :title="t('plugins.palette.search')"
         :transition="false"
         :ui="{
-            overlay: 'bg-black/18',
-            content: 'top-[min(92px,12dvh)] sm:max-h-none translate-y-0 max-w-[620px] rounded-none bg-transparent shadow-none ring-0 divide-y-0 overflow-visible',
+            overlay: 'transition-none! animate-none! bg-black/18',
+            content: 'transition-none! animate-none! top-[min(92px,12dvh)] sm:max-h-none translate-y-0 max-w-[620px] rounded-none bg-transparent shadow-none ring-0 divide-y-0 overflow-visible',
         }"
     >
         <template #content>
@@ -245,17 +245,11 @@ const status = computed(() => {
     font-size: .8125rem;
     background: var(--float);
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--ui-text-highlighted) 9%, transparent), 0 24px 70px rgb(0 0 0 / 22%);
-    animation: palette-in 140ms cubic-bezier(.16, 1, .3, 1);
 }
 .dark .palette {
     --float: color-mix(in oklab, var(--ui-bg) 28%, var(--ui-bg-elevated));
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--ui-text-highlighted) 9%, transparent), 0 24px 80px rgb(0 0 0 / 60%);
 }
-@keyframes palette-in {
-    from { opacity: 0; transform: translateY(-6px) scale(.99); }
-}
-@media (prefers-reduced-motion: reduce) { .palette { animation: none; } }
-:root[data-reduce] .palette { animation: none; }
 
 .scope {
     display: flex;

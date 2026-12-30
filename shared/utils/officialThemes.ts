@@ -45,7 +45,7 @@ export const officialThemes: Record<'neutral' | 'manuscript' | 'technical' | 'fl
             navigation: {kind: 'row', items: ['tabs', 'workspace', 'tabs-menu']},
             tab: {kind: 'row', items: ['title', 'status', 'icon', 'close']},
         },
-        motion: {feedback: 140, enter: 260, exit: 200, ease: 'ease-in-out'},
+        motion: {feedback: 80, enter: 120, exit: 100, ease: 'ease-out'},
         fields: [{label: 'Reading space', target: 'surfaces.density', choices: ['regular', 'roomy']}],
     },
     technical: {
@@ -61,7 +61,7 @@ export const officialThemes: Record<'neutral' | 'manuscript' | 'technical' | 'fl
         },
         surfaces: {density: 'compact', radius: .125, inset: 4, sheetRadius: 4, elevation: 'none'},
         layout: railLayout,
-        motion: {feedback: 80, enter: 140, exit: 100, ease: 'ease-out'},
+        motion: {feedback: 60, enter: 80, exit: 60, ease: 'ease-out'},
     },
     // https://stephango.com/flexoki, by its table of mappings: 600 on paper, 400 on black.
     flexoki: {

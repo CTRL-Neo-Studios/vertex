@@ -1,5 +1,5 @@
 import {DownloadError} from "ai";
-import {experimental_createWebFetchTool} from "@ai-sdk/tool-web-fetch";
+import {createWebFetchTool} from "@ai-sdk/tool-web-fetch";
 
 /** `ctx.http.fetch`'s refusal of an address on this computer or the local network (Rust `http_fetch`'s message). */
 const LOCAL = 'refused:'
@@ -44,4 +44,4 @@ if (typeof window !== 'undefined') {
  * the first page), 20 000 characters per call with `offset` paging from its cache. One for the app, so the cache
  * outlives a send.
  */
-export const webFetch = experimental_createWebFetchTool({fetch: rustFetch, maxLength: 20_000, maxBytes: 2 * 1024 * 1024})
+export const webFetch = createWebFetchTool({fetch: rustFetch, maxLength: 20_000, maxBytes: 2 * 1024 * 1024})

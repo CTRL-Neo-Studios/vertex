@@ -2,6 +2,7 @@
 import type {Chat} from "@ai-sdk/vue";
 import type {VertexChatMessage} from "../../shared/types";
 import {writeText} from "@tauri-apps/plugin-clipboard-manager";
+import {tickOff} from "#shared/plugin/motion";
 import {ask} from "@tauri-apps/plugin-dialog";
 import {chatContext, chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
@@ -100,9 +101,10 @@ const textOf = (message: VertexChatMessage) => message.parts.flatMap(p => p.type
 const branches = computed(() => Object.fromEntries(Object.entries(branchesOf(props.chatId)).map(([id, branch]) => [id, [branch]])))
 const editing = ref<{ id: string, text: string } | null>(null)
 
-async function copyMessage(message: VertexChatMessage) {
+async function copyMessage(event: MouseEvent, message: VertexChatMessage) {
+	const button = event.currentTarget as HTMLElement
 	await writeText(textOf(message))
-	$qt.success(t('plugins.chat.copied'))
+	tickOff(button, t('plugins.chat.copied'))
 }
 
 function sendEdit() {
@@ -192,7 +194,7 @@ async function rewind(message: VertexChatMessage) {
 					</template>
 					<UTooltip :text="$t('plugins.chat.copy')">
 						<UButton icon="i-lucide-copy" size="sm" color="neutral" variant="ghost"
-						         :aria-label="$t('plugins.chat.copy')" @click="copyMessage(message)"/>
+						         :aria-label="$t('plugins.chat.copy')" @click="copyMessage($event, message)"/>
 					</UTooltip>
 					<UTooltip v-if="message.role === 'user'" :text="$t('plugins.chat.edit')">
 						<UButton icon="i-lucide-pencil" size="sm" color="neutral" variant="ghost"

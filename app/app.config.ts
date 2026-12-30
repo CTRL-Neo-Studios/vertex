@@ -1,5 +1,8 @@
 const label = 'whitespace-normal wrap-anywhere'
 const motion = 'motion-reduce:animate-none!'
+// Nuxt UI writes its own times in its classes; these are the theme's.
+const quick = 'duration-(--vertex-pane-enter)'
+const opens = (kind: 'collapsible' | 'accordion') => `data-[state=open]:animate-[${kind}-down_var(--vertex-pane-enter)_var(--vertex-pane-ease)] data-[state=closed]:animate-[${kind}-up_var(--vertex-pane-exit)_var(--vertex-pane-ease)]`
 const choices = {itemLabel: label, itemDescription: label}
 const menu = {slots: {
     ...choices,
@@ -18,7 +21,16 @@ export default defineAppConfig({
         },
         contextMenu: menu,
         dropdownMenu: menu,
-        accordion: {slots: {item: 'border-b-0'}},
+        accordion: {slots: {item: 'border-b-0', content: opens('accordion'), trailingIcon: quick}},
+        collapsible: {slots: {content: opens('collapsible')}},
+        navigationMenu: {slots: {linkTrailingIcon: quick}},
+        switch: {slots: {base: quick, thumb: quick, icon: quick}},
+        tabs: {slots: {indicator: quick}},
+        tree: {slots: {linkTrailingIcon: quick}},
+        toaster: {compoundVariants: [
+            {position: ['top-left', 'top-center', 'top-right'], class: {base: 'data-[state=open]:animate-[toast-slide-in-from-top_var(--vertex-pane-enter)_ease-out]'}},
+            {position: ['bottom-left', 'bottom-center', 'bottom-right'], class: {base: 'data-[state=open]:animate-[toast-slide-in-from-bottom_var(--vertex-pane-enter)_ease-out]'}},
+        ]},
         commandPalette: {slots: {...choices, label, root: 'divide-y-0', viewport: 'overscroll-contain fade-edges'}, variants: undivided},
         select: {slots: {...choices, content: `max-w-[calc(100vw-1rem)] ${motion}`, viewport: 'divide-y-0 fade-edges'}},
         selectMenu: {slots: {...choices, content: `max-w-[calc(100vw-1rem)] ${motion}`, input: 'border-b-0', viewport: 'fade-edges'}, variants: undivided},

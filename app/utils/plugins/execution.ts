@@ -2,7 +2,10 @@ import type {Context} from 'cordis'
 import {effectScope, getCurrentScope, onScopeDispose, type EffectScope} from 'vue'
 import type {PluginLifetime} from '#shared/plugin/api'
 
-const OWNER = 'vertex:owner'
+let owners = 0
+/** A service name for one execution's own use: its fiber provides it, and what it binds injects it (`bind`). */
+export const ownerKey = () => `vertex:owner:${owners++}`
+
 const executions = new WeakMap<EffectScope, Execution>()
 const cleanups = new WeakMap<EffectScope, Set<() => void>>()
 
@@ -16,11 +19,11 @@ export function reportSlowStop(label: string, done: Promise<unknown>) {
 /** One execution, not one plugin id: a reconnected binding gets a fresh signal and scope. */
 export class Execution implements PluginLifetime {
     private readonly scope = effectScope(true)
-    private children?: Context
     readonly signal: AbortSignal
     tasks = 0
 
-    constructor(private ctx: Context, private id: string, private fail: (error: unknown) => void,
+    /** `key`: the `ownerKey` that `ctx`'s fiber provides. */
+    constructor(private ctx: Context, private key: string, private id: string, private fail: (error: unknown) => void,
         private inApp: (fn: () => void) => void, private peers: Set<Execution>, readonly binding?: string) {
         executions.set(this.scope, this)
         this.signal = ctx.fiber.signal
@@ -115,13 +118,14 @@ export class Execution implements PluginLifetime {
         if (!parent.live) return
         // A child must drain before either its provider OR its parent releases resources. Cordis otherwise
         // disposes sibling effects (including child fibers and the parent's Vue scope) concurrently.
-        if (!parent.children) {
-            parent.children = parent.ctx.isolate(OWNER)
-            parent.children.provide(OWNER, true)
-        }
-        const binding = parent.children.inject([OWNER, name], ctx => {
-            const child = new Execution(ctx, this.id, this.fail, this.inApp, this.peers, name)
-            child.task(() => callback(ctx.get(name), child))
+        const key = ownerKey()
+        const binding = parent.ctx.use({
+            inject: [parent.key, name],
+            provide: [key],
+            apply: (ctx: Context) => {
+                const child = new Execution(ctx, key, this.id, this.fail, this.inApp, this.peers, name)
+                child.task(() => callback(ctx.get(name), child))
+            },
         })
         if (scope && scope !== parent.scope) onScopeDispose(() => { void binding.dispose() })
     }

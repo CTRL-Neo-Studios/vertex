@@ -170,7 +170,7 @@ async function saveCopy() {
 
 async function retry() {
     const focused = document.activeElement
-    const saved = await saves.trySave(tabId)
+    const saved = await saves.confirm(tabId)
     if (disposed || !(focused instanceof HTMLElement) || document.activeElement !== document.body) return
     if (saved) pluginSession()?.editor.viewOf(tabId)?.focus()
     else focused.focus()

@@ -21,7 +21,7 @@ defineProps<{ edges: { top: boolean, bottom: boolean } }>()
     z-index: 5;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 200ms ease;
+    transition: opacity var(--vertex-feedback) ease;
 }
 .edge[data-shown=true] { opacity: 1; }
 .edge::before {

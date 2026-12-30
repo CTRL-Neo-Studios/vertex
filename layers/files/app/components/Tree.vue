@@ -3,6 +3,7 @@ import type {TreeItem, TreeProps} from '@nuxt/ui';
 import {platform} from "@tauri-apps/plugin-os"
 import type {SessionContext, UITreeNode} from "#shared/plugin/api";
 import {useScrollFade} from "~/plugin/ui";
+import {useTreeMotion} from "../lib/useTreeMotion";
 import {filesContext} from "../plugin";
 
 // Keep only the user's place, not the mounted tree or any observers.
@@ -122,7 +123,10 @@ function select(id: string, e: MouseEvent | KeyboardEvent) {
     return true
 }
 
+const treeRef = useTemplateRef<{ $el: HTMLElement }>('treeRef')
+const motion = useTreeMotion(() => treeRef.value?.$el, useTemplateRef<HTMLElement>('leaving'))
 watch(expandedFolders, (next, old) => {
+    motion.folding([...next.filter(id => !old.includes(id)), ...old.filter(id => !next.includes(id))])
     if (wanted.value.size && old.some(id => !next.includes(id))) wanted.value = selected.value
 })
 
@@ -220,7 +224,6 @@ const menuItems = computed(() => files.menuFor(
     {added: reveal},
 ))
 
-const treeRef = useTemplateRef<{ $el: HTMLElement }>('treeRef')
 const fade = useScrollFade(() => treeRef.value?.$el)
 /** The open file's row, once the index knows it. A plugin's tab has none. */
 const openFile = computed(() => byUuid(activeTabUuid.value ?? undefined)?.uuid)
@@ -503,7 +506,11 @@ async function onDrop(event: DragEvent) {
     onDragEnd()
     if (!drop) return
     event.preventDefault()
-    if (drop.mode !== 'none') reveal(await files.importDrop(event.dataTransfer!, drop.dest, {copy: drop.mode === 'copy'}))
+    if (drop.mode === 'none') return
+    const landed = motion.dropping(drop.mode === 'move' ? [...selected.value] : [], event.clientY)
+    const made = await files.importDrop(event.dataTransfer!, drop.dest, {copy: drop.mode === 'copy'})
+    reveal(made)
+    landed()
 }
 </script>
 
@@ -571,11 +578,13 @@ async function onDrop(event: DragEvent) {
                         <span class="text-[0.8125rem] text-toned">{{ item.label }}</span>
                     </span>
                     <span class="grow"/>
-                    <UIcon v-if="config.showFoldArrows" data-tail :class="['sticky right-2.5 text-sm size-4 shrink-0 transition-all duration-200', expanded ? 'rotate-180' : '']" name="i-lucide-chevron-up"/>
+                    <UIcon v-if="config.showFoldArrows" data-tail :class="['sticky right-2.5 text-sm size-4 shrink-0 transition-transform duration-(--vertex-pane-enter)', expanded ? 'rotate-180' : '']" name="i-lucide-chevron-up"/>
                 </div>
             </template>
         </UTree>
     </UContextMenu>
+    <!-- Rows that are gone, on their way out (`useTreeMotion`). -->
+    <div ref="leaving" data-part="files" aria-hidden="true" inert class="pointer-events-none absolute inset-0 overflow-hidden"/>
     <div v-if="target" role="status" class="pointer-events-none absolute bottom-2 inset-x-2 z-10 truncate rounded-md bg-elevated p-2 text-xs font-medium shadow-sm" :class="target.mode === 'none' ? 'text-error' : 'text-highlighted'">{{ dropLabel }}</div>
     <!-- The drag-select box, on screen over the tree (`drawBox`). -->
     <Teleport to="body">

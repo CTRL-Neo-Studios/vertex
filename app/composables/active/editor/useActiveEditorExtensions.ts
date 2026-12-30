@@ -8,6 +8,7 @@ import {editorLabels} from "@type32/codemirror-rich-obsidian-editor/kit";
 import {blockDragHandle, selectionToolbar, slashMenu} from "@type32/codemirror-rich-obsidian-editor/ext";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import {sessionScope} from "#shared/constants/app";
+import {foldMotion} from "#shared/plugin/editorMotion";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {useEditorFileDrops} from "~/composables/active/editor/useEditorFileDrops";
 
@@ -116,6 +117,7 @@ export function useActiveEditorExtensions(session: ActiveSession | undefined, ta
             tracker,
             history,
             clearOfEdges,
+            foldMotion,
             fileDrops,
             editable && panel?.selectionToolbar !== false ? toolbarExt : [],
             editable && panel?.slashMenu !== false ? slashExt : [],

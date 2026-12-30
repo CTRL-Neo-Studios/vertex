@@ -2,6 +2,7 @@ import {writeText} from "@tauri-apps/plugin-clipboard-manager"
 import {isTauri} from "@tauri-apps/api/core"
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {PluginMenuItem, SessionContext} from "#shared/plugin/api";
+import {lightUp} from "#shared/plugin/motion";
 import {isPropertiesFile, parentPathOf, PROPERTIES_FILE_NAMES} from "#shared/utils/index/parse";
 import {getFileExtensionFromPath} from "#shared/utils/fs/filenames";
 import NewFileModal from "~/components/Modals/NewFileModal.vue";
@@ -69,7 +70,10 @@ export function useFileActions(session: ActiveSession) {
         if (!files.length) return
         try {
             await vertexInvoke('clipboard_files_set', {paths: files.map(f => f.fullPath)})
-            $qt.success(t('app.editor.ui.filetree.copied', {count: files.length}))
+            // Their rows say so; without one in view, a message does.
+            const rows = files.map(file => document.querySelector(`[data-part=files] [data-id="${file.uuid}"]`)?.closest('li')).filter(row => !!row)
+            for (const row of rows) lightUp(row)
+            if (!rows.length) $qt.success(t('app.editor.ui.filetree.copied', {count: files.length}))
         } catch (error) {
             $qt.error(t('app.editor.ui.filetree.copyFailed'), String(error))
         }

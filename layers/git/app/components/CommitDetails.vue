@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {writeText} from "@tauri-apps/plugin-clipboard-manager";
+import {tickOff} from "#shared/plugin/motion";
 import type {GitChange, GitCommit} from "../../shared/types";
 import {gitClient} from "../lib/client";
 import {GIT_STATES} from "../lib/states";
@@ -22,6 +23,12 @@ watch(() => props.commit, async commit => {
 const fullDate = (time: number) => new Date(time * 1000).toLocaleString(locale.value)
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0))
+
+async function copyId(event: MouseEvent) {
+    const button = event.currentTarget as HTMLElement
+    await writeText(props.commit.id)
+    tickOff(button, t('plugins.git.history.idCopied'))
+}
 </script>
 
 <template>
@@ -45,7 +52,7 @@ const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0)
                     size="xs"
                     class="font-mono"
                     :aria-label="t('plugins.git.history.copyId')"
-                    @click="writeText(commit.id)"
+                    @click="copyId"
                 />
                 <template v-if="commit.parents.length">
                     <span class="ps-1">{{ t('plugins.git.history.parents') }}</span>

@@ -32,5 +32,5 @@ export async function jumpTo(session: SessionContext, uuid: string, passage: Pas
     await frame()
     const {node} = view.domAtPos(at)
     const lit = (node instanceof Element ? node : node.parentElement)?.closest('.cm-line')
-    lit?.animate([{backgroundColor: 'color-mix(in oklab, var(--ui-primary) 24%, transparent)', borderRadius: '6px'}, {backgroundColor: 'transparent', borderRadius: '6px'}], {duration: 1600, easing: 'ease-in'})
+    lit?.animate([{backgroundColor: 'color-mix(in oklab, var(--ui-primary) 24%, transparent)', borderRadius: '6px'}, {backgroundColor: 'transparent', borderRadius: '6px'}], {duration: 500, easing: 'ease-in'})
 }

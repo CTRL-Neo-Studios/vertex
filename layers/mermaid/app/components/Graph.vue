@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {tickOff} from "#shared/plugin/motion";
 import PreviewModal from "./PreviewModal.vue";
 import Diagram from "./Diagram.vue";
 
@@ -6,16 +7,15 @@ import Diagram from "./Diagram.vue";
 defineOptions({inheritAttrs: false})
 const props = defineProps<{ codeContent?: string }>()
 const {t} = useI18n()
-const toast = useToast()
 const $clip = useClipboard()
 const $ovl = useOverlay()
 const previewGraphModal = $ovl.create(PreviewModal)
 
-async function copyToClipboard() {
-    if (props?.codeContent) {
-        await $clip.copy(props.codeContent)
-        toast.add({title: t('plugins.mermaid.copied'), color: 'info', icon: 'lucide:info'})
-    }
+async function copyToClipboard(event: MouseEvent) {
+    const button = event.currentTarget as HTMLElement
+    if (!props.codeContent) return
+    await $clip.copy(props.codeContent)
+    tickOff(button, t('plugins.mermaid.copied'))
 }
 
 function openPreview() {

@@ -20,6 +20,7 @@ import look from '~/ux-look'
 import paletteTrial from '~/ux-palette'
 import rest from '~/ux-rest'
 import keysTrial from '~/ux-keys'
+import motionTrial from '~/ux-motion'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -132,7 +133,7 @@ async function reverse(side) {
         previous = current
         widths.push(width(part(side)))
         if (pane.isConnected) check(width(body) === intended, `${side} content rewrapped during motion`)
-        if (!reversed && elapsed(start) >= 84) {
+        if (!reversed && elapsed(start) >= 24) {
             check(!part(side) || (pane.inert && pane.dataset.open === 'false'), `interactive ${side} exit`)
             if (!reduced) check(widths.at(-1) > 0 && widths.at(-1) < initial, `${side} never reversed in flight: ${widths}`)
             press(side)
@@ -596,6 +597,7 @@ async function run() {
     if (root.dataset.launch === 'palette') return paletteTrial(helpers)
     if (root.dataset.launch === 'rest') return rest(helpers)
     if (root.dataset.launch.startsWith('keys')) return keysTrial(helpers)
+    if (root.dataset.launch === 'motion') return motionTrial(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()

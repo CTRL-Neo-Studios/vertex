@@ -55,6 +55,8 @@ const tooltipSide = computed(() => props.variant === 'strip' ? (props.list === '
 const fullWidth = computed(() => props.variant === 'grid' || props.variant === 'list')
 
 const buttons = useTemplateRef<HTMLElement>('buttons')
+// Drawn again in the new order: the places the drag gave them are theirs now.
+onUpdated(() => { if (buttons.value) props.drag.settle(buttons.value) })
 const fade = useScrollFade(() => props.variant === 'pills' ? buttons.value : null, {axis: 'x'})
 
 // Let a mouse wheel reach pills off the end of a narrow header. Trackpads already scroll sideways.
@@ -75,6 +77,7 @@ function scrollPills(event: WheelEvent) {
             :data-panel-variant="variant"
             ref="buttons"
             :style="variant === 'grid' ? { '--columns': columns } : undefined"
+            class="relative"
             :class="{
                 grid: 'grid',
                 list: 'flex flex-col gap-1',
@@ -168,6 +171,9 @@ function scrollPills(event: WheelEvent) {
     background-color: var(--ui-bg);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 48%, var(--vertex-edge));
 }
+
+/* While it's dragged its place stays free: the picture of it is under the pointer. */
+[data-panel-slot][data-lifted] { opacity: 0; }
 
 [data-panel-slot]:focus-visible {
     outline: 2px solid var(--ui-primary);

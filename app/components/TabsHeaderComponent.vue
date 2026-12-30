@@ -4,8 +4,10 @@ import {useActiveTabs} from '~/composables/active/useActiveTabs'
 import {useAppNavigator} from '~/composables/app/useAppNavigator'
 import {useTabLabel} from '~/composables/active/useTabLabel'
 import {SESSION_PANELS} from '~/composables/active/usePanels'
+import {stillOver} from '~/composables/utility/usePanelDrag'
 import {useScrollFade} from '~/composables/utility/useScrollFade'
 import {useTabMenu} from '~/composables/active/useTabMenu'
+import {useTabMotion} from '~/composables/active/useTabMotion'
 import {keysOf} from '~/utils/commands'
 import {SESSION_SAVES} from '~/utils/sessionSaves'
 import {draggedTab, TAB_DRAG} from '~/utils/tabDrag'
@@ -100,6 +102,7 @@ const dropdown = computed(() => [items.value, [{
     disabled: !tabs.value.length, onSelect: () => requestClose(saves),
 }]])
 const activeIndex = computed(() => items.value.findIndex(item => item.id === activeTabUuid.value))
+const motion = useTabMotion(list, () => items.value.map(item => item.id), () => vertical.value)
 /** The open tab is wider than it was, so its place is only known once it's drawn and measured: a few frames later. */
 let target = -1, frames = 0
 const settle = useRafFn(() => {
@@ -145,42 +148,56 @@ async function close(id: string) {
     if (!items.value.some(item => item.id === id)) await focusTab(activeIndex.value)
 }
 
-// Never mutate the strip on hover. The target can move or disappear while a native drag is in flight.
-let source: string | undefined
-const drop = shallowRef<{id: string, side: 'before' | 'after'}>()
+// Never reorder the strip on hover: that would draw the dragged tab again and end its drag. The others only move aside.
+let source: string | undefined, to = -1
+/** Where in the tab it's held, so it's let go of where its picture is. */
+let grab = {x: 0, y: 0}
+const lifted = ref<string>()
 function start(event: DragEvent, id: string) {
     if (!event.dataTransfer) return
     source = id
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    grab = {x: event.clientX - box.left, y: event.clientY - box.top}
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData(TAB_DRAG, id)
     // Drawing the places to drop it in the same task would end the drag it just started.
-    setTimeout(() => { if (source === id) draggedTab.value = tabs.value.find(tab => tab.fileUuid === id) })
+    setTimeout(() => {
+        if (source !== id) return
+        lifted.value = id
+        draggedTab.value = tabs.value.find(tab => tab.fileUuid === id)
+    })
 }
 function cancel() {
     source = undefined
-    drop.value = undefined
+    to = -1
+    lifted.value = undefined
     draggedTab.value = undefined
+    motion.close()
 }
-function over(event: DragEvent, id: string) {
+function over(event: DragEvent) {
     if (!source || !event.dataTransfer?.types.includes(TAB_DRAG)) return
     event.preventDefault()
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    const before = vertical.value ? event.clientY < box.top + box.height / 2 : event.clientX < box.left + box.width / 2
-    const side = before ? 'before' : 'after'
-    if (drop.value?.id !== id || drop.value.side !== side) drop.value = {id, side}
+    to = motion.part(source, event.clientX, event.clientY)
 }
 function leave(event: DragEvent) {
-    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) drop.value = undefined
+    if (!source || stillOver(event, event.currentTarget as HTMLElement)) return
+    to = -1
+    motion.close()
 }
 function finish(event: DragEvent) {
-    const destination = drop.value
-    if (!source || !destination || !event.dataTransfer?.types.includes(TAB_DRAG)) return
+    if (!source || to < 0 || !event.dataTransfer?.types.includes(TAB_DRAG)) return
     event.preventDefault()
-    const from = tabs.value.findIndex(tab => tab.fileUuid === source)
-    const to = tabs.value.findIndex(tab => tab.fileUuid === destination.id)
+    const from = items.value.findIndex(item => item.id === source), destination = to
+    if (from >= 0 && from !== destination) {
+        motion.drop(source, event.clientX - grab.x, event.clientY - grab.y)
+        moveShown(from, destination)
+    }
     cancel()
-    if (from < 0 || to < 0) return
-    move(from, to + Number(destination.side === 'after') - Number(from < to))
+}
+/** By place among the tabs shown: one whose plugin is off is in the list but not in the strip. */
+function moveShown(from: number, to: number) {
+    const at = (index: number) => tabs.value.findIndex(tab => tab.fileUuid === items.value[index]?.id)
+    move(at(from), at(to))
 }
 function move(from: number, to: number) {
     if (from === to || to < 0 || to >= tabs.value.length) return
@@ -231,6 +248,7 @@ function navigate(event: KeyboardEvent, index: number) {
                     :data-close-over="closeOver"
                     :data-tauri-drag-region="vertical ? undefined : 'deep'"
                     @contextmenu.capture="targetMenu"
+                    @dragover="over"
                     @dragleave="leave"
                     @drop="finish"
                     @keydown.esc="cancel"
@@ -243,9 +261,9 @@ function navigate(event: KeyboardEvent, index: number) {
                         :data-active="item.id === activeTabUuid"
                         :data-dirty="item.dirty"
                         :data-failed="!!item.status"
-                        :data-drop="drop && drop.id === item.id ? drop.side : undefined"
+                        :data-saved="saves.saved.has(item.id)"
+                        :data-lifted="lifted === item.id"
                         class="relative grid items-center group"
-                        @dragover="over($event, item.id)"
                         @keydown="navigate($event, index)"
                     >
                         <UTooltip :content="{side: vertical ? 'right' : 'bottom', align: 'start'}" :ui="{content: 'h-auto max-w-none rounded-lg p-3'}">

@@ -84,7 +84,7 @@ export function usePanelMotion(areas: ComputedRef<Record<PanelArea, PanelAreaSta
             const time = motion.getPropertyValue(areas.value[area].open ? '--vertex-pane-enter' : '--vertex-pane-exit').trim()
             return parseFloat(time) * (time.endsWith('ms') ? 1 : 1000)
         }
-        const animate = !!pluginSession() && reduced.value !== 'reduce' && !document.documentElement.hasAttribute('data-reduce')
+        const animate = !!pluginSession() && reduced.value !== 'reduce'
             && changed.some(area => durationOf(area) > 0)
         if (animate) for (const area of changed) present[area] = true
         await nextTick()

@@ -1,7 +1,7 @@
 import {Context, type Fiber} from 'cordis'
 import {shallowReactive} from 'vue'
 import type {ContributionPoints, HostServices, PluginApis, PluginConfigAccess, PluginContext, PluginEntry, SessionContext, SettingsHit} from '#shared/plugin/api'
-import {Execution, reportSlowStop} from './execution'
+import {Execution, ownerKey, reportSlowStop} from './execution'
 import {parseRequirement, pluginWindows, type PluginManifest, type WindowKind} from '#shared/plugin/manifest'
 import {resolvePlugins, unavailable, type OffReason, type Resolution} from '#shared/plugin/resolve'
 import {pluginCommands} from '~/utils/commands'
@@ -143,7 +143,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
 
     // Wait for newly available bindings, never for missing optional services or the work they start.
     const starting = new Set<Promise<void>>()
-    root[Context.components].on('status', fiber => {
+    root[Context.events].on('internal/status', fiber => {
         // Cordis display names are not identities (it drops the name "apply").
         const r = running.get(fiber.config)
         const entry = r?.fiber === fiber ? r.entry : undefined
@@ -168,7 +168,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
                 states.set(id, {status: 'stopping'})
                 break
             case 'PENDING':
-                waiting(id, status.missing)
+                waiting(id, status.inject)
                 break
             case 'FAILED':
                 fail(entry, status.reason)
@@ -206,7 +206,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         for (const [id, {fiber}] of running) {
             const status = fiber.snapshot
             if (status.state === 'PENDING') {
-                waiting(id, status.missing)
+                waiting(id, status.inject)
                 continue
             }
             const state = states.get(id)
@@ -286,9 +286,11 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
         const {id} = entry.manifest
         const provides = options.window.kind === 'plugin' ? undefined : entry.manifest.provides
         const inject = resolution.dependencies.get(id)!.filter(d => !d.optional).map(d => service(d.id))
+        const key = ownerKey()
         const r: Running = {entry, executions: new Set(), fiber: root.use({
             name: id,
             inject,
+            provide: [key, service(id), ...(provides ? [service(provides)] : [])],
             async apply(ctx: Context, id: string) {
                 // Cordis defers its own abort until apply returns. A withdrawal must cancel a pending import now.
                 const controller = new AbortController()
@@ -308,7 +310,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
                 }
                 if (signal.aborted || ctx.fiber.isDisposed) return
                 if (typeof module?.default?.setup !== 'function') throw new Error('its entry has no default export from definePlugin')
-                const owner = new Execution(ctx, id, error => {
+                const owner = new Execution(ctx, key, id, error => {
                     if (running.get(id) === r) fail(entry, error)
                 }, options.inApp ?? (fn => fn()), r.executions)
                 if (module.styles) {
@@ -338,16 +340,16 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
                 }
                 if (provides) {
                     if (!api) throw new Error(`${id} did not provide ${provides} during setup`)
-                    ctx.provide(service(provides), {api, signal: owner.signal})
+                    ctx.set(service(provides), {api, signal: owner.signal})
                 }
                 r.events = events
                 // A plugin-id prerequisite retains the activation but cannot bypass the contract major.
-                ctx.provide(service(id), {api: provides ? undefined : api, signal: owner.signal})
+                ctx.set(service(id), {api: provides ? undefined : api, signal: owner.signal})
             },
         }, id)}
         running.set(id, r)
         const status = r.fiber.snapshot
-        if (status.state === 'PENDING') waiting(id, status.missing)
+        if (status.state === 'PENDING') waiting(id, status.inject)
         else states.set(id, {status: 'starting'})
     }
 
@@ -408,7 +410,7 @@ export function createPluginHost(initial: readonly PluginEntry[], options: Plugi
             const mine = generation
             await previous
             if (closed || generation !== mine) return
-            session = root.use(ctx => { ctx.provide(SESSION, context) })
+            session = root.use({provide: [SESSION], apply: (ctx: Context) => { ctx.set(SESSION, context) }})
             await session.settle()
             await ready()
         },

@@ -71,9 +71,11 @@
     .theme-safety { font-size: 1rem; font-weight: 400; line-height: 1.5; }
 }
 
+/* Reduced motion goes straight to the result. `data-reduce` is the recorder's: it can't change the system's setting. */
 @media (prefers-reduced-motion: reduce) {
     :root { --vertex-feedback: 0ms !important; --vertex-pane-enter: 0ms !important; --vertex-pane-exit: 0ms !important; }
 }
+:root[data-reduce] { --vertex-feedback: 0ms !important; --vertex-pane-enter: 0ms !important; --vertex-pane-exit: 0ms !important; }
 
 [data-part=workspace] {
     --strip: 0px;
@@ -204,9 +206,6 @@
             }
         }
         & [data-part=tab] { max-width: min(100cqw, clamp(8.5rem, 60cqw, 16rem)); }
-        & [data-drop]::before { inset-block: 1px; width: 3px; }
-        & [data-drop=before]::before { left: 0; }
-        & [data-drop=after]::before { right: 0; }
     }
     &[data-left=false] [data-part=tabs][data-orientation=horizontal] { padding-left: var(--header-start); }
     & [data-part=tabs][data-orientation=vertical] {
@@ -216,9 +215,6 @@
         & [data-part=tab-list] { grid-column: 1 / -1; align-self: stretch; }
         & [data-part=tab] { width: 100%; }
         & [data-part=tab] > button:first-child { height: auto; min-height: var(--vertex-control-height); padding-block: 4px; }
-        & [data-drop]::before { inset-inline: 1px; height: 3px; }
-        & [data-drop=before]::before { top: 0; }
-        & [data-drop=after]::before { bottom: 0; }
     }
     & [data-part=tab] {
         grid-template-columns: var(--tab-columns);
@@ -237,6 +233,14 @@
             font-weight: 600;
             background: color-mix(in oklab, var(--ui-primary) 11%, transparent);
         }
+        /* While it's dragged its place stays free: the picture of it is under the pointer. */
+        &[data-lifted=true] { opacity: 0; }
+        &[data-saved=true]:not([data-dirty=true], [data-failed=true]) [data-part=tab-status] {
+            width: 14px;
+            height: 14px;
+            background: var(--ui-primary);
+            mask: var(--vertex-tick) center / contain no-repeat;
+        }
         &:is([data-dirty=true], [data-failed=true]) [data-part=tab-status] {
             width: 6px;
             height: 6px;
@@ -251,13 +255,6 @@
             text-align: center;
             color: var(--ui-bg);
             background: var(--ui-error);
-        }
-        &[data-drop]::before {
-            content: '';
-            position: absolute;
-            background: var(--ui-primary);
-            border-radius: 2px;
-            z-index: 1;
         }
     }
 }
@@ -284,7 +281,3 @@
     &[data-tab-dock=right] { right: 6px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    [data-part=workspace], [data-part=workspace] [data-part=desk] > [data-slot=body], [data-part=workspace] [data-part=sheet] { transition: none; }
-}
-:root[data-reduce] [data-part=workspace], :root[data-reduce] [data-part=workspace] [data-part=desk] > [data-slot=body], :root[data-reduce] [data-part=workspace] [data-part=sheet] { transition: none; }

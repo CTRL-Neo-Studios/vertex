@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {writeText} from '@tauri-apps/plugin-clipboard-manager'
+import {tickOff} from '#shared/plugin/motion'
 import useQuickToasts from '~/composables/utility/useQuickToasts'
 import {pluginInventory} from '~/utils/plugins/runtime'
 
@@ -13,11 +14,12 @@ function refresh() {
 }
 refresh()
 
-async function copy() {
+async function copy(event: MouseEvent) {
     if (!json.value) return
+    const button = event.currentTarget as HTMLElement
     try {
         await writeText(json.value)
-        toast.success(t('app.pluginInventory.copied'))
+        tickOff(button, t('app.pluginInventory.copied'))
     } catch {
         toast.error(t('app.pluginInventory.copyFailed'))
     }

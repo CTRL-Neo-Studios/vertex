@@ -81,7 +81,7 @@ function faceOf(value?: string) {
         :search-input="{ placeholder: t('app.settings.theme.searchFonts'), icon: 'i-lucide-search' }"
         :aria-label="ariaLabel"
         class="w-52"
-        :ui="{ content: 'w-72', trailingIcon: ['transition-transform duration-200', open && 'rotate-180'] }"
+        :ui="{ content: 'w-72', trailingIcon: ['transition-transform duration-(--vertex-pane-enter)', open && 'rotate-180'] }"
     >
         <template #default>
             <span class="truncate">{{ model }}</span>

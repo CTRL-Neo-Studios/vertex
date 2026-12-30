@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import math, {Math} from "@comark/vue/plugins/math";
-import rangi from "@comark/vue/plugins/rangi";
+import math from "@comark/plugin-katex";
+import {Math} from "@comark/plugin-katex/vue";
+import rangi from "@comark/plugin-rangi";
 import "katex/dist/katex.min.css";
 import {replyPlugins} from "../lib/comark";
 import ChatLink from "./Link.vue";

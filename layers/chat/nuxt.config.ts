@@ -11,7 +11,7 @@ export default defineNuxtConfig({
             // tool's sandbox (imported on its first command), and fetchUrl's tool, which imports linkedom and defuddle on
             // the first HTML page.
             include: [
-                '@ai-sdk/vue', '@comark/vue', '@comark/vue/utils', '@comark/vue/plugins/math', '@comark/vue/plugins/rangi',
+                '@ai-sdk/vue', '@comark/vue', '@comark/vue/utils', '@comark/plugin-katex', '@comark/plugin-katex/vue', '@comark/plugin-rangi',
                 '@type32/codemirror-rich-obsidian-editor/comark',
                 'just-bash', '@ai-sdk/tool-web-fetch', 'linkedom', 'defuddle/node',
             ],

@@ -4,16 +4,16 @@ version = "0.1.0"
 description = "Vertex's kernel: shared state, files, and the host services every plugin builds on."
 authors = ["Type-32"]
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.94"
 publish = false
 links = "tauri-plugin-vertex"
 
 [build-dependencies]
-tauri-plugin = { version = "2.7.2", features = ["build"] }
+tauri-plugin = { version = "2.8.1", features = ["build"] }
 
 [dependencies]
 # `macos-private-api`: the app's windows are transparent (`windows.rs`), as `tauri.conf.json` asks of `main`.
-tauri = { version = "2.12.5", features = ["macos-private-api"] }
+tauri = { version = "2.13.1", features = ["macos-private-api"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 rayon = "1.12"
@@ -22,7 +22,7 @@ url = "2.5.8"
 # Canonical paths as Tauri's fs scope makes them, without Windows' `\\?\` prefix (`reach.rs`); already in the tree.
 dunce = "1.0.5"
 # Open and Save dialogs shown from Rust (`dialogs.rs`): its Rust API widens no scope. The app crate registers the plugin.
-tauri-plugin-dialog = "2.8.4"
+tauri-plugin-dialog = "2.9.0"
 # Decoding `vertex-file` URLs (`protocol.rs`); already in the tree through `url`.
 percent-encoding = "2.3.2"
 # Reveal in Finder or Explorer (`reveal_paths`); the app crate registers the plugin.

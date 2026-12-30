@@ -41,7 +41,7 @@ function pick(color: string) {
             :disabled="disabled"
             :label="custom ?? (isBlack ? $t('app.generic.black') : value)"
             :trailing-icon="appConfig.ui.icons.chevronDown"
-            :ui="{ label: 'flex-1 text-left truncate', trailingIcon: 'text-dimmed transition-transform duration-200 group-data-[state=open]:rotate-180' }"
+            :ui="{ label: 'flex-1 text-left truncate', trailingIcon: 'text-dimmed transition-transform duration-(--vertex-pane-enter) group-data-[state=open]:rotate-180' }"
         >
             <template #leading>
                 <span

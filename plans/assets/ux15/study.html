@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Vertex: how it moves</title>
+<style>
+@font-face { font-family: Geist; src: url('../../../public/fonts/geist/Geist.woff2') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: 'Geist Mono'; src: url('../../../public/fonts/geist-mono/Geist-Mono.woff2') format('woff2'); font-weight: 100 900; }
+/* Registered, so a change of theme can fade every colour made from them together. */
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #a78bfa; }
+@property --sheet { syntax: '<color>'; inherits: true; initial-value: #18181b; }
+@property --ground { syntax: '<color>'; inherits: true; initial-value: #202023; }
+@property --float { syntax: '<color>'; inherits: true; initial-value: #27272b; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #fafafa; }
+@property --text { syntax: '<color>'; inherits: true; initial-value: #d6d6db; }
+@property --soft { syntax: '<color>'; inherits: true; initial-value: #9a9aa5; }
+@property --from { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --to { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+:root { --accent: #7c5cf0; --sheet: #ffffff; --ground: #f1f1f3; --float: #ffffff; --ink: #18181b; --text: #3a3a40; --soft: #6b6b74; view-transition-name: none; }
+:root.dark { color-scheme: dark; --accent: #a78bfa; --sheet: #18181b; --ground: #202023; --float: #27272b; --ink: #fafafa; --text: #d6d6db; --soft: #9a9aa5; }
+.win[data-theme=Manuscript] { --accent: #974527; --sheet: #fffbf1; --ground: #eee7d8; --float: #fffdf7; --ink: #382f26; --text: #51463a; --soft: #7d6f5e; }
+.dark .win[data-theme=Manuscript] { --accent: #f0a878; --sheet: #241f1b; --ground: #332c26; --float: #3b332c; --ink: #f1e7d8; --text: #d9ccba; --soft: #a89985; }
+.win[data-theme=Technical] { --accent: #00707b; --sheet: #f8fcff; --ground: #e4edf2; --float: #ffffff; --ink: #132433; --text: #2c4052; --soft: #5b7084; }
+.dark .win[data-theme=Technical] { --accent: #5edaca; --sheet: #111c28; --ground: #1d2a37; --float: #243342; --ink: #e2efff; --text: #bdcde0; --soft: #8599ae; }
+/* Made again on the window, which has its own colours. */
+:root, .win {
+    --hover: color-mix(in oklab, var(--ink) 6%, transparent);
+    --picked: color-mix(in oklab, var(--ink) 10%, transparent);
+    --open: color-mix(in oklab, var(--accent) 16%, transparent);
+    --group: color-mix(in oklab, var(--ink) 4.5%, var(--sheet));
+    --faint: color-mix(in oklab, var(--ink) 8%, transparent);
+    --lift: 0 0 0 1px color-mix(in oklab, var(--ink) 10%, transparent), 0 18px 60px rgb(0 0 0 / 38%);
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { height: 100vh; min-height: 620px; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 372px; gap: 14px 16px; padding: 14px 16px 16px; background: #dcdce0; font: 400 13px/1.45 Geist, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+:root.dark body { background: #0c0c0e; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+svg { width: 16px; height: 16px; flex: none; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent content-box; border: 4px solid transparent; border-radius: 99px; min-height: 44px; }
+:hover::-webkit-scrollbar-thumb { background-color: color-mix(in oklab, var(--ink) 22%, transparent); }
+
+/* An edge fades only while more lies past it. */
+[data-fade] { --side: to bottom; transition: --from .2s ease, --to .2s ease; mask-image: linear-gradient(var(--side), transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent); }
+[data-fade=x] { --side: to right; }
+[data-fade][data-before] { --from: 30px; } [data-fade][data-after] { --to: 34px; }
+
+/* The study's own controls */
+.top { grid-column: 1 / 3; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.top h1 { margin-inline-end: auto; font-size: 15px; font-weight: 600; color: var(--ink); }
+.seg { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--hover); }
+.seg button { height: 26px; padding-inline: 11px; border-radius: 7px; color: var(--soft); }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed=true] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); }
+.main { height: 32px; padding-inline: 14px; border-radius: 9px; background: var(--accent); color: var(--sheet); font-weight: 600; }
+.choices { min-height: 0; overflow-y: auto; padding: 4px 2px 20px 0; }
+.choices h2 { margin: 18px 12px 6px; font-size: 12px; font-weight: 500; color: var(--soft); }
+.choices h2:first-child { margin-top: 0; }
+.choice { padding: 10px 12px 12px; border-radius: 12px; }
+.choice[data-now] { background: var(--hover); }
+.choice > div:first-child { display: flex; align-items: center; gap: 8px; }
+.choice strong { flex: 1; font-weight: 550; color: var(--ink); }
+.choice p { margin: 1px 0 8px; font-size: 12.5px; color: var(--soft); }
+.see { display: flex; align-items: center; gap: 5px; height: 26px; padding-inline: 8px 10px; border-radius: 8px; color: var(--soft); }
+.see:hover { background: var(--hover); color: var(--ink); }
+.see svg { width: 12px; height: 12px; }
+.options { display: flex; flex-wrap: wrap; gap: 5px; }
+.options button { min-height: 28px; padding: 4px 11px; border-radius: 8px; background: var(--hover); color: var(--text); }
+.options button:hover { background: var(--picked); }
+.options button[aria-pressed=true] { background: var(--open); color: var(--ink); font-weight: 550; }
+.options small { margin-inline-start: 5px; font-size: 11px; font-weight: 400; color: var(--soft); }
+#hand { position: fixed; z-index: 99; left: 0; top: 0; width: 20px; height: 20px; pointer-events: none; opacity: 0; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 50%)); transition: opacity .2s; }
+#hand[data-on] { opacity: 1; }
+#ring { position: fixed; z-index: 98; width: 30px; height: 30px; margin: -15px; border-radius: 50%; pointer-events: none; opacity: 0; background: var(--accent); }
+
+/* Vertex */
+.win { position: relative; min-width: 0; overflow: hidden; border-radius: 13px; background: var(--ground); color: var(--text); box-shadow: 0 0 0 1px rgb(127 127 127 / 14%), 0 20px 60px rgb(0 0 0 / 26%); }
+.win.melt { transition: --accent var(--melt) ease, --sheet var(--melt) ease, --ground var(--melt) ease, --float var(--melt) ease, --ink var(--melt) ease, --text var(--melt) ease, --soft var(--melt) ease; }
+.lights { position: absolute; z-index: 5; top: 15px; left: 15px; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.scene { position: absolute; inset: 0; display: grid; }
+.workspace { grid-template: 44px minmax(0, 1fr) / var(--l, 232px) minmax(0, 1fr) 188px; }
+.side { grid-row: 1 / 3; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-inline: 10px 2px; }
+.head { flex: none; height: 44px; display: flex; align-items: center; gap: 2px; padding-left: 74px; font-weight: 550; color: var(--ink); }
+.icon { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; color: var(--soft); }
+.icon:hover, .icon[aria-pressed=true] { background: var(--hover); color: var(--ink); }
+.row { position: relative; display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding-inline: 10px; border-radius: 8px; color: var(--text); white-space: nowrap; }
+.row span { min-width: 0; overflow: hidden; text-overflow: clip; }
+.row:hover { background: var(--hover); }
+.row[aria-current=page] { color: var(--ink); font-weight: 550; }
+.row[data-over] { box-shadow: inset 0 0 0 2px var(--accent); }
+.label { padding: 14px 10px 5px; font-size: 12px; color: var(--soft); }
+.views { position: relative; flex: none; display: flex; gap: 4px; margin: 0 8px 6px 0; }
+.views button { position: relative; flex: 1; display: grid; place-items: center; height: 32px; border-radius: 9px; color: var(--soft); }
+.views button:hover { background: var(--hover); color: var(--ink); }
+.views button[aria-pressed=true] { color: var(--ink); background: var(--hover); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent); }
+.pane { flex: 1; min-height: 0; overflow: hidden auto; padding-block: 4px 12px; }
+.inner { position: relative; }
+.mark { position: absolute; inset-inline: 0; height: 30px; border-radius: 8px; background: var(--open); }
+.kids { position: relative; }
+.kids[data-shut] { display: none; }
+.kids[data-shut][data-leaving] { display: block; position: absolute; inset-inline: 0; }
+.kids .row { padding-left: 33px; }
+
+.tabs { grid-area: 1 / 2; min-width: 0; display: flex; align-items: center; gap: 4px; padding-inline: 8px; }
+.strip { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.line { position: relative; display: flex; gap: 2px; width: max-content; margin-inline: auto; }
+.pill { position: absolute; top: 0; height: 30px; border-radius: 9px; background: var(--open); }
+.tab { position: relative; display: flex; align-items: center; height: 30px; border-radius: 9px; color: var(--soft); white-space: nowrap; }
+.tab > button:first-child { height: 100%; padding-inline: 12px 26px; border-radius: inherit; }
+.tab:hover { color: var(--ink); }
+.tab[data-on] { color: var(--ink); font-weight: 550; }
+.tab .close { position: absolute; right: 2px; width: 24px; height: 24px; opacity: 0; }
+.tab .close svg { width: 13px; height: 13px; }
+.tab:is(:hover, :focus-within) .close { opacity: 1; }
+.tab .sign { position: absolute; right: 7px; width: 14px; height: 14px; display: grid; place-items: center; pointer-events: none; }
+.tab:hover .sign:not([data-state=failed]) { visibility: hidden; }
+.sign svg { width: 14px; height: 14px; color: var(--accent); }
+[data-state=dirty]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+[data-state=failed]::before { content: '!'; width: 14px; border-radius: 50%; background: #ef5f6b; color: #fff; font: 700 10.5px/14px Geist; text-align: center; }
+.held { z-index: 3; background: var(--float); box-shadow: var(--lift); color: var(--ink) !important; cursor: grabbing; }
+.lifted { opacity: .4; }
+[data-line]::after { content: ''; position: absolute; z-index: 2; inset-block: 2px; width: 3px; border-radius: 2px; background: var(--accent); }
+[data-line=before]::after { left: -3px; } [data-line=after]::after { right: -3px; }
+#chip { position: fixed; z-index: 50; left: 0; top: 0; padding: 5px 11px; border-radius: 8px; background: var(--float); color: var(--ink); box-shadow: var(--lift); pointer-events: none; }
+
+.sheet { position: relative; min-width: 0; min-height: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--sheet); box-shadow: 0 2px 12px rgb(0 0 0 / 12%); overflow: hidden; }
+.workspace > .sheet { grid-area: 2 / 2; }
+.tools { position: absolute; z-index: 3; top: 6px; right: 12px; display: flex; gap: 2px; }
+.paper { position: relative; height: 100%; overflow-y: auto; padding: 44px clamp(24px, 8%, 80px) 44px; }
+.paper article { position: relative; max-width: 600px; margin: auto; padding-bottom: 260px; font-size: 15.5px; line-height: 1.7; color: var(--ink); }
+.paper h1, .paper h2 { position: relative; border-radius: 6px; }
+.paper h1 { font-size: 30px; line-height: 1.25; letter-spacing: -.03em; margin: 0 -8px 18px; padding: 2px 8px; }
+.paper h2 { font-size: 20px; letter-spacing: -.02em; margin: 14px -8px 6px; padding: 3px 8px; }
+.paper p { padding-bottom: 15px; }
+.paper a { color: var(--accent); text-underline-offset: 3px; text-decoration: underline; }
+.mk { font-style: normal; font-weight: 400; color: var(--soft); }
+.reading .mk { display: none; }
+.fold { position: absolute; left: -20px; top: 7px; width: 24px; height: 24px; display: grid; place-items: center; color: var(--soft); }
+.fold svg { rotate: 90deg; }
+section[data-folded] .fold svg { rotate: 0deg; }
+.body { overflow: clip; overflow-clip-margin: 0px; }
+section[data-folded] .body { height: 0; }
+.code { position: relative; margin-bottom: 15px; padding: 12px 14px; border-radius: 9px; background: var(--group); font: 400 13px/1.6 'Geist Mono'; }
+.code .icon { position: absolute; top: 6px; right: 6px; }
+.count { position: absolute; z-index: 3; bottom: 0; inset-inline: 0; height: 64px; padding-bottom: 8px; display: flex; align-items: end; justify-content: center; gap: 16px; font: 400 11.5px/26px 'Geist Mono'; color: var(--soft); background: linear-gradient(transparent, var(--sheet) 48%); pointer-events: none; }
+.count button { pointer-events: auto; }
+#trouble { display: flex; align-items: center; gap: 8px; font-family: Geist; color: #ef5f6b; }
+#trouble button { padding: 3px 8px; border-radius: 6px; background: var(--hover); color: var(--ink); }
+
+.layer { position: absolute; z-index: 20; border-radius: 12px; background: var(--float); box-shadow: var(--lift); }
+.veil { position: absolute; z-index: 15; inset: 0; background: rgb(0 0 0 / 28%); }
+#menu { width: 196px; padding: 5px; }
+#menu .row { height: 32px; } #menu svg { color: var(--soft); }
+#dialog { width: 380px; left: calc(50% - 190px); top: 27%; padding: 20px; }
+#dialog h3 { margin-bottom: 12px; font-size: 15px; color: var(--ink); }
+.field { width: 100%; height: 34px; padding-inline: 11px; border: 0; border-radius: 9px; background: var(--hover); font: inherit; color: var(--ink); outline: 0; }
+#dialog footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 16px; }
+.act { height: 30px; padding-inline: 12px; border-radius: 8px; background: var(--hover); color: var(--ink); }
+.act.go { background: var(--accent); color: var(--sheet); font-weight: 600; }
+#palette { width: min(540px, 80%); left: 50%; margin-left: max(-270px, -40%); top: 84px; padding: 0 8px 8px; border-radius: 16px; }
+#palette input { width: 100%; height: 52px; padding-inline: 10px; background: none; border: 0; outline: 0; font: 400 16px Geist; color: var(--ink); }
+#found { height: 268px; overflow: hidden; }
+#found .row { height: 36px; } #found .row:first-of-type { background: var(--open); color: var(--ink); } #found svg { color: var(--soft); }
+#toast { right: 18px; bottom: 18px; display: flex; align-items: center; gap: 9px; padding: 11px 16px; color: var(--ink); }
+#toast svg { color: var(--accent); }
+
+/* Settings */
+.settings { grid-template-columns: 196px minmax(0, 1fr); }
+.settings nav { padding: 46px 0 0 10px; }
+.settings .sheet { margin: 8px; overflow-y: auto; }
+.page { max-width: 620px; margin: auto; padding: 24px 28px 40px; }
+.page h2 { font-size: 20px; letter-spacing: -.02em; color: var(--ink); }
+.page h3 { margin: 24px 2px 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.group { padding: 4px 16px; border-radius: 12px; background: var(--group); }
+.set { display: flex; align-items: center; gap: 14px; min-height: 56px; padding-block: 9px; }
+.set + .set { border-top: 1px solid var(--faint); }
+.set > div:first-child { flex: 1; }
+.set strong { display: block; font-weight: 550; color: var(--ink); } .set small { font-size: 12.5px; color: var(--soft); }
+.switch { position: relative; flex: none; width: 36px; height: 21px; border-radius: 99px; background: color-mix(in oklab, var(--ink) 18%, transparent); transition: background-color var(--move) ease; }
+.switch[aria-checked=true] { background: var(--accent); }
+.switch i { position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 99px; background: #fff; }
+.switch[aria-checked=true] i { left: 18px; }
+.pickers { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--hover); }
+.pickers i { position: absolute; top: 3px; height: 28px; border-radius: 7px; background: var(--sheet); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); }
+.pickers button { position: relative; height: 28px; padding-inline: 12px; border-radius: 7px; color: var(--soft); }
+.pickers button[aria-pressed=true] { color: var(--ink); }
+
+::view-transition-group(win), ::view-transition-old(win), ::view-transition-new(win) { animation: none; mix-blend-mode: normal; }
+@media (max-width: 1400px) { .workspace { grid-template-columns: 206px minmax(0, 1fr) 150px; } }
+@media (max-width: 1080px) { body { height: auto; grid-template: auto 620px auto / minmax(0, 1fr); } .top { grid-column: 1; } }
+</style>
+</head>
+<body>
+<div class="top">
+    <h1>How Vertex moves</h1>
+    <div class="seg" id="speed" role="group" aria-label="Speed"></div>
+    <div class="seg" id="calm" role="group" aria-label="Reduced motion"></div>
+    <button class="main" id="done">Copy my choices</button>
+</div>
+<main class="win" id="win" data-theme="Vertex">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <section class="scene workspace" id="workspace">
+        <aside class="side"><div class="head">Estuary</div>
+            <div class="views" id="views"></div>
+            <div class="pane" id="pane"><div class="inner" id="tree"></div><div class="inner" id="other" hidden></div></div>
+        </aside>
+        <div class="tabs"><div class="strip" id="strip" data-fade="x"><div class="line" id="line"><i class="pill" id="pill"></i></div></div>
+            <button class="icon" id="plus" aria-label="New note"></button><button class="icon" id="find" aria-label="Palette"></button><button class="icon" id="more" aria-label="All tabs"></button></div>
+        <div class="sheet">
+            <div class="tools"><button class="icon" id="read" aria-label="Reading mode" aria-pressed="false"></button></div>
+            <div class="paper" id="paper" data-fade><article id="note"></article></div>
+            <div class="count"><span id="words">312 words</span><span id="trouble" hidden>Couldn’t save this note <button>Try again</button></span></div>
+        </div>
+        <aside class="side" style="padding-inline:0 8px"><div class="label" style="padding-top:14px">Contents</div><div id="outline"></div></aside>
+    </section>
+    <section class="scene settings" id="settings" hidden>
+        <nav><div class="row" aria-current="page" style="background:var(--open)">Theme</div><div class="row">View</div><div class="row">Plugins</div><div class="row">Shortcuts</div></nav>
+        <div class="sheet"><div class="page">
+            <h2>Theme</h2>
+            <h3>Look</h3>
+            <div class="group">
+                <div class="set"><div><strong>Day and night</strong><small>Changes every window.</small></div><div class="pickers" id="mode"><i></i><button value="light">Day</button><button value="dark">Night</button></div></div>
+                <div class="set"><div><strong>Theme</strong></div><div class="pickers" id="theme"><i></i><button value="Vertex">Vertex</button><button value="Manuscript">Manuscript</button><button value="Technical">Technical</button></div></div>
+            </div>
+            <h3>Editor</h3>
+            <div class="group">
+                <div class="set"><div><strong>Selection toolbar</strong><small>Formatting above selected text.</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Selection toolbar"><i></i></button></div>
+                <div class="set"><div><strong>Slash menu</strong><small>Type / to insert a block.</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Slash menu"><i></i></button></div>
+                <div class="set"><div><strong>Word count</strong><small>Below the note.</small></div><button class="switch" role="switch" aria-checked="true" aria-label="Word count"><i></i></button></div>
+            </div>
+        </div></div>
+    </section>
+    <div class="veil" id="veil" hidden></div>
+    <div class="layer" id="menu" role="menu" hidden></div>
+    <div class="layer" id="dialog" role="dialog" aria-label="New note" hidden><h3>New note</h3><input class="field" value="Untitled" aria-label="Name"><footer><button class="act" data-shut>Cancel</button><button class="act go" data-make>Create</button></footer></div>
+    <div class="layer" id="palette" role="dialog" aria-label="Palette" hidden><input id="ask" placeholder="Search notes, commands and settings" aria-label="Search"><div id="found"></div></div>
+    <div class="layer" id="toast" hidden></div>
+</main>
+<aside class="choices" id="choices" data-fade></aside>
+<div id="chip" hidden></div>
+<i id="ring"></i>
+<svg id="hand" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.2 3 6.6 3-1.4-2.9-6.4H19z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<script>
+const ICONS = {"files":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\"/><path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706zM5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\"/></g>","messages-square":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2zm4-1a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1\"/>","search":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m21 21l-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/></g>","git-branch":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 6a9 9 0 0 0-9 9V3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/></g>","x":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M18 6L6 18M6 6l12 12\"/>","chevron-down":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 9l6 6l6-6\"/>","chevron-right":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m9 18l6-6l-6-6\"/>","folder":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>","folder-open":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>","file-plus":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M9 15h6m-3 3v-6\"/></g>","file-text":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8\"/></g>","palette":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M12 22a1 1 0 0 1 0-20a10 9 0 0 1 10 9a5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\"/><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/></g>","sun":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></g>","book-open":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z\"/>","pencil":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4\"/>","copy":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></g>","play":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","check":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 6L9 17l-5-5\"/>","info":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4m0-4h.01\"/></g>"}
+const $ = id => document.getElementById(id), root = document.documentElement, win = $('win')
+const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`
+const tick = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" pathLength="1" stroke-dasharray="1" d="M20 6L9 17l-5-5"/></svg>`
+const rect = el => el.getBoundingClientRect()
+
+// ---- Timing. One set for everything; the pace swaps it whole.
+const SPRING = 'linear(0, .02 2%, .075 4.5%, .27 9.5%, .69 19%, .87 25%, .975 31%, 1.028 38%, 1.038 45%, 1.02 60%, 1.004 78%, 1)'
+const PACES = {
+    quick: {in: 110, move: 150, out: 80, ease: 'cubic-bezier(.2, .8, .2, 1)'},
+    settled: {in: 180, move: 230, out: 120, ease: 'cubic-bezier(.16, 1, .3, 1)'},
+    spring: {in: 260, move: 420, out: 120, ease: SPRING},
+}
+const S = {speed: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches}
+const ms = kind => S.calm ? 0 : PACES[S.pace][kind] * S.speed
+function pace() {
+    win.style.setProperty('--move', `${ms('move')}ms`)
+    win.style.setProperty('--melt', `${ms('move') * 1.3}ms`)
+}
+/** Resolves true once it's over, false if something interrupted it. */
+function play(el, frames, kind = 'move', id = 'move', easing = PACES[S.pace].ease) {
+    for (const old of el.getAnimations()) if (old.id === id) old.cancel()
+    const duration = ms(kind)
+    return duration ? el.animate(frames, {duration, easing, id}).finished.then(() => true, () => false) : Promise.resolve(true)
+}
+const halt = (el, id = 'move') => { for (const old of el.getAnimations()) if (old.id === id) old.cancel() }
+/** From where it is drawn, also halfway through another movement, to where it now belongs. */
+function settle(el, was, size = false) {
+    halt(el)
+    const now = rect(el), x = was.left - now.left, y = was.top - now.top
+    if (Math.abs(x) + Math.abs(y) < .5 && (!size || Math.abs(was.width - now.width) < .5)) return
+    play(el, [{translate: `${x}px ${y}px`, ...size && {width: `${was.width}px`}}, {translate: '0 0', ...size && {width: `${now.width}px`}}])
+}
+/** What a colour leaves behind where it was. */
+function fadeAway(el, was, home, kind = 'move') {
+    const ghost = el.cloneNode(true), at = rect(home)
+    ghost.removeAttribute('id'); ghost.dataset.ghost = ''; ghost.inert = true
+    Object.assign(ghost.style, {position: 'absolute', left: `${was.left - at.left}px`, top: `${was.top - at.top}px`, width: `${was.width}px`, translate: 'none', pointerEvents: 'none'})
+    home.append(ghost)
+    play(ghost, [{opacity: 1}, {opacity: 0}], kind).then(() => ghost.remove())
+}
+const lit = el => {
+    const color = 'color-mix(in oklab, var(--accent) 34%, transparent)'
+    if (!S.calm) return el.animate([{backgroundColor: color}, {backgroundColor: color, offset: .35}, {backgroundColor: 'transparent'}], {duration: 1100 * S.speed, easing: 'ease-out'})
+    el.style.backgroundColor = color
+    setTimeout(() => el.style.backgroundColor = '', 1100)
+}
+
+// ---- Tabs
+let tabs = ['North Harbour', 'The night ferry', 'Tide tables', 'Winter light'], active = 'The night ferry', drawn = null
+const states = {}
+function makeTab(name) {
+    const el = document.createElement('div')
+    el.className = 'tab'; el.dataset.key = name
+    el.innerHTML = `<button>${name}</button><span class="sign"></span><button class="icon close" aria-label="Close ${name}">${icon('x')}</button>`
+    return el
+}
+const tabEls = () => [...$('line').querySelectorAll('.tab:not([data-ghost])')]
+function drawTabs(held) {
+    const line = $('line'), pill = $('pill'), old = tabEls(), was = new Map(old.map(el => [el, rect(el)])), pillWas = rect(pill)
+    const byName = new Map(old.map(el => [el.dataset.key, el]))
+    const gone = old.filter(el => !tabs.includes(el.dataset.key))
+    for (const el of gone) el.remove()
+    const els = tabs.map(name => byName.get(name) ?? makeTab(name))
+    els.forEach((el, i) => {
+        if (line.children[i + 1] !== el) line.insertBefore(el, line.children[i + 1] ?? null)
+        el.toggleAttribute('data-on', el.dataset.key === active)
+        if (el !== held) halt(el)
+    })
+    const on = els[tabs.indexOf(active)]
+    pill.hidden = !on
+    if (on) {
+        pill.style.left = `${on.offsetLeft}px`; pill.style.width = `${on.offsetWidth}px`
+        if (drawn !== active) on.scrollIntoView({inline: 'center', block: 'nearest'})
+    }
+    const first = drawn === null, room = S.room === 'room'
+    if (!first) for (const el of els) {
+        if (el === held) continue
+        if (!was.has(el)) { if (room) play(el, [{opacity: 0, scale: '.9'}, {opacity: 1, scale: '1'}], 'in') }
+        else if (room || held) settle(el, was.get(el))
+    }
+    if (!first && room) for (const el of gone) fadeAway(el, was.get(el), line, 'out')
+    if (on && on !== held && !first) {
+        if (drawn === active) (room || held) ? settle(pill, pillWas, true) : halt(pill)
+        else if (S.pill === 'slide') settle(pill, pillWas, true)
+        else {
+            halt(pill)
+            if (S.pill === 'fade') { fadeAway(pill, pillWas, line); play(pill, [{opacity: 0}, {opacity: 1}], 'move', 'move', 'ease') }
+        }
+    }
+    drawn = active
+}
+$('strip').addEventListener('click', event => {
+    const tab = event.target.closest('.tab')
+    if (!tab || Date.now() < quiet) return
+    if (event.target.closest('.close')) return shut(tab.dataset.key)
+    open(tab.dataset.key)
+})
+function shut(name) {
+    const at = tabs.indexOf(name)
+    if (at < 0 || tabs.length < 2) return
+    tabs.splice(at, 1)
+    name === active ? open(tabs[Math.min(at, tabs.length - 1)]) : drawTabs()
+}
+
+// ---- Things dragged into another order: tabs and panel buttons
+let quiet = 0
+const slot = el => { const home = rect(el.offsetParent); return {left: home.left + el.offsetLeft, top: home.top + el.offsetTop, width: el.offsetWidth} }
+function chip(text, event) {
+    $('chip').hidden = !text
+    if (text) { $('chip').textContent = text; $('chip').style.translate = `${event.clientX + 10}px ${event.clientY + 8}px` }
+}
+function sortable(home, selector, list, draw, option, follow) {
+    home.addEventListener('pointerdown', down => {
+        const el = down.target.closest(selector)
+        if (!el || down.button || down.target.closest('.close')) return
+        const others = () => [...home.querySelectorAll(selector)].filter(other => other !== el && !('ghost' in other.dataset))
+        const grab = down.clientX - rect(el).left
+        let on = false, to = null
+        const parts = S[option] === 'part'
+        const clear = () => { for (const other of others()) delete other.dataset.line }
+        const move = event => {
+            if (event.pointerId !== down.pointerId) return
+            if (!on && Math.abs(event.clientX - down.clientX) < 5) return
+            if (!on) { on = true; el.classList.add(parts ? 'held' : 'lifted'); halt(el) }
+            const middle = parts ? event.clientX - grab + el.offsetWidth / 2 : event.clientX
+            const at = others().filter(other => { const {left, width} = slot(other); return left + width / 2 < middle }).length
+            const names = list(), from = names.indexOf(el.dataset.key)
+            if (parts) {
+                if (at !== from) { names.splice(at, 0, ...names.splice(from, 1)); draw(el) }
+                el.style.translate = `${event.clientX - grab - slot(el).left}px 0`
+                follow?.(el)
+            } else {
+                to = at; clear(); chip(el.textContent.trim() || el.ariaLabel, event)
+                const near = others()
+                if (at !== from) near[at] ? near[at].dataset.line = 'before' : near.at(-1).dataset.line = 'after'
+            }
+        }
+        const up = event => {
+            if (event.pointerId !== down.pointerId) return
+            removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)
+            if (!on) return
+            quiet = Date.now() + 60
+            clear(); chip()
+            el.classList.remove('held', 'lifted')
+            if (parts) {
+                const was = rect(el)
+                el.style.translate = ''
+                settle(el, was); follow?.(el, was)
+            } else if (to !== null) { const names = list(), from = names.indexOf(el.dataset.key); names.splice(to, 0, ...names.splice(from, 1)); drawn = active; const before = S.room; S.room = 'now'; draw(); S.room = before }
+        }
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+    })
+}
+sortable($('strip'), '.tab', () => tabs, drawTabs, 'tabdrag', (el, was) => {
+    if (!('on' in el.dataset)) return
+    halt($('pill'))
+    $('pill').style.translate = el.style.translate
+    if (was) settle($('pill'), was)
+})
+
+// ---- Panel buttons and what they show
+const VIEWS = {Files: 'files', Chats: 'messages-square', Search: 'search', Git: 'git-branch'}
+let order = Object.keys(VIEWS), view = 'Files'
+const OTHER = {
+    Chats: ['A name for the ferry', 'Tide words', 'Fix the ending', 'Harbour facts'], Search: ['bell — The night ferry', 'bell — Harbour master plan', 'bell — Letters home'],
+    Git: ['The night ferry', 'Tide tables', 'Glass beach', 'Soundings', 'North Harbour'],
+}
+function drawViews(held) {
+    const home = $('views'), old = [...home.children], was = new Map(old.map(el => [el, rect(el)]))
+    order.forEach((name, i) => {
+        let el = old.find(el => el.dataset.key === name)
+        if (!el) { el = document.createElement('button'); el.dataset.key = el.ariaLabel = name; el.innerHTML = icon(VIEWS[name]) }
+        if (home.children[i] !== el) home.insertBefore(el, home.children[i] ?? null)
+        el.setAttribute('aria-pressed', name === view)
+        if (el !== held && was.has(el) && held) settle(el, was.get(el))
+    })
+}
+sortable($('views'), 'button', () => order, drawViews, 'buttons')
+$('views').addEventListener('click', event => {
+    const name = event.target.closest('button')?.dataset.key
+    if (!name || name === view || Date.now() < quiet) return
+    const side = Math.sign(order.indexOf(name) - order.indexOf(view))
+    view = name
+    drawViews()
+    $('tree').hidden = view !== 'Files'; $('other').hidden = view === 'Files'
+    if (view !== 'Files') $('other').innerHTML = `<div class="label" style="padding-top:6px">${view}</div>` + OTHER[view].map(text => `<button class="row"><span>${text}</span></button>`).join('')
+    const shown = view === 'Files' ? $('tree') : $('other')
+    if (S.view === 'shift') play(shown, [{opacity: 0, translate: `${side * 14}px 0`}, {opacity: 1, translate: '0 0'}], 'in')
+    else if (S.view === 'fade') play(shown, [{opacity: 0}, {opacity: 1}], 'in', 'move', 'ease')
+    else halt(shown)
+})
+
+// ---- Files
+const tree = {Archive: ['Ferry log 1974', 'Letters home'], Atlas: ['Boatsheds', 'Breakwater', 'Outer islands'], Drafts: ['Glass beach', 'The night ferry', 'Winter light'], Places: ['North Harbour', 'South Island'], Research: ['Interview', 'Tide tables']}
+const closed = new Set(['Archive'])
+let marked = null
+for (const folder in tree) $('tree').insertAdjacentHTML('beforeend', `<button class="row" data-folder="${folder}"></button><div class="kids" data-in="${folder}" ${closed.has(folder) ? 'data-shut' : ''}></div>`)
+$('tree').insertAdjacentHTML('afterbegin', '<i class="mark" id="mark"></i>')
+const kidsOf = folder => $('tree').querySelector(`[data-in="${folder}"]`)
+const rowOf = name => $('tree').querySelector(`[data-file="${name}"]`)
+function drawTree(landed) {
+    const blocks = [...$('tree').children].filter(el => el.id !== 'mark' && !('ghost' in el.dataset)), was = new Map(blocks.filter(el => el.offsetParent).map(el => [el, rect(el)]))
+    const mark = $('mark'), markWas = mark.hidden ? null : rect(mark), tops = new Map([...$('tree').querySelectorAll('[data-file]')].map(el => [el, el.offsetTop]))
+    const turned = []
+    for (const [folder, names] of Object.entries(tree)) {
+        const row = $('tree').querySelector(`[data-folder="${folder}"]`), kids = kidsOf(folder), shut = closed.has(folder)
+        if (shut !== ('shut' in kids.dataset) || !row.innerHTML) row.innerHTML = `${icon(shut ? 'folder' : 'folder-open')}<span>${folder}</span>`
+        if (shut !== ('shut' in kids.dataset)) {
+            turned.push([kids, shut, 'leaving' in kids.dataset || !shut && kids.getAnimations().length ? getComputedStyle(kids).clipPath : shut ? getComputedStyle(kids).clipPath : null])
+            kids.toggleAttribute('data-shut', shut)
+        }
+        for (const el of [...kids.children]) if (!names.includes(el.dataset.file)) el.remove()
+        names.forEach((name, i) => {
+            let el = kids.querySelector(`[data-file="${name}"]`)
+            if (!el) { el = document.createElement('button'); el.className = 'row'; el.dataset.file = name; el.innerHTML = `<span>${name}</span>` }
+            if (kids.children[i] !== el) kids.insertBefore(el, kids.children[i] ?? null)
+            name === active ? el.setAttribute('aria-current', 'page') : el.removeAttribute('aria-current')
+        })
+    }
+    const row = rowOf(active), seen = row && !row.closest('[data-shut]')
+    if (seen && marked !== active) row.scrollIntoView({block: 'nearest'})
+    if (seen) mark.style.top = `${row.offsetTop + row.offsetParent.offsetTop}px`
+    mark.hidden = !seen
+
+    const unroll = S.folder === 'unroll'
+    for (const el of blocks) {
+        if (turned.some(([kids]) => kids === el)) continue
+        if (was.has(el) && el.offsetParent && (turned.length ? unroll : landed && S.drop === 'land')) settle(el, was.get(el))
+        else halt(el)
+    }
+    for (const [kids, shut, clip] of turned) {
+        if (!unroll) {
+            halt(kids); delete kids.dataset.leaving
+            if (!shut && S.folder === 'fade') play(kids, [{opacity: 0}, {opacity: 1}], 'in', 'move', 'ease')
+            continue
+        }
+        const none = 'inset(0px 0px 100%)', all = 'inset(0px 0px 0%)'
+        kids.toggleAttribute('data-leaving', shut)
+        play(kids, [{clipPath: clip && clip !== 'none' ? clip : shut ? all : none}, {clipPath: shut ? none : all}]).then(over => { if (over) delete kids.dataset.leaving })
+    }
+    if (landed && S.drop === 'land') for (const [el, top] of tops) {
+        const off = top - el.offsetTop
+        if (off && el.isConnected && el.dataset.file !== landed) play(el, [{translate: `0 ${off}px`}, {translate: '0 0'}])
+    }
+    if (!seen) { if (markWas && unroll) fadeAway(mark, markWas, $('tree'), 'out') }
+    else if (marked === active) {
+        if (!markWas) { if (unroll) play(mark, [{opacity: 0}, {opacity: 1}], 'move', 'move', 'ease') }
+        else if (turned.length ? unroll : landed && S.drop === 'land') settle(mark, markWas)
+        else halt(mark)
+    } else if (marked && markWas && S.accent === 'slide') settle(mark, markWas)
+    else {
+        halt(mark)
+        if (marked && S.accent !== 'now') { if (markWas) fadeAway(mark, markWas, $('tree')); play(mark, [{opacity: 0}, {opacity: 1}], 'move', 'move', 'ease') }
+    }
+    marked = active
+}
+$('tree').addEventListener('click', event => {
+    const row = event.target.closest('.row')
+    if (!row || Date.now() < quiet) return
+    if (row.dataset.file) return open(row.dataset.file)
+    const folder = row.dataset.folder
+    closed.has(folder) ? closed.delete(folder) : closed.add(folder)
+    drawTree()
+})
+$('tree').addEventListener('pointerdown', down => {
+    const el = down.target.closest('[data-file]')
+    if (!el || down.button) return
+    let on = false, over = null
+    const move = event => {
+        if (event.pointerId !== down.pointerId) return
+        if (!on && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 5) return
+        on = true; el.classList.add('lifted'); chip(el.dataset.file, event)
+        const under = document.elementsFromPoint(event.clientX, event.clientY).find(under => under.closest?.('#tree .row')), row = under?.closest('.row')
+        const folder = row?.dataset.folder ?? row?.closest('[data-in]')?.dataset.in
+        for (const old of $('tree').querySelectorAll('[data-over]')) delete old.dataset.over
+        over = folder && !tree[folder].includes(el.dataset.file) ? folder : null
+        if (over) $('tree').querySelector(`[data-folder="${over}"]`).dataset.over = ''
+    }
+    const up = event => {
+        if (event.pointerId !== down.pointerId) return
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up)
+        if (!on) return
+        quiet = Date.now() + 60
+        el.classList.remove('lifted')
+        const from = rect($('chip'))
+        chip()
+        for (const old of $('tree').querySelectorAll('[data-over]')) delete old.dataset.over
+        if (over && event.type === 'pointerup') drop(el.dataset.file, over, from)
+    }
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+})
+function drop(name, folder, from) {
+    for (const names of Object.values(tree)) if (names.includes(name)) names.splice(names.indexOf(name), 1)
+    tree[folder].push(name); tree[folder].sort()
+    closed.delete(folder)
+    drawTree(name)
+    const row = rowOf(name)
+    if (S.drop !== 'land') return
+    const now = rect(row)
+    play(row, [{translate: `${from.left - now.left}px ${from.top - now.top}px`, opacity: .6}, {translate: '0 0', opacity: 1}])
+    lit(row)
+}
+
+// ---- The note
+const SECTIONS = [
+    ['', 'There was a small <i class="mk">**</i><b>brass bell</b><i class="mk">**</i> on the pier. Nobody ever rang it. The night boat came when the man at the far end of the breakwater took off his cap.'],
+    ['The crossing', '“You can put that away,” she said, meaning the timetable. “He can’t see it from there.”', 'I folded the sheet along its softest crease. Across the channel the windows of the boatsheds were turning blue, one after the other. See <i class="mk">[[</i><a>Tide tables</a><i class="mk">]]</i>.'],
+    ['Soundings', 'We sat on a bench just inside the open stern. A little rain was getting in, enough to print the grain of the wood on the back of my coat.', '<code>', 'I asked her why. “Habit,” she said. “There used to be a hole.”'],
+    ['The lantern room', 'Halfway across, a light came on in the tower. The keeper had taken the glass out of the seaward window to mend the putty, and we could see him clearly.', 'The woman passed me half the orange. We ate it in silence, watching a man we had never met finish his supper.'],
+    ['Low water', 'On the island the slip ran out short of the boat. The crew brought two planks forward and laid them over the gap. Nobody hurried.'],
+]
+function drawNote() {
+    const body = active === 'The night ferry' ? SECTIONS : [['', `A short note about ${active}.`], ...SECTIONS.slice(1, 3)]
+    $('note').innerHTML = `<h1><i class="mk"># </i>${active}</h1>` + body.map(([title, ...lines]) => `<section>${title && `<h2><button class="fold" aria-label="Fold ${title}">${icon('chevron-right')}</button><i class="mk">## </i>${title}</h2>`}<div class="body">${
+        lines.map(line => line === '<code>' ? `<div class="code">22:45&nbsp;&nbsp;North Harbour<br>23:20&nbsp;&nbsp;Outer islands<button class="icon" data-copy aria-label="Copy">${icon('copy')}</button></div>` : `<p>${line}</p>`).join('')}</div></section>`).join('')
+    $('outline').innerHTML = [active, ...body.slice(1).map(([title]) => title)].map((title, i) => `<button class="row" data-at="${i}" style="height:28px;padding-left:${i ? 20 : 10}px"><span>${title}</span></button>`).join('')
+    $('paper').scrollTop = 0
+}
+function open(name) {
+    const same = name === active
+    active = name
+    if (!tabs.includes(name)) tabs.push(name)
+    closed.delete(Object.keys(tree).find(folder => tree[folder].includes(name)))
+    drawTabs(); drawTree()
+    if (!same || !$('note').innerHTML) drawNote()
+}
+$('note').addEventListener('click', event => {
+    const copy = event.target.closest('[data-copy]'), section = event.target.closest('.fold')?.closest('section')
+    if (copy) return copied(copy)
+    if (event.target.closest('a')) return open('Tide tables')
+    if (!section) return
+    const body = section.querySelector('.body'), was = rect(body).height, arrow = section.querySelector('.fold svg'), turn = getComputedStyle(arrow).rotate
+    halt(body); halt(arrow)
+    section.toggleAttribute('data-folded')
+    if (S.fold === 'now') return
+    play(body, [{height: `${was}px`}, {height: `${rect(body).height}px`}], 'move', 'move', S.pace === 'spring' ? PACES.settled.ease : undefined)
+    play(arrow, [{rotate: turn}, {rotate: getComputedStyle(arrow).rotate}])
+})
+$('read').onclick = () => {
+    const note = $('note'), on = $('read').ariaPressed !== 'true', swap = () => $('paper').classList.toggle('reading', on)
+    $('read').setAttribute('aria-pressed', on)
+    if (S.reading === 'now') { halt(note); return swap() }
+    // One after the other: both at once would show every line twice, a little apart.
+    play(note, [{opacity: getComputedStyle(note).opacity}, {opacity: 0}], 'out', 'move', 'ease-out').then(over => { if (over) { swap(); play(note, [{opacity: 0}, {opacity: 1}], 'in', 'move', 'ease') } })
+}
+let gliding = 0
+/** A long way is covered only for its last screen, so it takes no longer than a short one. */
+function glide(to) {
+    const paper = $('paper'), time = ms('move') * 1.7, me = ++gliding
+    to = Math.min(to, paper.scrollHeight - paper.clientHeight)
+    if (!time || S.jump !== 'glide') { paper.scrollTop = to; return }
+    let from = paper.scrollTop
+    if (Math.abs(to - from) > paper.clientHeight) from = to - Math.sign(to - from) * paper.clientHeight
+    const start = performance.now()
+    const step = now => {
+        if (me !== gliding) return
+        const t = Math.min(1, Math.max(0, now - start) / time)
+        paper.scrollTop = from + (to - from) * (1 - (1 - t) ** 4)
+        if (t < 1) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+}
+$('paper').addEventListener('wheel', () => gliding++, {passive: true})
+$('outline').onclick = event => {
+    const at = event.target.closest('.row')?.dataset.at
+    if (at === undefined) return
+    const head = $('note').querySelectorAll('h1, h2')[at]
+    glide(rect(head).top - rect($('note')).top - 6)
+    if (S.jump !== 'now') lit(head)
+}
+
+// ---- What opens over the window
+const look = el => { const {opacity, scale, translate, clipPath} = getComputedStyle(el); return {opacity, scale, translate, clipPath} }
+const REST = {opacity: 1, scale: '1', translate: '0 0'}
+function show(el, away) {
+    const from = el.hidden ? {...REST, ...away} : look(el)
+    el.hidden = false; delete el.dataset.leaving
+    if (away) play(el, [from, {...REST, ...away.clipPath && {clipPath: 'inset(0 -60px -60px)'}}], 'in')
+    else halt(el)
+}
+function hide(el, away) {
+    if (el.hidden || 'leaving' in el.dataset) return
+    el.dataset.leaving = ''
+    const from = look(el)
+    if (!away) { halt(el); el.hidden = true; return }
+    play(el, [from, {...REST, ...away}], 'out', 'move', 'ease-out').then(over => { if (over) el.hidden = true })
+}
+const AWAY = {
+    menu: () => ({grow: {opacity: 0, scale: '.92'}, unroll: {clipPath: 'inset(0 -60px 100%)'}, fade: {opacity: 0}})[S.menu],
+    dialog: () => {
+        if (S.dialog !== 'from') return S.dialog === 'middle' ? {opacity: 0, scale: '.95'} : {opacity: 0}
+        const at = rect($('plus')), box = rect(win), x = at.left + 14 - (box.left + box.width / 2), y = at.top + 14 - (box.top + box.height * .27 + 80)
+        return {opacity: 0, scale: '.82', translate: `${x * .3}px ${y * .3}px`}
+    },
+    palette: () => ({drop: {opacity: 0, scale: '.98', translate: '0 -10px'}, fade: {opacity: 0}, now: null})[S.palette],
+    toast: () => ({opacity: 0, translate: '0 18px'}),
+}
+$('plus').innerHTML = icon('file-plus'); $('find').innerHTML = icon('search'); $('more').innerHTML = icon('chevron-down'); $('read').innerHTML = icon('book-open')
+$('menu').innerHTML = [['file-plus', 'New note'], ['pencil', 'Rename'], ['copy', 'Copy path'], ['folder', 'Show in Files'], ['x', 'Close other tabs']].map(([name, text]) => `<button class="row" role="menuitem">${icon(name)}<span>${text}</span></button>`).join('')
+$('more').onclick = event => { event.stopPropagation(); !$('menu').hidden && !('leaving' in $('menu').dataset) ? hide($('menu'), AWAY.menu()) : openMenu(rect($('more')).right, rect($('more')).bottom + 4, 'top right') }
+$('strip').addEventListener('contextmenu', event => { event.preventDefault(); openMenu(event.clientX, event.clientY, 'top left') })
+function openMenu(x, y, origin) {
+    const box = rect(win), menu = $('menu')
+    menu.style.left = `${x - box.left - (origin === 'top right' ? 196 : 0)}px`; menu.style.top = `${y - box.top}px`; menu.style.transformOrigin = origin
+    show(menu, AWAY.menu())
+}
+addEventListener('pointerdown', event => { if (event.isTrusted && !event.target.closest?.('#menu, #more')) hide($('menu'), AWAY.menu()) })
+$('menu').onclick = () => hide($('menu'), AWAY.menu())
+function over(name, on) {
+    const el = $(name)
+    on ? show(el, AWAY[name]()) : hide(el, AWAY[name]())
+    const veil = AWAY[name]() && {opacity: 0}
+    on ? show($('veil'), veil) : hide($('veil'), veil)
+}
+$('plus').onclick = () => { over('dialog', true); $('dialog').querySelector('input').select() }
+$('find').onclick = () => { over('palette', true); $('ask').value = ''; found(); $('ask').focus({preventScroll: true}) }
+const away = () => { for (const name of ['dialog', 'palette']) if (!$(name).hidden) over(name, false); hide($('menu'), AWAY.menu()) }
+$('veil').onclick = away
+$('dialog').onclick = event => {
+    if (event.target.closest('[data-shut]')) away()
+    if (event.target.closest('[data-make]')) { const name = $('dialog').querySelector('input').value.trim() || 'Untitled'; away(); if (!Object.values(tree).flat().includes(name)) { tree.Drafts.push(name); tree.Drafts.sort() } open(name) }
+}
+addEventListener('keydown', event => { if (event.key === 'Escape') away() })
+const HITS = [['file-text', 'The night ferry'], ['file-text', 'Tide tables'], ['file-text', 'North Harbour'], ['file-text', 'Winter light'], ['palette', 'Theme settings'], ['file-plus', 'New note'], ['sun', 'Change to day']]
+const found = () => $('found').innerHTML = HITS.filter(([, text]) => text.toLowerCase().includes($('ask').value.toLowerCase())).map(([name, text]) => `<button class="row">${icon(name)}<span>${text}</span></button>`).join('')
+$('ask').oninput = found
+$('found').onclick = event => { const name = event.target.closest('.row')?.textContent; away(); if (Object.values(tree).flat().includes(name)) open(name) }
+
+// ---- Settings
+const pickers = () => {
+    for (const [id, now] of [['mode', root.classList.contains('dark') ? 'dark' : 'light'], ['theme', win.dataset.theme]]) {
+        const thumb = $(id).querySelector('i'), was = thumb.style.width && rect(thumb)
+        for (const button of $(id).querySelectorAll('button')) button.setAttribute('aria-pressed', button.value === now)
+        const on = $(id).querySelector('[aria-pressed=true]')
+        thumb.style.left = `${on.offsetLeft}px`; thumb.style.width = `${on.offsetWidth}px`
+        if (was && was.width) settle(thumb, was, true)
+    }
+}
+function dress(change, from) {
+    const now = () => { change(); pickers() }
+    win.classList.toggle('melt', S.theme === 'fade')
+    if (S.theme !== 'spread' || !ms('move') || !document.startViewTransition) return now()
+    win.style.viewTransitionName = 'win'
+    const box = rect(win), x = from.left + from.width / 2 - box.left, y = from.top + from.height / 2 - box.top, far = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y))
+    const passing = document.startViewTransition(now)
+    passing.ready.then(() => root.animate({clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`]}, {duration: ms('move') * 2, easing: 'ease-in-out', pseudoElement: '::view-transition-new(win)'})).catch(() => {})
+    passing.finished.finally(() => win.style.viewTransitionName = '')
+}
+$('mode').onclick = event => { const {value} = event.target.closest('button') ?? {}; if (value) dress(() => root.classList.toggle('dark', value === 'dark'), rect(event.target)) }
+$('theme').onclick = event => { const {value} = event.target.closest('button') ?? {}; if (value) dress(() => win.dataset.theme = value, rect(event.target)) }
+$('settings').addEventListener('click', event => {
+    const el = event.target.closest('.switch')
+    if (!el) return
+    const thumb = el.firstElementChild, was = rect(thumb), on = el.ariaChecked !== 'true'
+    halt(thumb)
+    el.setAttribute('aria-checked', on)
+    if (S.toggle === 'slide') return settle(thumb, was)
+    const now = rect(thumb), x = was.left - now.left
+    play(thumb, [{translate: `${x}px 0`, width: `${was.width}px`}, {translate: on ? `${x * .55}px 0` : `${x * .2}px 0`, width: '21px', offset: .35}, {translate: '0 0', width: '15px'}])
+})
+function scene(name) { if ($(name).hidden) { for (const id of ['workspace', 'settings']) $(id).hidden = id !== name; if (name === 'settings') pickers() } }
+
+// ---- Saved, copied, failed
+const hold = {}
+function after(key, wait, then) { clearTimeout(hold[key]); hold[key] = setTimeout(then, wait * Math.max(1, S.speed / 2)) }
+function sign(state) {
+    const el = tabEls().find(tab => 'on' in tab.dataset).querySelector('.sign')
+    el.dataset.state = state; el.innerHTML = state === 'saved' ? tick : ''
+    if (S.sign === 'corner') return
+    if (state === 'saved') play(el.querySelector('path'), [{strokeDashoffset: 1}, {strokeDashoffset: 0}], 'move', 'move', 'ease-out')
+    if (state === 'failed') play(el, [{scale: '.4', opacity: 0}, {scale: '1', opacity: 1}], 'in')
+}
+function corner(name, text) { $('toast').innerHTML = `${icon(name)}${text}`; show($('toast'), AWAY.toast()); after('toast', 1500, () => hide($('toast'), AWAY.toast())) }
+function saved() {
+    if (S.sign === 'corner') { sign(''); return corner('check', 'Saved') }
+    const el = tabEls().find(tab => 'on' in tab.dataset).querySelector('.sign')
+    sign('saved')
+    after('saved', 1100, () => { if (el.dataset.state === 'saved') play(el, [{opacity: 1}, {opacity: 0}], 'out').then(() => { el.dataset.state = ''; el.innerHTML = '' }) })
+}
+function copied(button) {
+    if (S.sign === 'corner') return corner('check', 'Copied to the clipboard')
+    button.innerHTML = tick; button.style.color = 'var(--accent)'
+    play(button.querySelector('path'), [{strokeDashoffset: 1}, {strokeDashoffset: 0}], 'move', 'move', 'ease-out')
+    after('copy', 1100, () => { button.style.color = ''; button.innerHTML = icon('copy'); play(button.firstChild, [{opacity: 0}, {opacity: 1}], 'in') })
+}
+function failed() {
+    sign('failed')
+    if (S.sign === 'corner') return corner('info', 'Couldn’t save this note')
+    $('words').hidden = true
+    show($('trouble'), {opacity: 0, translate: '0 8px'})
+}
+$('trouble').querySelector('button').onclick = () => { hide($('trouble'), {opacity: 0}); $('words').hidden = false; saved() }
+
+// ---- A hand that shows each movement
+let run = 0
+class Stopped extends Error {}
+const wait = async (time, me) => { await new Promise(done => setTimeout(done, time)); if (me !== run) throw new Stopped() }
+const rest = (me, time = 420) => wait(time + ms('move'), me)
+let hand = {x: innerWidth / 2, y: innerHeight / 2}
+async function reach(x, y, me) {
+    const from = hand
+    hand = {x, y}
+    $('hand').dataset.on = ''
+    $('hand').style.translate = `${x - 3}px ${y - 2}px`
+    if (!S.calm) $('hand').animate([{translate: `${from.x - 3}px ${from.y - 2}px`}, {translate: `${x - 3}px ${y - 2}px`}], {duration: 340, easing: 'ease-in-out'})
+    await wait(S.calm ? 120 : 380, me)
+}
+function press() {
+    Object.assign($('ring').style, {left: `${hand.x}px`, top: `${hand.y}px`})
+    $('ring').animate([{opacity: .5, scale: '.3'}, {opacity: 0, scale: '1.3'}], {duration: 380, easing: 'ease-out'})
+}
+const middle = el => { const box = rect(el); return [box.left + Math.min(box.width / 2, 60), box.top + box.height / 2] }
+async function tap(find, me) {
+    const el = find()
+    if (!el) return
+    await reach(...middle(el), me)
+    press(); find()?.click()
+}
+async function drag(el, x, y, me) {
+    const [fromX, fromY] = middle(el), send = (type, at) => (type === 'pointerdown' ? el : window).dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 77, clientX: at[0], clientY: at[1]}))
+    await reach(fromX, fromY, me)
+    press(); send('pointerdown', [fromX, fromY])
+    const steps = Math.round(26 * Math.max(1, S.speed / 1.6))
+    try {
+        for (let i = 1; i <= steps; i++) {
+            const t = i / steps, ease = t * t * (3 - 2 * t)
+            hand = {x: fromX + (x - fromX) * ease, y: fromY + (y - fromY) * ease}
+            $('hand').style.translate = `${hand.x - 3}px ${hand.y - 2}px`
+            send('pointermove', [hand.x, hand.y])
+            await wait(22, me)
+        }
+        await wait(160, me)
+    } finally { send('pointerup', [hand.x, hand.y]) }
+}
+const tabOf = name => () => tabEls().find(el => el.dataset.key === name)?.firstElementChild
+const viewOf = name => () => $('views').querySelector(`[data-key="${name}"]`)
+const files = () => { if (view !== 'Files') viewOf('Files')().click() }
+const NOW = 'as now'
+const CHOICES = [
+    ['Everything', [
+        ['pace', 'Pace', 'One set of timings for all of it.', [['quick', 'Quick'], ['settled', 'Settled', 'suggested'], ['spring', 'Springy']],
+            async me => { await tap(tabOf('North Harbour'), me); await rest(me); await tap(tabOf('Winter light'), me); await rest(me); await tap(() => $('more'), me); await rest(me); await tap(() => $('more'), me) }],
+    ]],
+    ['Tabs', [
+        ['pill', 'Going to another tab', 'Try clicking two tabs quickly.', [['slide', 'Slides over', 'suggested'], ['fade', 'Fades over'], ['now', 'Switches', NOW]],
+            async me => { for (const name of ['North Harbour', 'Winter light', 'The night ferry']) { await tap(tabOf(name), me); await rest(me) } }],
+        ['room', 'Opening and closing', 'The others make room and close up again.', [['room', 'Makes room', 'suggested'], ['now', 'Switches', NOW]],
+            async me => { files(); await tap(() => rowOf('Glass beach'), me); await rest(me, 700); await tap(() => tabEls().find(el => el.dataset.key === 'Glass beach')?.querySelector('.close'), me); await rest(me) }],
+        ['tabdrag', 'Dragging a tab', 'Drag one yourself too.', [['part', 'The others part', 'suggested'], ['line', 'A line shows where', NOW]],
+            async me => { const [first, second] = [tabEls()[0], tabEls().at(-1)]; await drag(first, rect(second).left + 30, middle(first)[1], me); await rest(me); const back = tabEls().find(el => el === first); await drag(back, rect($('line')).left + 30, middle(back)[1], me) }],
+    ]],
+    ['Files', [
+        ['folder', 'Opening a folder', 'Click it again halfway: it turns around without a jump.', [['unroll', 'Unrolls', 'suggested'], ['fade', 'Fades in'], ['now', 'Switches', NOW]],
+            async me => { files(); const folder = () => $('tree').querySelector('[data-folder=Atlas]'); await tap(folder, me); await rest(me); await tap(folder, me); await rest(me) }],
+        ['accent', 'The open file changes', 'The accent goes to the file you open.', [['slide', 'Slides there', 'suggested'], ['fade', 'Fades there'], ['now', 'Switches', NOW]],
+            async me => { files(); for (const name of ['Winter light', 'North Harbour', 'The night ferry']) { await tap(() => rowOf(name), me); await rest(me) } }],
+        ['drop', 'Dropping a file', 'You see where it went, also in a long folder.', [['land', 'Settles and lights up', 'suggested'], ['now', 'Appears', NOW]],
+            async me => {
+                files()
+                const to = tree.Places.includes('Winter light') ? 'Drafts' : 'Places', folder = $('tree').querySelector(`[data-folder=${to}]`)
+                await drag(rowOf('Winter light'), ...middle(folder), me); await rest(me)
+            }],
+    ]],
+    ['Panels', [
+        ['view', 'Switching the view', 'From the side its button is on.', [['shift', 'Moves in a little', 'suggested'], ['fade', 'Fades in'], ['now', 'Switches', NOW]],
+            async me => { for (const name of ['Chats', 'Git', 'Files']) { await tap(viewOf(name), me); await rest(me) } }],
+        ['buttons', 'Rearranging the buttons', 'Drag one yourself too.', [['part', 'The others part', 'suggested'], ['line', 'A line shows where', NOW]],
+            async me => { const el = $('views').children[0], last = $('views').children[2]; await drag(el, middle(last)[0] + 14, middle(el)[1], me); await rest(me); await drag(el, rect($('views')).left + 14, middle(el)[1], me) }],
+    ]],
+    ['The note', [
+        ['fold', 'Folding a section', 'What you type never moves by itself.', [['close', 'Closes up', 'suggested'], ['now', 'Switches', NOW]],
+            async me => { $('paper').scrollTop = 0; const fold = () => $('note').querySelector('.fold'); await tap(fold, me); await rest(me); await tap(fold, me); await rest(me) }],
+        ['reading', 'Reading mode', 'The Markdown signs go.', [['fade', 'Fades out and in', 'suggested'], ['now', 'Switches', NOW]],
+            async me => { $('paper').scrollTop = 0; await tap(() => $('read'), me); await rest(me, 700); await tap(() => $('read'), me) }],
+        ['jump', 'Jumping to a heading', 'From Contents, a link or a search result.', [['glide', 'Glides and lights up', 'suggested'], ['light', 'Lights up'], ['now', 'Jumps', NOW]],
+            async me => { if (active !== 'The night ferry') open('The night ferry'); for (const at of [3, 1]) { await tap(() => $('outline').children[at], me); await rest(me, 900) } }],
+    ]],
+    ['Menus and dialogs', [
+        ['menu', 'A menu', 'All of them leave faster than they come.', [['grow', 'Grows from its button', 'suggested'], ['unroll', 'Unrolls'], ['fade', 'Fades in']],
+            async me => { await tap(() => $('more'), me); await rest(me, 600); await tap(() => $('more'), me) }],
+        ['dialog', 'A dialog', 'New note, with the button beside the tabs.', [['from', 'Comes from its button', 'suggested'], ['middle', 'Grows in the middle', NOW], ['fade', 'Fades in']],
+            async me => { await tap(() => $('plus'), me); await rest(me, 600); await tap(() => $('dialog').querySelector('[data-shut]'), me) }],
+        ['palette', 'The palette', 'Results never move while you type.', [['drop', 'Drops in', 'suggested'], ['fade', 'Fades in'], ['now', 'Just there']],
+            async me => { await tap(() => $('find'), me); await rest(me, 300); for (const text of ['t', 'ti', 'tid']) { $('ask').value = text; found(); await wait(170, me) } await rest(me, 300); away() }],
+    ]],
+    ['Settings', [
+        ['toggle', 'A switch', '', [['slide', 'Slides', NOW], ['stretch', 'Stretches as it slides', 'suggested']],
+            async me => { for (const at of [1, 0, 1, 0]) { await tap(() => $('settings').querySelectorAll('.switch')[at], me); await rest(me, 200) } }, 'settings'],
+        ['theme', 'Day, night and theme', 'Every window changes at once.', [['fade', 'Fades together', 'suggested'], ['spread', 'Spreads from the button'], ['now', 'Switches', NOW]],
+            async me => { const dark = root.classList.contains('dark'); for (const [id, value] of [['mode', dark ? 'light' : 'dark'], ['theme', 'Manuscript'], ['mode', dark ? 'dark' : 'light'], ['theme', 'Vertex']]) { await tap(() => $(id).querySelector(`[value=${value}]`), me); await rest(me, 700) } }, 'settings'],
+    ]],
+    ['When something is done', [
+        ['sign', 'Copied, saved, not saved', 'A failure stays until it’s solved.', [['beside', 'A sign on the thing itself', 'suggested'], ['corner', 'A message in the corner', NOW]],
+            async me => {
+                if (active !== 'The night ferry') open('The night ferry')
+                $('trouble').hidden = true; $('words').hidden = false
+                $('paper').scrollTop = 230
+                await tap(() => $('note').querySelector('[data-copy]'), me); await rest(me, 1100)
+                sign('dirty'); await wait(700, me); saved(); await rest(me, 1400)
+                sign('dirty'); await wait(700, me); failed(); await rest(me, 1300)
+                if (S.sign === 'beside') await tap(() => $('trouble').querySelector('button'), me); else sign('')
+            }],
+    ]],
+]
+const all = CHOICES.flatMap(([, rows]) => rows)
+for (const [id, , , options] of all) S[id] = options.find(([, , note]) => note === 'suggested')[0]
+let last = null
+async function demo(id) {
+    const [, , , , perform, where] = all.find(([key]) => key === id), me = ++run
+    last = id
+    away(); scene(where ?? 'workspace')
+    for (const el of $('choices').querySelectorAll('.choice')) el.toggleAttribute('data-now', el.dataset.id === id)
+    try { await wait(120, me); await perform(me); await wait(500, me) } catch (error) { if (!(error instanceof Stopped)) throw error; return }
+    delete $('hand').dataset.on
+}
+$('choices').innerHTML = CHOICES.map(([title, rows]) => `<h2>${title}</h2>` + rows.map(([id, name, why, options]) => `<div class="choice" data-id="${id}"><div><strong>${name}</strong><button class="see" aria-label="Show: ${name}">${icon('play')}Show</button></div>${why ? `<p>${why}</p>` : '<p></p>'}<div class="options" role="group" aria-label="${name}">${options.map(([value, text, note]) => `<button value="${value}">${text}${note ? `<small>${note}</small>` : ''}</button>`).join('')}</div></div>`).join('')).join('')
+function drawChoices() { for (const el of $('choices').querySelectorAll('.options button')) el.setAttribute('aria-pressed', S[el.closest('.choice').dataset.id] === el.value) }
+$('choices').onclick = event => {
+    const button = event.target.closest('button'), id = button?.closest('.choice')?.dataset.id
+    if (!id) return
+    if (!button.classList.contains('see')) { S[id] = button.value; pace(); drawChoices() }
+    demo(id)
+}
+// Your own click in the window stops the hand.
+win.addEventListener('pointerdown', event => { if (event.isTrusted) { run++; delete $('hand').dataset.on } })
+
+const bar = () => {
+    $('speed').innerHTML = [[1, 'Real speed'], [4, '¼ speed'], [10, '⅒ speed']].map(([value, text]) => `<button value="${value}" aria-pressed="${S.speed === value}">${text}</button>`).join('')
+    $('calm').innerHTML = [['', 'Motion'], ['1', 'Reduced motion']].map(([value, text]) => `<button value="${value}" aria-pressed="${S.calm === !!value}">${text}</button>`).join('')
+    pace()
+}
+$('speed').onclick = event => { const {value} = event.target.closest('button') ?? {}; if (value) { S.speed = Number(value); bar(); if (last) demo(last) } }
+$('calm').onclick = event => { const button = event.target.closest('button'); if (button) { S.calm = !!button.value; bar(); if (last) demo(last) } }
+$('done').onclick = async () => {
+    const text = 'Motion choices:\n' + all.map(([id, name, , options]) => `- ${name}: ${options.find(([value]) => value === S[id])[1]}`).join('\n')
+    try { await navigator.clipboard.writeText(text) } catch {
+        const field = Object.assign(document.createElement('textarea'), {value: text}); document.body.append(field); field.select(); document.execCommand('copy'); field.remove()
+    }
+    $('done').textContent = 'Copied. Paste it in the chat'
+    after('done', 2500, () => $('done').textContent = 'Copy my choices')
+}
+
+for (const el of document.querySelectorAll('[data-fade]')) {
+    const x = el.dataset.fade === 'x'
+    const edges = () => {
+        const at = x ? el.scrollLeft : el.scrollTop, left = x ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight
+        el.toggleAttribute('data-before', at > 1); el.toggleAttribute('data-after', at < left - 1)
+    }
+    el.addEventListener('scroll', edges, {passive: true})
+    const sizes = new ResizeObserver(edges)
+    sizes.observe(el); if (el.firstElementChild) sizes.observe(el.firstElementChild)
+    if (el.id === 'choices') setTimeout(edges)
+}
+
+root.classList.add('dark')
+bar(); drawChoices(); drawViews(); drawTree(); open(active)
+document.fonts.ready.then(() => { drawTabs(); drawTree() })
+</script>
+</body>
+</html>

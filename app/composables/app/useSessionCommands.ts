@@ -35,7 +35,7 @@ export function useSessionCommands(session: ActiveSession | undefined, saves: Se
     const panels = usePanels(session)
 
     useCommands({
-        'file.save': onTab(saves.trySave),
+        'file.save': onTab(saves.confirm),
         ...Object.fromEntries(([['left', 'Left'], ['right', 'Right'], ['bottom', 'Bottom']] as const).map(([area, name]) => [
             `view.toggle${name}Panel`, {run: () => panels.toggle(area), enabled: () => panels.areas.value[area].panes.length > 0},
         ])),

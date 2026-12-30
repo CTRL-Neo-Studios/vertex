@@ -202,13 +202,13 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
 			<!-- iOS-style home indicator pill (only in show-on-hover mode) -->
 			<div
 				v-if="statusBarDisplayMode == 'show-on-hover'"
-				class="pointer-events-none absolute bottom-0.5 left-1/2 -translate-x-1/2 h-1.5 w-16 rounded-full bg-muted transition duration-300 group-hover/sb:opacity-0 group-hover/sb:scale-x-200"
+				class="pointer-events-none absolute bottom-0.5 left-1/2 -translate-x-1/2 h-1.5 w-16 rounded-full bg-muted transition group-hover/sb:opacity-0 group-hover/sb:scale-x-200"
 			/>
 
 			<!-- Actual status bar -->
 			<div
 				:class="[
-					'inline-flex justify-start items-center w-fit p-1 px-3 pb-2 origin-bottom transition duration-300',
+					'inline-flex justify-start items-center w-fit p-1 px-3 pb-2 origin-bottom transition',
 					statusBarDisplayMode == 'show-on-hover'
 					? 'opacity-0 translate-y-1 group-hover/sb:h-fit scale-0 group-hover/sb:opacity-100 group-hover/sb:translate-y-0 group-hover/sb:scale-100'
 					: ''
@@ -246,7 +246,6 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
     scrollbar-width: none;
 }
 .markdown-sheet [data-part=tools] :deep(button:not([aria-pressed=true])) { color: inherit; }
-.markdown-sheet [data-part=breadcrumbs] { transition-duration: var(--vertex-feedback); }
 .note-page {
     padding-inline: clamp(24px, 8cqw, 82px);
     margin-top: clamp(8px, 9vh - 2.5rem, 48px);

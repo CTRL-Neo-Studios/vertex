@@ -31,6 +31,9 @@ export interface SessionSaves {
     save(id: string): Promise<void>
     trySave(id: string): Promise<boolean>
     failures: ReadonlyMap<string, SaveFailure>
+    /** Saved by you just now (Save, Try again): their tabs say so for a moment. Saving by itself doesn't. */
+    saved: ReadonlySet<string>
+    confirm(id: string): Promise<boolean>
     dirty(id: string): boolean
     blockers: Set<Blocker>
     flush(persist: () => Promise<boolean>, reason?: 'reload' | 'close'): Promise<boolean>
@@ -40,6 +43,7 @@ export interface SessionSaves {
 export function createSessionSaves(markSaved: (id: string, saved: boolean) => void): SessionSaves {
     const edits = new Map<string, Edit>()
     const failures = shallowReactive(new Map<string, SaveFailure>())
+    const saved = shallowReactive(new Set<string>())
     const blockers = new Set<Blocker>()
     const tabs: SessionSaves['tabs'] = new Map()
     const buffers: SessionSaves['buffers'] = new Map()
@@ -127,6 +131,15 @@ export function createSessionSaves(markSaved: (id: string, saved: boolean) => vo
     // UI callers show the retained failure next to the document. Flush still propagates the cause.
     const trySave = (id: string) => save(id).then(() => true, () => false)
 
+    async function confirm(id: string) {
+        if (!await trySave(id)) return false
+        saved.delete(id)
+        // The next frame, so a second Save draws its tick again.
+        setTimeout(() => saved.add(id))
+        setTimeout(() => saved.delete(id), 1200)
+        return true
+    }
+
     async function flush(persist: () => Promise<boolean>, reason: 'reload' | 'close' = 'reload') {
         function blocked() {
             for (const check of blockers) if (check(reason)) return true
@@ -143,7 +156,7 @@ export function createSessionSaves(markSaved: (id: string, saved: boolean) => vo
     }
 
     return {
-        edit, save, trySave, failures, flush, blockers, tabs, buffers, current, adopted, serialize,
+        edit, save, trySave, confirm, saved, failures, flush, blockers, tabs, buffers, current, adopted, serialize,
         version,
         base: id => edits.get(id)?.disk ?? tabs.get(id)?.disk,
         dirty: id => edits.has(id) || failures.has(id) || (buffers.has(id) && buffers.get(id)!.read() !== tabs.get(id)?.read()),

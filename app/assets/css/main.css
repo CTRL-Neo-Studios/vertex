@@ -80,7 +80,7 @@
     --fade-bottom: 0px;
     -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
     mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
-    transition: --fade-top 200ms ease, --fade-bottom 200ms ease;
+    transition: --fade-top var(--vertex-feedback) ease, --fade-bottom var(--vertex-feedback) ease;
     scroll-padding-block: var(--fade-size, 2rem);
 }
 
@@ -97,7 +97,7 @@
     --fade-right: 0px;
     -webkit-mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
     mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
-    transition: --fade-left 200ms ease, --fade-right 200ms ease;
+    transition: --fade-left var(--vertex-feedback) ease, --fade-right var(--vertex-feedback) ease;
     scroll-padding-inline: var(--fade-size, 2rem);
 }
 
@@ -143,6 +143,9 @@
    variables (`@type32/vertex-plugin/tailwind.css`: `tw:font-sans` is `var(--font-sans)`; Tailwind's and Nuxt UI's
    values are written into their classes). */
 @theme static {
+    /* A plain `transition-*` takes as long as the theme's own. */
+    --default-transition-duration: var(--vertex-feedback);
+
     --font-sans: 'Geist', 'Inter', sans-serif;
 
     --font-mono: 'Geist Mono', 'JetBrains Mono', 'Google Sans Code', monospace, ui-monospace;
@@ -279,3 +282,36 @@
 [data-part=files] [aria-current=page]::before { background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
 /* Among several selected rows, the open file still has to show whether it's one of them. */
 [data-part=files][data-several] [aria-current=page][aria-selected=true]::before { background: color-mix(in oklab, var(--ui-primary) 32%, transparent); }
+
+/* What opens over the window, Vertex's and plugins': it fades, quickly, and moves nowhere. It comes by a transition and
+   leaves by an animation (Reka waits for one) from wherever it had come to, so closing it halfway doesn't flash.
+   Unlayered: this replaces Nuxt UI's own. The palette is just there (its own classes). */
+@keyframes vertex-leave { to { opacity: 0; } }
+[data-reka-popper-content-wrapper] > [data-state], [data-slot=content][role=dialog], [data-slot=overlay][data-state] {
+    animation: none;
+    transition: opacity var(--vertex-feedback) ease-out;
+    @starting-style { opacity: 0; }
+    &[data-state=closed] { animation: vertex-leave var(--vertex-feedback) ease-out; }
+}
+
+/* Done: a tick on the button itself, in place of its icon (`tickOff`), and on the editor's own copy button while it rests. */
+:root { --vertex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+[data-copied=true] [data-slot=leadingIcon] {
+    color: var(--ui-primary);
+    background: currentColor;
+    mask: var(--vertex-tick) center / contain no-repeat;
+    & > * { display: none; }
+}
+.cm-codeblock-copy-button:disabled {
+    color: var(--ui-primary) !important;
+    & > svg { display: none; }
+    &::after {
+        content: '';
+        width: 14px;
+        height: 14px;
+        margin-inline-start: 4px;
+        background: currentColor;
+        mask: var(--vertex-tick) center / contain no-repeat;
+    }
+    &:has(> svg)::after { margin: 0; }
+}

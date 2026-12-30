@@ -14,6 +14,7 @@ import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useNoteEditor} from "~/composables/active/editor/useNoteEditor";
 import {usePropertiesOptions} from "~/composables/active/editor/usePropertiesOptions";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
+import {foldPart} from "#shared/plugin/editorMotion";
 import {noteMenuItems} from "~/utils/editor";
 
 /**
@@ -77,6 +78,8 @@ function propertyDraft() {
 function toggleProperties() {
     const input = propertiesOpen.value && propertyDraft()
     if (input) return input.focus()
+    const view = editorView.value, panel = view?.dom.querySelector<HTMLElement>('.cm-properties-widget')
+    if (view && panel) foldPart(view, panel)
     propertiesOpen.value = !propertiesOpen.value
 }
 
@@ -338,7 +341,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 .markdown-editor :deep(.cm-heading-4) { font-size: 1.0625rem !important; }
 .markdown-editor :deep(.cm-content .cm-line:has(.cm-heading)) { padding-block: .35em 0; scroll-margin-top: 1rem; }
 .markdown-editor :deep(.cm-content .cm-line:has(.cm-heading-1)) { padding-top: 0; }
-.markdown-editor :deep(.cm-properties) { padding: 4px 0 8px; margin-bottom: 12px; }
+/* No margin: CodeMirror doesn't see one under a widget, so the arrows below would sit that much too high. */
+.markdown-editor :deep(.cm-properties) { padding: 4px 0 20px; }
 .markdown-editor :deep(.cm-properties [data-slot=root]:not(:focus-within, :hover)) { box-shadow: none; }
 .markdown-editor :deep(.cm-property-key input), .markdown-editor :deep(.cm-properties-actions button) { color: var(--vertex-hint); font-size: 13px; }
 .markdown-editor :deep(.cm-property-icon) { width: 21px; }

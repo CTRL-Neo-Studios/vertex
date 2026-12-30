@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import {StateEffect} from "@codemirror/state";
+import type {EditorView} from "@codemirror/view";
+import {foldMotion} from "#shared/plugin/editorMotion";
 import {getFileExtensionFromPath} from "#shared/utils/fs/filenames";
 import {useThemePreset} from '~/composables/app/useAppTheme'
 import {codeTheme} from '~/utils/codeTheme'
@@ -24,6 +27,9 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (e: 'rename', oldValue: string, newValue: string): void
 }>()
+
+const code = useTemplateRef<{view?: MaybeRef<EditorView | undefined>}>('code')
+watch(() => unref(code.value?.view), view => view?.dispatch({effects: StateEffect.appendConfig.of(foldMotion)}))
 </script>
 
 <template>
@@ -36,6 +42,7 @@ const emit = defineEmits<{
     >
         <template #default>
             <CodeEditor
+                ref="code"
                 :disabled="disabled || renaming"
                 :colorMode="$cm.value"
                 :light-theme="lightTheme"
