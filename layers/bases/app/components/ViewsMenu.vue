@@ -187,8 +187,7 @@ const actions = computed<DropdownMenuItem[][]>(() => [[
                     <span class="grow truncate">{{ view.name }}</span>
                     <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-chevron-right" :aria-label="t('plugins.bases.configureView')" @click.stop="show(view.name)"/>
                 </div>
-                <USeparator class="my-1"/>
-                <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-plus" :label="t('plugins.bases.addView')" block class="justify-start" @click="startAdd"/>
+                <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-plus" :label="t('plugins.bases.addView')" block class="mt-2 justify-start" @click="startAdd"/>
             </div>
         </template>
     </UPopover>

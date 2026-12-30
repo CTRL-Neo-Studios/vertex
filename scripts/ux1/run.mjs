@@ -1,4 +1,4 @@
-// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette] · macOS, local dependencies and built sibling Navigator.
+// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys] · macOS, local dependencies and built sibling Navigator.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -8,15 +8,16 @@ import {homedir, tmpdir} from 'node:os'
 import {extname, join, resolve, sep} from 'node:path'
 import {notebook} from './notebook.mjs'
 import {fixturePaths, packages, publish} from './packageFixture.mjs'
+import restFiles from './restFiles.mjs'
 
 assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
-assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look', '--palette'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette]')
+assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look', '--palette', '--rest', '--keys'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys]')
 const record = process.argv.includes('--record')
 const large = process.argv.includes('--large')
 const settings = process.argv.includes('--settings')
 const author = process.argv.includes('--author'), reader = process.argv.includes('--packages')
-const only = ['look', 'palette'].find(name => process.argv.includes(`--${name}`))
-assert(!only || (record && !settings && !author && !reader), 'use --look or --palette with --record, on either fixture')
+const only = ['look', 'palette', 'rest', 'keys'].find(name => process.argv.includes(`--${name}`))
+assert(!only || (record && !settings && !author && !reader), 'use --look, --palette, --rest or --keys with --record')
 assert(!(author || reader) || (record && !large && !settings && author !== reader))
 assert(!settings || (record && !large), 'use --settings with --record on the small fixture')
 const here = import.meta.dirname
@@ -58,7 +59,7 @@ function prepare() {
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
         if (fixture) fixturePaths(patch, lab)
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'design', 'settingsFlow', 'packages', 'look', 'controls', 'palette']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'design', 'settingsFlow', 'packages', 'look', 'controls', 'palette', 'rest', 'keys']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -77,10 +78,16 @@ fn photograph(window: tauri::WebviewWindow) {
     window.with_webview(|view| unsafe { capture(view.inner().cast()) }).unwrap();
 }
 #[tauri::command]
+fn strike(window: tauri::WebviewWindow, code: u16, typed: String, plain: String, flags: u64) {
+    unsafe extern "C" { fn strike(view: *mut std::ffi::c_void, code: u16, typed: *const std::ffi::c_char, plain: *const std::ffi::c_char, flags: u64); }
+    let (typed, plain) = (std::ffi::CString::new(typed).unwrap(), std::ffi::CString::new(plain).unwrap());
+    window.with_webview(move |view| unsafe { strike(view.inner().cast(), code, typed.as_ptr(), plain.as_ptr(), flags) }).unwrap();
+}
+#[tauri::command]
 fn page_zoom(window: tauri::WebviewWindow, factor: f64) {
     window.set_zoom(factor).unwrap();
 }`)
-        patch('src-tauri/src/lib.rs', 'tauri::Builder::default()', 'tauri::Builder::default().invoke_handler(tauri::generate_handler![photograph, page_zoom, render_window])')
+        patch('src-tauri/src/lib.rs', 'tauri::Builder::default()', 'tauri::Builder::default().invoke_handler(tauri::generate_handler![photograph, page_zoom, render_window, strike])')
     }
     run(site, 'node_modules/.bin/nuxt', 'generate', '--logLevel', 'silent')
     const target = join(root, 'src-tauri/target/r0')
@@ -163,7 +170,10 @@ try {
     const enabled = {navigator: true, git: false, 'now-playing': false, workflows: false, ai: false, chat: false, 'ai-assistant': false, 'bases-map': false}
     if (only) {
         Object.assign(enabled, {ai: true, chat: true, git: true})
-        run(join(lab, 'Estuary'), 'git', 'init', '--quiet')
+        if (only === 'rest') {
+            Object.assign(enabled, {workflows: true, 'ai-assistant': true})
+            restFiles(lab, join(root, 'public/icon.png'))
+        } else run(join(lab, 'Estuary'), 'git', 'init', '--quiet')
     }
     if (record) {
         console.log('Recording:', output)
@@ -195,7 +205,7 @@ try {
     save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: only ? {colorMode: 'dark', primaryColor: 'violet'} : {colorMode: 'light'}, plugins: {enabled, checkUpdates: false},
         ...author && {advancedThemeConfig:privateStyles}}})
     // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
-    const launches = only ? [only] : author ? ['package-author'] : reader ? ['package-install','package-restart']
+    const launches = only ? [only, ...only === 'keys' ? ['keys-restart'] : []] : author ? ['package-author'] : reader ? ['package-install','package-restart']
         : settings ? ['settings-flow', 'settings-studio', 'settings-restart'] : record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']
     let searchError
     for (launch of launches) {
@@ -208,7 +218,7 @@ try {
             }})
         }
         const launched = performance.now()
-        app = spawn(join(lab, 'Vertex'), bypass ? ['--safe-theme'] : [], {cwd: lab, stdio: 'inherit', timeout: record ? 120000 : 0, killSignal: 'SIGKILL'})
+        app = spawn(join(lab, 'Vertex'), bypass ? ['--safe-theme'] : [], {cwd: lab, stdio: 'inherit', timeout: record ? 300000 : 0, killSignal: 'SIGKILL'})
         if (!record) console.log('Vertex preview. Open Estuary. Edit only the samples; ⌘Q discards this workspace.')
         const [code, signal] = await once(app, 'exit')
         if (error && launch === 'settings-flow') {

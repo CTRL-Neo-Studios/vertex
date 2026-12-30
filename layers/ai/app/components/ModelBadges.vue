@@ -55,7 +55,7 @@ const badges = computed<{icon?: string, label?: string, tip: string}[]>(() => {
             <UIcon :name="(model.vendor && VENDOR_ICONS[model.vendor]) || 'i-lucide-bot'" class="size-4 text-muted shrink-0"/>
         </UTooltip>
         <UTooltip v-for="badge in badges" :key="badge.tip" :text="badge.tip">
-            <UBadge size="sm" color="neutral" variant="subtle" :icon="badge.icon" :label="badge.label"/>
+            <UBadge size="sm" color="neutral" variant="soft" :icon="badge.icon" :label="badge.label"/>
         </UTooltip>
     </div>
 </template>

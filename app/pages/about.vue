@@ -32,7 +32,7 @@ onMounted(async () => {
                 <h1 class="text-xl font-semibold">Vertex</h1>
                 <p class="text-sm text-muted">{{ t('app.about.version') }} {{ version }}</p>
             </div>
-            <UBadge variant="subtle">{{ t('app.about.channel', {channel}) }}</UBadge>
+            <UBadge variant="soft">{{ t('app.about.channel', {channel}) }}</UBadge>
             <UButton :loading="isChecking" icon="i-lucide-refresh-cw" @click="checkForUpdates">
                 {{ t('app.about.checkUpdates') }}
             </UButton>

@@ -26,7 +26,7 @@ const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0)
 
 <template>
     <div
-        :class="['shrink-0 flex flex-col min-h-0 overflow-y-auto border-default', wide ? 'w-88 border-s' : 'max-h-1/2 border-t']"
+        :class="['shrink-0 flex flex-col min-h-0 overflow-y-auto fade-edges', wide ? 'w-88' : 'max-h-1/2']"
         data-git-commit
     >
         <div class="flex items-start gap-2 px-3 pt-2.5">

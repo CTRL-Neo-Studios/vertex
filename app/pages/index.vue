@@ -67,7 +67,7 @@ function label(entry: RecentEntry) {
 </script>
 
 <template>
-    <main data-part="home" class="grid h-screen grid-cols-2 select-none">
+    <main data-part="home" class="grid h-screen grid-cols-2 bg-(--vertex-ground) select-none">
         <div ref="start" :class="['flex overflow-auto px-4 py-10', startFade]" data-tauri-drag-region>
             <div class="m-auto grid min-w-0 gap-2" data-tauri-drag-region>
                 <img src="/icon.png" alt="" class="size-20 justify-self-center"/>
@@ -80,60 +80,63 @@ function label(entry: RecentEntry) {
                 />
             </div>
         </div>
-        <div ref="recents" :class="['flex flex-col overflow-auto border-l border-default bg-submuted px-3 py-4', recentsFade]" data-tauri-drag-region>
-            <UAlert
-                v-if="sessionsError" role="alert" color="error" variant="subtle"
-                :title="t('app.home.recentsFailed')" :description="sessionsError"
-                :actions="[{label: t('app.home.retry'), onClick: restore}]"
-            />
-            <UAlert
-                v-if="failed.length" role="alert" color="error" variant="subtle"
-                :title="t('app.home.restoreFailed')" :description="failed.join('\n')"
-                :close="{onClick: () => { failed = [] }}" :ui="{description: 'whitespace-pre-line wrap-anywhere'}"
-            />
-            <UAlert
-                v-if="missingAtLaunch.length" color="warning" variant="subtle" icon="i-lucide-folder-x"
-                :title="t('app.home.recoveryMissing', {count: missingAtLaunch.length})"
-                :description="missingAtLaunch.map(e => e.path).join('\n')"
-                :actions="[{label: t('app.home.removeRecent'), color: 'warning', variant: 'soft', onClick: () => missingAtLaunch.forEach(remove)}]"
-                :close="{onClick: () => { missing = [] }}" :ui="{description: 'whitespace-pre-line wrap-anywhere'}"
-            />
-            <div v-if="restoring" role="status" class="p-2 text-sm text-muted">{{ t('app.home.loading') }}</div>
-            <p v-else-if="!sessionsError && !sections.length" data-part="empty-recents" class="m-auto text-center text-sm text-muted">{{ t('app.home.noRecents') }}</p>
-            <section v-for="section in sections" :key="section.title" class="mb-4">
-                <h2 class="px-2 py-1 text-xs font-medium text-muted" data-tauri-drag-region>{{ section.title }}</h2>
-                <div v-for="entry in section.entries" :key="entry.session.uuid" class="group flex items-center rounded-md pr-1 hover:bg-elevated/60 focus-within:bg-elevated/60">
-                    <button
-                        type="button" data-part="recent" :title="entry.path" :data-open="entry.session.open" :data-problem="entry.problem"
-                        class="flex min-w-0 grow cursor-pointer items-center gap-3 rounded-md p-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
-                        :aria-disabled="pending.has(entry.session.uuid)" :aria-busy="pending.has(entry.session.uuid)" @click="open(entry)"
-                    >
-                        <WorkspaceBadge v-if="entry.session.sessionType === 'workspace'" :path="entry.path" size="md"/>
-                        <UIcon v-else name="i-lucide-file-text" class="mx-1 size-5 shrink-0 text-muted"/>
-                        <span class="min-w-0">
-                            <span class="block truncate text-sm font-medium">{{ label(entry) }}</span>
-                            <span class="block truncate text-xs text-muted">
-                                <span v-if="entry.problem" class="text-warning">{{ t(`app.home.${entry.problem}`) }} · </span>{{ entry.path }}
+        <!-- As in a workspace: what you open is a sheet on the ground. -->
+        <div data-part="home-recents" class="m-(--vertex-inset) ms-0 flex min-h-0 flex-col rounded-(--vertex-sheet-radius) bg-default shadow-(--vertex-elevation)" data-tauri-drag-region>
+            <div ref="recents" :class="['flex min-h-0 flex-1 flex-col overflow-auto px-3 py-4', recentsFade]" data-tauri-drag-region>
+                <UAlert
+                    v-if="sessionsError" role="alert" color="error" variant="soft"
+                    :title="t('app.home.recentsFailed')" :description="sessionsError"
+                    :actions="[{label: t('app.home.retry'), onClick: restore}]"
+                />
+                <UAlert
+                    v-if="failed.length" role="alert" color="error" variant="soft"
+                    :title="t('app.home.restoreFailed')" :description="failed.join('\n')"
+                    :close="{onClick: () => { failed = [] }}" :ui="{description: 'whitespace-pre-line wrap-anywhere'}"
+                />
+                <UAlert
+                    v-if="missingAtLaunch.length" color="warning" variant="soft" icon="i-lucide-folder-x"
+                    :title="t('app.home.recoveryMissing', {count: missingAtLaunch.length})"
+                    :description="missingAtLaunch.map(e => e.path).join('\n')"
+                    :actions="[{label: t('app.home.removeRecent'), color: 'warning', variant: 'soft', onClick: () => missingAtLaunch.forEach(remove)}]"
+                    :close="{onClick: () => { missing = [] }}" :ui="{description: 'whitespace-pre-line wrap-anywhere'}"
+                />
+                <div v-if="restoring" role="status" class="p-2 text-sm text-muted">{{ t('app.home.loading') }}</div>
+                <p v-else-if="!sessionsError && !sections.length" data-part="empty-recents" class="m-auto text-center text-sm text-muted">{{ t('app.home.noRecents') }}</p>
+                <section v-for="section in sections" :key="section.title" class="mb-4">
+                    <h2 class="px-2 py-1 text-xs font-medium text-muted" data-tauri-drag-region>{{ section.title }}</h2>
+                    <div v-for="entry in section.entries" :key="entry.session.uuid" class="group flex items-center rounded-md pr-1 hover:bg-elevated/60 focus-within:bg-elevated/60">
+                        <button
+                            type="button" data-part="recent" :title="entry.path" :data-open="entry.session.open" :data-problem="entry.problem"
+                            class="flex min-w-0 grow cursor-pointer items-center gap-3 rounded-md p-2 text-left focus-visible:outline-2 focus-visible:outline-primary"
+                            :aria-disabled="pending.has(entry.session.uuid)" :aria-busy="pending.has(entry.session.uuid)" @click="open(entry)"
+                        >
+                            <WorkspaceBadge v-if="entry.session.sessionType === 'workspace'" :path="entry.path" size="md"/>
+                            <UIcon v-else name="i-lucide-file-text" class="mx-1 size-5 shrink-0 text-muted"/>
+                            <span class="min-w-0">
+                                <span class="block truncate text-sm font-medium">{{ label(entry) }}</span>
+                                <span class="block truncate text-xs text-muted">
+                                    <span v-if="entry.problem" class="text-warning">{{ t(`app.home.${entry.problem}`) }} · </span>{{ entry.path }}
+                                </span>
                             </span>
-                        </span>
-                    </button>
-                    <UTooltip :text="entry.session.pinned ? t('app.home.unpin') : t('app.home.pin')">
-                        <UToggle
-                            :model-value="entry.session.pinned" icon="i-lucide-pin" size="xs" active-variant="ghost"
-                            :class="entry.session.pinned ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
-                            :aria-label="`${entry.session.pinned ? t('app.home.unpin') : t('app.home.pin')}: ${entry.name}`"
-                            @click="setPinned(entry, !entry.session.pinned)"
-                        />
-                    </UTooltip>
-                    <UTooltip v-if="!entry.session.open" :text="t('app.home.removeRecent')">
-                        <UButton
-                            icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :disabled="pending.has(entry.session.uuid)"
-                            :class="entry.problem ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
-                            :aria-label="`${t('app.home.removeRecent')}: ${entry.name}`" @click="remove(entry)"
-                        />
-                    </UTooltip>
-                </div>
-            </section>
+                        </button>
+                        <UTooltip :text="entry.session.pinned ? t('app.home.unpin') : t('app.home.pin')">
+                            <UToggle
+                                :model-value="entry.session.pinned" icon="i-lucide-pin" size="xs" active-variant="ghost"
+                                :class="entry.session.pinned ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+                                :aria-label="`${entry.session.pinned ? t('app.home.unpin') : t('app.home.pin')}: ${entry.name}`"
+                                @click="setPinned(entry, !entry.session.pinned)"
+                            />
+                        </UTooltip>
+                        <UTooltip v-if="!entry.session.open" :text="t('app.home.removeRecent')">
+                            <UButton
+                                icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :disabled="pending.has(entry.session.uuid)"
+                                :class="entry.problem ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+                                :aria-label="`${t('app.home.removeRecent')}: ${entry.name}`" @click="remove(entry)"
+                            />
+                        </UTooltip>
+                    </div>
+                </section>
+            </div>
         </div>
     </main>
 </template>

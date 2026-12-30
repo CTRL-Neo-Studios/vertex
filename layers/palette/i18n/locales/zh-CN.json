@@ -2,6 +2,7 @@
   "plugins": {
     "palette": {
       "search": "搜索",
+      "openCommand": "命令面板…",
       "placeholder": "搜索笔记、正文、命令和设置",
       "placeholderNote": "搜索此笔记",
       "clear": "清除",

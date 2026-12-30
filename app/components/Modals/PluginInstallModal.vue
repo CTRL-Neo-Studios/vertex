@@ -93,7 +93,7 @@ const title = computed(() => {
                 <UAlert
                     v-if="errors.length"
                     color="error"
-                    variant="subtle"
+                    variant="soft"
                     icon="i-lucide-file-x"
                     :title="t('app.settings.plugins.installModal.errors')"
                     data-plugin-install-errors
@@ -123,14 +123,14 @@ const title = computed(() => {
                         <p v-else class="text-muted">{{ t('app.settings.plugins.installModal.noPermissions') }}</p>
                         <p v-if="manifest.ownWindows?.length" class="text-muted" data-plugin-install-windows>{{ t('app.settings.plugins.installModal.ownWindows') }}</p>
                     </div>
-                    <UAlert v-if="otherOrigin" color="error" variant="subtle" icon="i-lucide-shield-alert" data-plugin-install-other>
+                    <UAlert v-if="otherOrigin" color="error" variant="soft" icon="i-lucide-shield-alert" data-plugin-install-other>
                         <template #description>
                             <p>{{ t('app.settings.plugins.installModal.otherOrigin', {id: manifest.id, installed: place.installed ? describeOrigin(place.installed, t) : t(target === 'workspace' ? 'app.settings.plugins.origin.copied' : 'app.settings.plugins.origin.unknown')}) }}</p>
                             <UCheckbox v-model="confirmedOther" class="mt-2" :label="t('app.settings.plugins.installModal.otherOriginConfirm')" data-plugin-install-other-confirm/>
                         </template>
                     </UAlert>
-                    <UAlert color="warning" variant="subtle" icon="i-lucide-shield-alert" :description="t('app.settings.plugins.installModal.warning')"/>
-                    <div v-if="readme" class="border-t border-default pt-4" data-plugin-readme>
+                    <UAlert color="warning" variant="soft" icon="i-lucide-shield-alert" :description="t('app.settings.plugins.installModal.warning')"/>
+                    <div v-if="readme" class="pt-2" data-plugin-readme>
                         <MarkdownText :value="readme"/>
                     </div>
                 </template>

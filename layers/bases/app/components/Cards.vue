@@ -13,13 +13,13 @@ const cardSize = computed(() => (typeof view.value.cardSize === 'number' ? view.
 </script>
 
 <template>
-    <div class="flex-1 min-h-0 overflow-auto p-3 text-sm">
+    <div class="flex-1 min-h-0 overflow-auto fade-edges p-3 text-sm">
         <template v-for="(group, i) in ctx.result.value.groups" :key="i">
             <BasesGroupHeading v-if="view.groupBy" :group="group" :folded="folds.isFolded(group)" class="-ms-2" @toggle="folds.toggle(group)"/>
             <div
                 v-if="!view.groupBy || !folds.isFolded(group)"
                 class="grid gap-3"
-                :class="{'pb-3 mb-3 border-b border-default': view.groupBy}"
+                :class="{'pb-5': view.groupBy}"
                 :style="{gridTemplateColumns: `repeat(auto-fill, minmax(${cardSize}px, 1fr))`}"
             >
                 <!-- content-visibility lets the browser skip laying out cards far off screen; not in a note, whose height
@@ -28,7 +28,7 @@ const cardSize = computed(() => (typeof view.value.cardSize === 'number' ? view.
                     v-for="row in group.rows"
                     :key="row.path"
                     :row="row"
-                    class="pb-0.5"
+                    class="bg-elevated/60 pb-0.5"
                     :class="{'[content-visibility:auto] [contain-intrinsic-size:auto_240px]': ctx.embed !== 'note'}"
                 />
             </div>

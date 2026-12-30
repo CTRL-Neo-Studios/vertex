@@ -2,7 +2,7 @@
 import colors from 'tailwindcss/colors'
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {relaunch} from "@tauri-apps/plugin-process";
-import {useAppWindowMenu, useCommands} from "~/composables/app/useAppWindowMenu";
+import {useAppWindowMenu, useCommands, useShortcuts} from "~/composables/app/useAppWindowMenu";
 import {useThemeRecovery} from "~/composables/app/useThemeRecovery";
 import {useAppOpener} from "~/composables/app/useAppOpener";
 import {useAppFileStartHandler} from "~/composables/app/useAppFileStartHandler";
@@ -13,7 +13,7 @@ import {useThemePreset} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {pluginWindowFromLabel, Routes} from "#shared/constants/app";
 import {stateClient} from "~/utils/stateClient";
-import {registeredCommands} from "~/utils/commands";
+import {registeredCommands, shortcuts} from "~/utils/commands";
 import {useOverlayFocus} from "~/composables/app/useOverlayFocus";
 
 const overlayProps = useOverlayFocus()
@@ -56,13 +56,17 @@ useCommands({
 // macOS has one app menu for all windows, so the focused window re-applies its own; route and
 // command changes re-evaluate which items are enabled. A plugin's own window has no commands of Vertex's to give it.
 const pluginWindow = !!pluginWindowFromLabel(getCurrentWebviewWindow().label)
+useShortcuts()
 let unlistenFocus: (() => void) | undefined
 let unlistenOpen: (() => void) | undefined
-const rebuildMenu = useDebounceFn(() => (pluginWindow ? undefined : $menu.setMenu()), 50)
+// A change every window hears of (language, shortcuts) mustn't leave the menu of one behind: that one's ⌘W would close its tab.
+let away = false
+const rebuildMenu = useDebounceFn(() => (pluginWindow || away ? undefined : $menu.setMenu()), 50)
 onMounted(async () => {
     if (pluginWindow) return
     await $menu.setMenu()
     unlistenFocus = await getCurrentWebviewWindow().onFocusChanged(({payload: focused}) => {
+        away = !focused
         if (focused) rebuildMenu()
     })
     unlistenOpen = await $fileStart.initializeOnMain()
@@ -72,7 +76,7 @@ onBeforeUnmount(() => {
     unlistenOpen?.()
 })
 const {locale} = useI18n()
-watch([() => $route.path, $menu.handlers, () => [...registeredCommands.keys()], locale], () => rebuildMenu())
+watch([() => $route.path, $menu.handlers, () => [...registeredCommands.keys()], shortcuts, locale], () => rebuildMenu())
 
 const preset = useThemePreset()
 const color = computed(() => {

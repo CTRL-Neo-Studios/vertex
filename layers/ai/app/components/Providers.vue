@@ -55,8 +55,8 @@ const text = (p: AiProviderProfile) => `${p.name} ${p.baseURL}`
                         <NuxtLink :to="linkTo(item.id)" class="group block min-w-0">
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <span class="text-sm font-medium truncate group-hover:text-primary">{{ item.name || t('plugins.ai.providers.unnamed') }}</span>
-                                <UBadge v-if="keyed.has(item.id)" size="sm" color="success" variant="subtle" icon="i-lucide-key-round" :label="t('plugins.ai.providers.keySaved')"/>
-                                <UBadge size="sm" color="neutral" variant="subtle" :label="t('plugins.ai.providers.modelCount', {count: item.models.length})"/>
+                                <UBadge v-if="keyed.has(item.id)" size="sm" color="success" variant="soft" icon="i-lucide-key-round" :label="t('plugins.ai.providers.keySaved')"/>
+                                <UBadge size="sm" color="neutral" variant="soft" :label="t('plugins.ai.providers.modelCount', {count: item.models.length})"/>
                             </div>
                             <div class="text-xs text-muted font-mono truncate">{{ item.baseURL }}</div>
                         </NuxtLink>

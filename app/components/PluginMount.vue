@@ -69,7 +69,7 @@ function asyncComponent(load: ComponentLoader): Component {
     <div v-if="error" class="p-3">
         <UAlert
             color="error"
-            variant="subtle"
+            variant="soft"
             icon="i-lucide-puzzle"
             :title="t('app.plugins.drawFailed', {name: owner})"
             :description="error"

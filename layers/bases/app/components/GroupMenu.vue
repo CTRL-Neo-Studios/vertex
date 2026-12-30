@@ -110,13 +110,12 @@ const allShown = computed(() => items.value.every(g => g.checked))
                     </template>
                 </div>
                 <template v-if="groupBy && manual">
-                    <USeparator class="my-1"/>
                     <div
                         v-for="(item, i) in items"
                         :key="String(item.key)"
                         v-bind="bind(i)"
                         class="flex items-center gap-2 px-1 py-0.5 rounded text-sm"
-                        :class="{'ring-1 ring-primary': over === i}"
+                        :class="{'mt-2': i === 0, 'ring-1 ring-primary': over === i}"
                     >
                         <UIcon name="i-lucide-grip-vertical" class="size-4 shrink-0 text-dimmed cursor-grab"/>
                         <UCheckbox :model-value="item.checked" @update:model-value="toggle(i)"/>

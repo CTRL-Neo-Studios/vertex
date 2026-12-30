@@ -133,7 +133,8 @@ unregisters the buffer; the component's scope also unregisters it on disposal.
 
 ### `session.commands.list`, `session.commands.paletteGroups`
 
-Vertex's menu commands that something handles now (`plugin` is `kernel`), every registered command (with its plugin),
+Vertex's menu commands that something handles now (`plugin` is `kernel`), every registered command (with its plugin), each
+with the keys it has now as its `accelerator`,
 and the palette's groups: what a command palette of one's own lists. Its cards are
 [`ctx.commands.paletteWidgets`](context.md#ctxcommandspalettewidgets).
 

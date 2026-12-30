@@ -90,7 +90,7 @@ function submit() {
                         <pre :id="`${formId}-css-${index}`" class="ms-6 rounded-md bg-elevated p-2 text-xs whitespace-pre-wrap wrap-anywhere">{{ item.css }}</pre>
                     </div>
                 </fieldset>
-                <div class="flex flex-wrap items-center gap-4 border-t border-default pt-4">
+                <div class="flex flex-wrap items-center gap-4 pt-2">
                     <div class="min-w-32 flex-1 space-y-1">
                         <p class="font-medium">{{ text('badge') }}</p>
                         <p class="text-muted">{{ text('draw') }}</p>

@@ -69,9 +69,9 @@ const actions = (p: AiModelProfile): DropdownMenuItem[][] => [
                         <NuxtLink :to="linkTo(item.id)" class="group block min-w-0">
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <span class="text-sm font-medium truncate group-hover:text-primary">{{ item.name || t('plugins.ai.models.unnamed') }}</span>
-                                <UBadge v-if="isDefault(item)" size="sm" variant="subtle" :label="t('plugins.ai.models.isDefault')"/>
-                                <UBadge v-if="item.tools === false" size="sm" color="neutral" variant="subtle" :label="t('plugins.ai.models.toolsOff')"/>
-                                <UBadge v-if="item.params" size="sm" color="neutral" variant="subtle" :label="t('plugins.ai.models.customParams')"/>
+                                <UBadge v-if="isDefault(item)" size="sm" variant="soft" :label="t('plugins.ai.models.isDefault')"/>
+                                <UBadge v-if="item.tools === false" size="sm" color="neutral" variant="soft" :label="t('plugins.ai.models.toolsOff')"/>
+                                <UBadge v-if="item.params" size="sm" color="neutral" variant="soft" :label="t('plugins.ai.models.customParams')"/>
                             </div>
                             <div class="text-xs text-muted truncate">{{ subtitle(item) }}</div>
                         </NuxtLink>

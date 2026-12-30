@@ -54,7 +54,7 @@ async function settle(apply: boolean) {
 </script>
 
 <template>
-    <div class="my-2 rounded-md border border-default text-sm">
+    <div class="my-2 rounded-lg bg-elevated/50 pb-1.5 text-sm">
         <div class="flex items-center gap-2 px-3 py-2">
             <UIcon name="i-lucide-files" class="size-4 text-muted shrink-0"/>
             <span class="font-medium grow">{{ $t('plugins.chat.changes.title', { count: changes.length }) }}</span>
@@ -63,8 +63,8 @@ async function settle(apply: boolean) {
                 <UButton size="xs" :label="$t('plugins.chat.changes.apply', { count: picked.length })" :loading="working" :disabled="!picked.length || busy" @click="settle(true)"/>
             </template>
         </div>
-        <div v-for="change in changes" :key="change.path" class="border-t border-default">
-            <div class="flex items-center gap-2 px-3 py-1.5">
+        <div v-for="change in changes" :key="change.path">
+            <div class="flex items-center gap-2 px-3 py-1">
                 <UCheckbox
                     v-if="change.state === 'pending'"
                     :model-value="picked.includes(change.path)"

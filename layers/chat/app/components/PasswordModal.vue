@@ -37,7 +37,7 @@ async function onSubmit() {
 <template>
     <UModal :close="{ onClick: () => emit('close', false) }" :title="$t('plugins.chat.vault.changeTitle')" size="sm">
         <template #body>
-            <UForm :validate :state class="p-2 w-full flex flex-col gap-3" @submit="onSubmit">
+            <UForm :validate :state class="w-full flex flex-col gap-3" @submit="onSubmit">
                 <UFormField :label="$t('plugins.chat.vault.current')" name="current" :error="failure || undefined" required>
                     <UInput v-model="state.current" type="password" class="w-full" autofocus/>
                 </UFormField>
@@ -47,7 +47,7 @@ async function onSubmit() {
                 <UFormField :label="$t('plugins.chat.vault.confirm')" name="confirm" required>
                     <UInput v-model="state.confirm" type="password" class="w-full"/>
                 </UFormField>
-                <UAlert color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="$t('plugins.chat.vault.noRecovery')"/>
+                <UAlert color="warning" variant="soft" icon="i-lucide-triangle-alert" :description="$t('plugins.chat.vault.noRecovery')"/>
                 <UButton type="submit" block :loading="busy" :label="$t('plugins.chat.vault.change')"/>
             </UForm>
         </template>

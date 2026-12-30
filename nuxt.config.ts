@@ -50,8 +50,6 @@ export default defineNuxtConfig({
     fonts: {
         priority: ['local', 'google'],
         families: [
-            {name: 'SF Pro', provider: 'local'},
-            {name: 'SF Mono', provider: 'local'},
             {name: 'Inter', provider: 'local'},
             {name: 'Inter Variable', provider: 'local'},
             // `global`: only named in themes and settings, where the module can't see that it's used.

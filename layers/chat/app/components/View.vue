@@ -390,18 +390,20 @@ const MENU = 'w-max min-w-48 max-w-80'
 			<!-- In a tab the fade reaches below the header, so messages are gone before its title. -->
 			<div ref="scrollEl"
 			     :class="['flex-1 min-h-0 overflow-y-auto', fade, !inSidePanel && 'pt-10 [--fade-size:4.5rem]']"
-			     :style="{ paddingBottom: `${promptHeight}px` }">
+			     :style="{ paddingBottom: `${promptHeight}px`, '--prompt-height': `${promptHeight}px` }">
 				<!-- Its own component: typing in the prompt re-renders this body, and with the messages in it, every one of them
 				     (the reusable template renders without the compiler's slot optimizations). -->
 				<ChatThread :chat-id="chatId" :chat :in-side-panel/>
 			</div>
 
+			<!-- Messages end above the prompt: solid behind it, and a fade over the last of them. -->
 			<div ref="promptArea"
-				:class="['absolute inset-x-0 bottom-0 z-10 mx-auto w-full flex flex-col gap-2 pb-3', inSidePanel ? 'px-2' : 'px-4 max-w-3xl']">
+				:style="{ background: 'linear-gradient(to top, var(--under) calc(100% - 1.5rem), transparent)' }"
+				:class="['absolute inset-x-0 bottom-0 z-10 mx-auto w-full flex flex-col gap-2 pt-6 pb-3', inSidePanel ? 'px-2 [--under:var(--vertex-ground)]' : 'px-4 max-w-3xl [--under:var(--ui-bg)]']">
 				<UAlert
 					v-if="unsaved"
 					color="warning"
-					variant="subtle"
+					variant="soft"
 					icon="i-lucide-save-off"
 					:title="$t('plugins.chat.saveFailed')"
 					:description="unsaved"
@@ -410,7 +412,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 				<UAlert
 					v-if="banner"
 					color="error"
-					variant="subtle"
+					variant="soft"
 					icon="i-lucide-circle-alert"
 					:title="$t('plugins.chat.sendFailed')"
 					:description="banner"
@@ -424,7 +426,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 				     @click="updateMention"
 				     @paste="onPaste"
 				>
-					<UChatPrompt :ui="{ root: 'bg-transparent backdrop-blur-lg' }" ref="promptRef" v-model="input"
+					<UChatPrompt ref="promptRef" v-model="input"
 					             :error="chat.error" :placeholder="waitingOn ? $t(`plugins.chat.waitingPlaceholder.${waitingOn}`) : $t('plugins.chat.placeholder')" variant="subtle"
 					             @submit="onSubmit" @blur="mention = null">
 						<template #header v-if="notes.length">

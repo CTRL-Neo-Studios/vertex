@@ -191,7 +191,7 @@ async function openDetails(row: Row) {
             <UAlert
                 v-if="anyBlocked"
                 color="warning"
-                variant="subtle"
+                variant="soft"
                 icon="i-lucide-shield-alert"
                 :title="t('app.settings.plugins.untrusted')"
                 :actions="[{label: t('app.settings.trustWorkspace'), color: 'warning', variant: 'outline', onClick: () => trust.trustFolder(scope.root.value!, true)}]"
@@ -240,9 +240,9 @@ async function openDetails(row: Row) {
                                 <div class="flex items-center gap-1.5 min-w-0 text-sm text-default">
                                     <span class="truncate group-hover:text-primary">{{ item.name }}</span>
                                     <span v-if="item.version" class="shrink-0 text-xs text-dimmed" data-plugin-version>{{ item.version }}</span>
-                                    <UBadge v-if="item.overridden" size="sm" color="primary" variant="subtle" :label="t('app.settings.scope.changed')"/>
-                                    <UBadge v-if="item.waitsForTrust" size="sm" color="warning" variant="subtle" :label="t('app.settings.plugins.waitsForTrust')"/>
-                                    <UBadge v-if="switches.waiting.value.includes(item.plugin)" size="sm" color="info" variant="subtle" :label="t('app.settings.plugins.waitsForRestart')" data-plugin-restart/>
+                                    <UBadge v-if="item.overridden" size="sm" color="primary" variant="soft" :label="t('app.settings.scope.changed')"/>
+                                    <UBadge v-if="item.waitsForTrust" size="sm" color="warning" variant="soft" :label="t('app.settings.plugins.waitsForTrust')"/>
+                                    <UBadge v-if="switches.waiting.value.includes(item.plugin)" size="sm" color="info" variant="soft" :label="t('app.settings.plugins.waitsForRestart')" data-plugin-restart/>
                                 </div>
                                 <div v-if="item.error" class="text-xs text-error truncate" :title="item.error">{{ item.error }}</div>
                                 <div v-else-if="item.description" class="text-xs text-muted truncate" :title="item.description">{{ item.description }}</div>

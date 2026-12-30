@@ -118,9 +118,9 @@ async function apply() {
                     <UButton data-composition-minimal color="neutral" variant="outline" icon="i-lucide-notebook" :label="t('app.composition.minimal')" @click="choose(minimal())"/>
                     <span class="text-muted">{{ t('app.composition.presets') }}</span>
                 </div>
-                <UAlert v-if="!trusted" variant="subtle" color="warning" icon="i-lucide-shield-alert" :title="t('app.composition.trust')"/>
+                <UAlert v-if="!trusted" variant="soft" color="warning" icon="i-lucide-shield-alert" :title="t('app.composition.trust')"/>
                 <div class="grid gap-4 sm:grid-cols-2 items-start">
-                    <div class="max-h-[45vh] overflow-y-auto pe-3 space-y-3" role="group" :aria-label="t('app.composition.choices')">
+                    <div class="max-h-[45vh] overflow-y-auto fade-edges pe-3 space-y-3" role="group" :aria-label="t('app.composition.choices')">
                         <h3 class="font-semibold">{{ t('app.composition.views') }}</h3>
                         <p class="text-xs text-muted">{{ t('app.composition.viewHint') }}</p>
                         <div class="grid grid-cols-2 gap-2">
@@ -130,7 +130,7 @@ async function apply() {
                                 :model-value="!draft.hidden.includes(view.id) && !(view.owner && next.off.has(view.owner))"
                                 @update:model-value="show(view.id, $event)"/>
                         </div>
-                        <h3 class="font-semibold border-t border-default pt-3">{{ t('app.composition.plugins') }}</h3>
+                        <h3 class="font-semibold pt-3">{{ t('app.composition.plugins') }}</h3>
                         <div v-for="m in candidates" :key="m.id" class="flex items-center justify-between gap-2">
                             <div class="min-w-0 wrap-anywhere">
                                 <p class="font-medium">{{ m.name }}</p>
@@ -157,7 +157,7 @@ async function apply() {
                         <p class="text-xs text-muted">{{ t('app.composition.restart') }}</p>
                     </div>
                 </div>
-                <UAlert v-if="stale && !saving || failed" color="error" variant="subtle" :title="t(stale ? 'app.composition.stale' : 'app.settings.plugins.saveFailed')"/>
+                <UAlert v-if="stale && !saving || failed" color="error" variant="soft" :title="t(stale ? 'app.composition.stale' : 'app.settings.plugins.saveFailed')"/>
             </div>
         </template>
         <template #footer>

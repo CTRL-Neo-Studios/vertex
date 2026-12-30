@@ -53,7 +53,7 @@ async function onSubmit(event: FormSubmitEvent<typeof state>) {
         size="sm"
     >
         <template #body>
-            <UForm :validate :state class="p-2 w-full" @submit="onSubmit">
+            <UForm :validate :state class="w-full" @submit="onSubmit">
                 <UFormField :label="$t('app.generic.fileName')" name="filename" required>
                     <UInput v-model="state.filename" class="w-full" autofocus/>
                 </UFormField>

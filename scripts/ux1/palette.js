@@ -10,7 +10,7 @@ window.addEventListener('error', event => { if (event.message?.startsWith('Resiz
 const text = el => el?.innerText.replace(/\s+/g, ' ').trim()
 
 export default async function palette(helpers) {
-    const {win, root, find, all, part, until, pause, frame, shot, report, size, check, key, pluginSession, editor, update, commandHandlers} = helpers
+    const {win, root, find, all, part, until, pause, frame, shot, report, size, check, key, strike, pluginSession, editor, update, commandHandlers} = helpers
     if (win.label === 'main') {
         const recent = () => find('button[data-part=recent][title$="/Estuary"]')
         await until(recent, 'Home')
@@ -89,7 +89,7 @@ export default async function palette(helpers) {
         field().dispatchEvent(new Event('input', {bubbles: true}))
     }
     const open = async () => {
-        press('p', {metaKey: true})
+        await strike('cmd+p')
         await until(field, 'palette')
         // The arrows, Tab and Enter are the field's, so it has to have the focus as it appears.
         check(document.activeElement === field() && !field().value, 'field not ready on the first frame')
@@ -205,8 +205,7 @@ export default async function palette(helpers) {
     press('Enter')
     await closed('passage')
     await until(() => tabs.active() === byPath('Atlas/Long crossing.md').uuid && lineAt()?.includes('cormorant'), 'line of the passage')
-    await pause(500)
-    check(caretShown() && document.activeElement === editor().contentDOM, `passage out of view: ${JSON.stringify(editor().coordsAtPos(editor().state.selection.main.head))}`)
+    await until(() => caretShown() && document.activeElement === editor().contentDOM, 'passage in view')
     await shot('palette-landed')
 
     // What isn't saved yet is found, and what the disk still says isn't.

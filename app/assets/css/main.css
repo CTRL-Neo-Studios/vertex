@@ -1,5 +1,3 @@
-/*@import url('https://fonts.cdnfonts.com/css/segoe-ui-variable-static-display');*/
-/*@import url('https://fonts.cdnfonts.com/css/sf-pro-display');*/
 @import 'tailwindcss';
 @import '@nuxt/ui';
 /* The workflows plugin's canvas (@type32/workflows/vue) is built from Nuxt UI classes. Nuxt UI scans the layers' own
@@ -20,10 +18,11 @@
 }
 
 /* A side panel's list: its scrollbar sits in the panel's padding (`--panel-gutter`, set by `PanelPane`), and its room is
-   kept when nothing scrolls, so rows don't change width. */
+   kept when nothing scrolls, so rows don't change width. `scroll`, over any `auto`: WebKit's `scrollbar-gutter` keeps
+   the system bar's width, not ours. */
 @utility panel-scroll {
     margin-inline-end: var(--panel-gutter, 0px);
-    scrollbar-gutter: stable;
+    overflow-y: scroll !important;
 }
 
 /* Every scrollbar in every window: no track, the thumb shows while the pointer is over the area. In the base layer, so
@@ -108,6 +107,36 @@
 
 .scroll-fade-x.fade-right {
     --fade-right: var(--fade-size, 2rem);
+}
+
+/* A callout in a callout: its own tint is enough, without a second outline. */
+:is(.callout, .cm-callout-widget) :is(.callout, .cm-callout-widget)[data-callout] { border-color: transparent; }
+
+/* A code file: no line beside the numbers, and long lines fade past the edge (under the numbers, which stay). */
+.cm-code-editor {
+    & .cm-editor .cm-gutters.cm-gutters { border-inline-end: 0; }
+    & .cm-scroller { @apply fade-edges; --fade-left-size: 0px; }
+}
+
+/* `fade-edges`: the same fade in CSS alone, on every side of a scroll area with more past it. No script, so it's what a
+   dialog, a menu or a plugin uses; a webview without scroll timelines cuts instead. `--fade-size` sets how far it
+   reaches, `--fade-top-size` and its like one side (0px where a sticky row covers it). A small scroll fades a little. */
+@keyframes vertex-fade-top { to { --fade-top: var(--fade-top-size, var(--fade-size, 2rem)); } }
+@keyframes vertex-fade-bottom { from { --fade-bottom: var(--fade-bottom-size, var(--fade-size, 2rem)); } }
+@keyframes vertex-fade-left { to { --fade-left: var(--fade-left-size, var(--fade-size, 2rem)); } }
+@keyframes vertex-fade-right { from { --fade-right: var(--fade-right-size, var(--fade-size, 2rem)); } }
+
+@utility fade-edges {
+    @supports (animation-timeline: scroll()) {
+        mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent), linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+        mask-composite: intersect;
+        animation-name: vertex-fade-top, vertex-fade-bottom, vertex-fade-left, vertex-fade-right;
+        animation-duration: 1s;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(self block), scroll(self block), scroll(self inline), scroll(self inline);
+        animation-range: 0px var(--fade-size, 2rem), calc(100% - var(--fade-size, 2rem)) 100%;
+    }
 }
 
 /* Vertex's own theme. `static`: every variable is defined, since community plugins' Tailwind classes read them as

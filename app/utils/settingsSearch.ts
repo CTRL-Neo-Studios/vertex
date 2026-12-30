@@ -25,7 +25,7 @@ export interface SettingsSearchGroup {
 /** The kernel's pages' icons, by path below the Settings route. */
 const PAGE_ICONS: Record<string, string> = {
     '': 'i-lucide-info', general: 'i-lucide-settings', theme: 'i-lucide-palette', view: 'i-lucide-layout-grid',
-    plugins: PLUGIN_ICON, trust: 'i-lucide-shield-check',
+    plugins: PLUGIN_ICON, trust: 'i-lucide-shield-check', shortcuts: 'i-lucide-keyboard',
 }
 
 /**

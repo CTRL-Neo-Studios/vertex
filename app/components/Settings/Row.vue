@@ -33,8 +33,8 @@ const overridden = computed(() => setting.value !== undefined && scope.overridde
                 <div class="text-sm font-medium text-default flex flex-wrap items-center gap-x-1.5 gap-y-1">
                     <span :id="id" class="wrap-anywhere">{{ label }}</span>
                     <SettingsInfo v-if="info" :text="info" :subject="label"/>
-                    <UBadge v-if="locked" size="sm" color="neutral" variant="subtle" icon="i-lucide-lock" :label="$t('app.settings.scope.globalOnly')"/>
-                    <UBadge v-else-if="overridden" size="sm" color="primary" variant="subtle" :label="$t('app.settings.scope.changed')"/>
+                    <UBadge v-if="locked" size="sm" color="neutral" variant="soft" icon="i-lucide-lock" :label="$t('app.settings.scope.globalOnly')"/>
+                    <UBadge v-else-if="overridden" size="sm" color="primary" variant="soft" :label="$t('app.settings.scope.changed')"/>
                 </div>
                 <div v-if="error || description" :id="`${id}-description`" class="mt-0.5 text-xs/5 wrap-anywhere" :class="error ? 'text-error' : 'text-muted'">{{ error || description }}</div>
             </div>

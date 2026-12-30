@@ -13,7 +13,6 @@ const props = defineProps<OverlayProps>()
 const {t} = useI18n()
 const {macOS, getKbdKey} = useKbd()
 const {place, query, tabs, sections, cards, results, selected, drawn, searching, scope, openNote, type, show, nextTab, move, select, run, lookInside, back, leave} = usePalette(props.session, useTemplateRef<HTMLElement>('root'))
-defineShortcuts({meta_p: {usingInput: true, handler: () => { open.value = !open.value }}})
 
 const id = useId()
 const input = useTemplateRef('input')

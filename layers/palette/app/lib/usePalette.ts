@@ -181,8 +181,8 @@ export function usePalette(session: SessionContext, root: Readonly<Ref<HTMLEleme
         ...(open.value ? session.files.newItems() : []).map((item): Row => ({
             key: `new:${item.label}`, icon: item.icon, label: item.label, kbds: item.kbds, verb: t('plugins.palette.run'), run: () => item.onSelect?.(),
         })),
-        // New folder is one of the above.
-        ...allCommands.value.filter(({id}) => id !== 'file.newFolder').map(({id, label, icon, accelerator, enabled}): Row => {
+        // New note and New folder are among the above.
+        ...allCommands.value.filter(({id}) => id !== 'file.newFolder' && id !== 'file.newNote').map(({id, label, icon, accelerator, enabled}): Row => {
             const now = () => session.commands.list().find(command => command.id === id)
             return {
                 key: `command:${id}`, icon: icon ?? 'i-lucide-square-chevron-right', label: t(label),

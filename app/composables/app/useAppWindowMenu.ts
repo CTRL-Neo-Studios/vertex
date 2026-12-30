@@ -1,5 +1,10 @@
 import {Menu, MenuItem, PredefinedMenuItem, Submenu} from '@tauri-apps/api/menu';
-import {commandHandlers as handlers, type CommandHandlers, type MenuSection, menuSections, registerCommandHandlers, registeredCommands, resolveMenu} from "~/utils/commands";
+import {
+    chosenShortcuts, commandHandlers as handlers, type CommandHandlers, type MenuSection, menuSections, onMac, registerCommandHandlers, registeredCommands,
+    resolveMenu, shortcuts,
+} from "~/utils/commands";
+import {pressedKeys} from "~/utils/shortcuts";
+import {useAppSettings} from "~/composables/app/useAppSettings";
 
 /**
  * Per-window native menu, built from the commands currently registered via `useCommands`.
@@ -23,11 +28,37 @@ export function useCommands(commands: CommandHandlers) {
     onBeforeUnmount(() => remove?.())
 }
 
+/** What session windows last had registered, by command id, for Settings → Shortcuts: its window runs no session. */
+export interface KnownCommand { plugin: string, label: string, text: string, icon?: string, accelerator?: string }
+export const useKnownCommands = () => useLocalStorage<Record<string, KnownCommand>>('vertex-commands', {})
+
+/** The window's side of `shortcuts`: follows the user's choices, answers the keys of commands the menu doesn't hold, and lists commands for Settings. */
+export function useShortcuts() {
+    const {config} = useAppSettings()
+    const {t, locale} = useI18n()
+    const known = useKnownCommands()
+    watch(() => config.value?.shortcuts, chosen => { chosenShortcuts.value = chosen ?? {} }, {immediate: true})
+    // After the page: what has the focus keeps its own keys, as it does before the menu.
+    useEventListener(window, 'keydown', event => {
+        if (event.defaultPrevented || event.repeat) return
+        const keys = pressedKeys(event, onMac())
+        const command = keys && [...registeredCommands.values()].find(c => !c.menu && shortcuts.value.get(c.id)?.keys === keys)
+        if (!command || command.enabled?.() === false) return
+        event.preventDefault()
+        void command.run()
+    })
+    watchDebounced([() => [...registeredCommands.values()], locale], ([commands]) => {
+        const now = Object.fromEntries(commands.map(({id, plugin, label, icon, accelerator}) => [id, {plugin, label, text: t(label), icon, accelerator}]))
+        const next = {...known.value, ...now}
+        if (JSON.stringify(next) !== JSON.stringify(known.value)) known.value = next
+    }, {debounce: 500, immediate: true})
+}
+
 export function useAppWindowMenu() {
     const {t} = useNuxtApp().$i18n
 
     async function buildMenu() {
-        const sections = menuSections(resolveMenu(handlers.value, registeredCommands.values()))
+        const sections = menuSections(resolveMenu(handlers.value, registeredCommands.values(), shortcuts.value))
         const submenus: Submenu[] = []
         for (const section of ['app', 'file', 'edit', 'view', 'help'] as MenuSection[]) {
             const items = await Promise.all((sections.get(section) ?? []).map(entry => entry

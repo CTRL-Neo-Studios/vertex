@@ -31,7 +31,7 @@ onMounted(async () => {
         <SettingsSection title="Vertex">
             <SettingsRow :label="$t('app.about.version')" :description="$t('app.settings.about.version')">
                 <span class="font-mono text-sm text-highlighted">{{ version }}</span>
-                <UBadge variant="subtle" color="neutral">{{ channel }}</UBadge>
+                <UBadge variant="soft" color="neutral">{{ channel }}</UBadge>
             </SettingsRow>
             <SettingsRow :label="$t('app.settings.updates.title')" :description="$t('app.about.channel', { channel })">
                 <UButton :loading="isChecking" icon="i-lucide-refresh-cw" color="neutral" variant="soft" @click="checkForUpdates">

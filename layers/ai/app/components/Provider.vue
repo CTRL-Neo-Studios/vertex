@@ -116,7 +116,7 @@ const removeConfirm = (count: number) => t('plugins.ai.providers.removeModelsCon
                     :error="keyError"
                 >
                     <template v-if="hasKey">
-                        <UBadge color="success" variant="subtle" icon="i-lucide-key-round" :label="t('plugins.ai.providers.keySaved')"/>
+                        <UBadge color="success" variant="soft" icon="i-lucide-key-round" :label="t('plugins.ai.providers.keySaved')"/>
                         <UButton color="neutral" variant="soft" icon="i-lucide-trash-2" :label="t('plugins.ai.providers.removeKey')" @click="setKey('')"/>
                     </template>
                     <UFieldGroup v-else class="w-72">

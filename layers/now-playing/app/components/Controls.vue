@@ -126,7 +126,6 @@ const visualizer = computed({
     </div>
 
     <template v-if="caps?.levels">
-      <USeparator/>
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <div class="font-medium">{{ t('plugins.now-playing.moveWithMusic') }}</div>

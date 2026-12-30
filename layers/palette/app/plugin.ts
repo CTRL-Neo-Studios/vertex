@@ -18,6 +18,12 @@ export default definePlugin<PaletteConfig>({
         const {t, locale} = useNuxtApp().$i18n
         // Notes, their text, commands, settings and plugins' groups, on ⌘P.
         context.views.overlay({id: 'palette', when: c => c.isWorkspace, component: () => import('./components/Palette.vue')})
+        context.onSession(({session}) => {
+            if (session.workspaceSession) context.commands.register({
+                id: 'open', label: 'plugins.palette.openCommand', icon: 'i-lucide-search', accelerator: 'CmdOrCtrl+P',
+                menu: {section: 'view', group: -1}, run: () => { open.value = !open.value },
+            })
+        })
         context.views.panel({
             id: 'search', label: 'plugins.palette.search', icon: 'i-lucide-search', defaultArea: 'left',
             when: c => c.isWorkspace,
@@ -26,7 +32,7 @@ export default definePlugin<PaletteConfig>({
                 if (c.shownSearch) c.shownSearch()
                 else open.value = true
             },
-            kbds: c => (c.shownSearch ? undefined : ['meta', 'p']),
+            kbds: c => (c.shownSearch ? undefined : context.commands.keys('open')),
         })
         context.settings.page({id: 'palette', label: 'plugins.palette.settings.title', component: () => import('./components/Settings.vue')})
         context.commands.paletteWidget({

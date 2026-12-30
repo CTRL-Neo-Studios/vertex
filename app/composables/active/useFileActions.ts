@@ -13,6 +13,7 @@ import {useActiveWorkspaceTools} from "~/composables/active/useActiveWorkspaceTo
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import {useAppOpener} from "~/composables/app/useAppOpener";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
+import {keysOf} from "~/utils/commands";
 import {fileMenuItems, fileTypes} from "~/utils/contributions";
 import {dragImage, dragImagePng} from "~/utils/dragImage";
 import {FILES_DRAG, draggedRows, dragOut, outsideItems, outsideItemsAt, trackRowDrag, type OutsideItem} from "~/utils/outsideItems";
@@ -137,9 +138,9 @@ export function useFileActions(session: ActiveSession) {
 
     /** New note, New folder, then each file type's New: `label` (a key), and the extension; none for a folder. */
     const newKinds = () => [
-        {label: 'app.editor.ui.filetree.newMarkdownFile', description: 'app.editor.ui.filetree.newFileDescription', icon: 'i-lucide-file-plus', ext: 'md' as string | undefined},
-        {label: 'app.editor.ui.filetree.newFolder', description: 'app.editor.ui.filetree.newFolderDescription', icon: 'i-lucide-folder-plus', ext: undefined},
-        ...[...fileTypes.items.values()].filter(type => type.new).map(type => ({label: type.new!.label, description: type.new!.description, icon: type.icon, ext: type.extensions[0]})),
+        {command: 'file.newNote', label: 'app.editor.ui.filetree.newMarkdownFile', description: 'app.editor.ui.filetree.newFileDescription', icon: 'i-lucide-file-plus', ext: 'md' as string | undefined},
+        {command: 'file.newFolder', label: 'app.editor.ui.filetree.newFolder', description: 'app.editor.ui.filetree.newFolderDescription', icon: 'i-lucide-folder-plus', ext: undefined},
+        ...[...fileTypes.items.values()].filter(type => type.new).map(type => ({command: `file.new.${type.id}`, label: type.new!.label, description: type.new!.description, icon: type.icon, ext: type.extensions[0]})),
     ]
 
     function newItems(folder = ''): PluginMenuItem[] {
@@ -148,8 +149,8 @@ export function useFileActions(session: ActiveSession) {
             label: t(kind.label),
             description: kind.description && t(kind.description),
             icon: kind.icon,
-            // File → New Folder's keys, which make one at the top level.
-            kbds: kind.ext || at ? undefined : ['meta', 'shift', 'n'],
+            // The File menu's keys, which make one at the top level.
+            kbds: at ? undefined : keysOf(kind.command),
             onSelect: () => openNew(t(kind.label), !kind.ext, kind.ext, at, at ? 'below' : 'same'),
         }))
     }

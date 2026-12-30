@@ -30,6 +30,11 @@ export default definePlugin({
                 }
             },
         })
+        // Not in the menu: only the window's own listener can answer its keys.
+        ctx.onSession(() => ctx.commands.register({
+            id: 'count', label: 'Count a press', accelerator: 'CmdOrCtrl+Shift+G', palette: true,
+            run: () => { globalThis.uxCounted = (globalThis.uxCounted ?? 0) + 1 },
+        }))
         ctx.views.tabKind({
             kind: 'ux3', persist: true,
             describe: id => ({label: id === 'ux3-report' ? 'Voyage' : `${id}: The night ferry and its cargo, harbour records`, icon: 'i-lucide-notebook-tabs'}),

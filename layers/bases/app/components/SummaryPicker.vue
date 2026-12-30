@@ -79,7 +79,7 @@ function commitSummary() {
         </div>
         <template v-else>
             <UInput v-model="query" :placeholder="t('plugins.bases.findOrCreate')" icon="i-lucide-search" size="sm" variant="subtle" class="w-full mb-1" autofocus/>
-            <div class="max-h-80 overflow-y-auto">
+            <div class="max-h-80 overflow-y-auto fade-edges">
                 <button
                     v-for="item in items"
                     :key="item.name"
@@ -93,8 +93,7 @@ function commitSummary() {
                     <span class="ms-auto shrink-0 text-muted">{{ item.value }}</span>
                 </button>
             </div>
-            <USeparator class="my-1"/>
-            <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-square-function" block class="justify-start" :label="t('plugins.bases.addSummary')" @click="startAdding"/>
+            <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-square-function" block class="mt-2 justify-start" :label="t('plugins.bases.addSummary')" @click="startAdding"/>
         </template>
     </div>
 </template>

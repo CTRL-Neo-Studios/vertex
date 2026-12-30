@@ -23,7 +23,7 @@ function onSubmit(event: FormSubmitEvent<typeof state>) {
 <template>
     <UModal :close="{ onClick: () => emit('close', false) }" :title="modalTitle" size="sm">
         <template #body>
-            <UForm :validate :state class="p-2 w-full" @submit="onSubmit">
+            <UForm :validate :state class="w-full" @submit="onSubmit">
                 <UFormField :label name="name" required>
                     <UInput v-model="state.name" class="w-full" autofocus/>
                 </UFormField>

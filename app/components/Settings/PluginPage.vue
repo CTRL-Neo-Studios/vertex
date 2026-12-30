@@ -98,14 +98,14 @@ const pageProps = computed<SettingsPageProps>(() => ({path: props.path, config: 
             <UIcon :name="page?.icon ?? manifest?.icon ?? PLUGIN_ICON" class="size-5 me-1 text-muted"/>
         </template>
         <template #header-trailing>
-            <UBadge v-if="manifest && !on" color="neutral" variant="subtle" :label="t('app.settings.plugins.filter.off')" data-plugin-off/>
+            <UBadge v-if="manifest && !on" color="neutral" variant="soft" :label="t('app.settings.plugins.filter.off')" data-plugin-off/>
         </template>
         <UEmpty v-if="!manifest" variant="naked" icon="i-lucide-puzzle" :title="t('app.settings.plugins.notFound', {id: plugin})"/>
         <div v-else class="space-y-7">
             <UAlert
                 v-if="waitsForTrust"
                 color="warning"
-                variant="subtle"
+                variant="soft"
                 icon="i-lucide-shield-alert"
                 :title="t('app.settings.plugins.settingsWaitForTrust')"
                 :actions="[{label: t('app.settings.trustWorkspace'), color: 'warning', variant: 'outline', onClick: () => trust.trustFolder(scope.root.value!, true)}]"

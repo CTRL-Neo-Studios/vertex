@@ -122,7 +122,30 @@ From `@type32/vertex-plugin/ui`, so a plugin's UI looks and behaves as Vertex's.
 
 And two functions: `openExternal(url)` opens a web or mail link in the default browser or mail app (anything else is
 refused), and `useScrollFade(element)`, the classes that fade a scroll area's edges as Vertex's panels do: each end,
-while there's more past it. `useScrollFade(element, {axis: 'x'})` is for a row that scrolls sideways.
+while there's more past it. `useScrollFade(element, {axis: 'x'})` is for a row that scrolls sideways. In a component with
+Tailwind, [`tw:fade-edges`](#rows-fades-and-scrollbars) does the same without a script.
+
+### Rows, fades and scrollbars
+
+Vertex separates things with space and tone. A line is for a table, a field, a quote and what floats (a menu, a dialog).
+A plugin's view fits in when it does the same:
+
+| | Class |
+| --- | --- |
+| The row of the document that's open | `tw:bg-primary/16`, and `aria-current="page"` |
+| Selected rows | `tw:bg-(--ui-text-highlighted)/10`. The open one among several: `tw:bg-primary/32` |
+| The row under the pointer | `tw:hover:bg-(--ui-text-highlighted)/5` |
+| Keyboard focus | `tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-primary` |
+| A card, or a box inside one | `tw:rounded-lg tw:bg-elevated/60`, no outline |
+| A notice | `<UAlert variant="soft">` |
+
+- **`tw:fade-edges`** on a scroll area dissolves each side that has more past it, and only then. `--fade-size` is how far
+  (2rem); `--fade-top-size`, `-bottom-`, `-left-` and `-right-size` set one side, `0px` where a row sticks to it:
+  `tw:fade-edges tw:[--fade-top-size:0px]`. It uses the element's `animation`, so put it on the scroll area inside a popover,
+  not on the popover. Dialogs, menus and selects have it already.
+- **Scrollbars** look like Vertex's by themselves. In a side panel, give the view's scrolling list `tw:panel-scroll`: its
+  bar sits at the panel's edge and its rows keep their width when there's nothing to scroll. The panel pads the sides, so the
+  list needs none. `tw:no-scrollbar` hides the bar where a wheel is enough.
 
 A section holds rows and nothing else: a row is what pads, so every page lines up. A settings page, all three Settings
 components together:
@@ -330,7 +353,7 @@ Each top-level section can also be used on its own with `version`.
     "tab": {"kind": "row", "items": ["status", "icon", {"kind": "stack", "items": ["title", "parent"]}, "close"]}
   },
   "editor": {
-    "font": "Georgia", "mono": "SF Mono", "size": 1.125, "measure": 30, "lineHeight": 1.8,
+    "font": "Georgia", "mono": "IBM Plex Mono", "size": 1.125, "measure": 30, "lineHeight": 1.8,
     "code": {"dark": {"keyword": "#ecab74"}}
   },
   "motion": {"feedback": 90, "enter": 180, "exit": 140, "ease": "ease-out"}

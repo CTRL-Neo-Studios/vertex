@@ -150,7 +150,8 @@ async function rewind(message: VertexChatMessage) {
 			         :label="$t('plugins.chat.showEarlier', { count: Math.min(WINDOW, from) })" data-chat-earlier
 			         @click="showEarlier"/>
 		</div>
-		<UChatMessages ref="messages" :messages="shown" :status="chat.status" should-auto-scroll>
+		<UChatMessages ref="messages" :messages="shown" :status="chat.status" should-auto-scroll
+		               :ui="{ viewport: 'top-auto bottom-(--prompt-height)' }">
 			<template #indicator>
 				<UChatShimmer :text="$t('plugins.chat.thinking')" class="text-sm"/>
 			</template>

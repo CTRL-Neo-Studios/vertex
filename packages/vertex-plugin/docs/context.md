@@ -78,9 +78,19 @@ ctx.commands.register({
 ```
 
 Registered as `<plugin id>:<id>`. `menu` puts it in the menu bar's section (`app`, `file`, `edit`, `view`, `help`),
-after Vertex's items; `group` (default 100: the end) places it among Vertex's groups. `accelerator` is the menu item's
-shortcut, so it works while the item is in the menu. `palette` lists it in the command palette's Commands. `enabled`
-is asked whenever the menu or the palette is drawn.
+after Vertex's items; `group` (default 100: the end) places it among Vertex's groups. `palette` lists it in the command
+palette's Commands. `enabled` is asked whenever the menu or the palette is drawn.
+
+`accelerator` is the keys it comes with: `CmdOrCtrl` or `Ctrl`, with `Alt` and `Shift`, and a letter, digit, one of
+`; = , - . / [ \ ] '` or the backquote, an arrow, `Enter`, `Space`…, or an F key alone. They work whether or not it's in the menu. The user
+can change them in Settings → Shortcuts, or give keys to a command without any, so most commands need none.
+Keys another command has already don't work for it: Vertex's come first. What has the focus (an editor's ⌘B) comes before all.
+
+### `ctx.commands.keys`
+
+`keys('open-graph')`: the keys a command has now, as `kbds` takes them (`['meta', 'shift', 'g']`), or `undefined`. A
+hint reads it rather than repeating `accelerator`: `:kbds="ctx.commands.keys('open-graph')"`. Reactive. Another
+plugin's or Vertex's command goes by its full id: `keys('graph:open')`, `keys('file.save')`.
 
 ### `ctx.commands.paletteGroup`
 

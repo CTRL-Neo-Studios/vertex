@@ -105,7 +105,7 @@ const tokens = (r: ChatRequestInfo) => [
                                 <section
                                     v-for="(request, n) in item.message.metadata?.requests"
                                     :key="n"
-                                    class="flex flex-col gap-2 rounded-md border border-default p-3"
+                                    class="flex flex-col gap-2 rounded-lg bg-elevated/50 p-3"
                                 >
                                     <h4 class="font-medium">{{ $t('plugins.chat.context.call', { n: n + 1 }) }}</h4>
                                     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">

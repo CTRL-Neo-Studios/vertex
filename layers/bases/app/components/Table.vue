@@ -249,11 +249,13 @@ function onKeydown(event: KeyboardEvent) {
     <div
         ref="scroller"
         tabindex="0"
-        class="bases-table relative flex-1 min-h-0 overflow-auto text-sm outline-none"
+        class="bases-table relative flex-1 min-h-0 overflow-auto fade-edges [--fade-top-size:0px] text-sm outline-none"
+        :class="hasSummaries && '[--fade-bottom-size:0px]'"
         @keydown="onKeydown"
     >
         <div :style="{width: `${totalWidth}px`, minWidth: '100%'}">
-            <div class="sticky top-0 z-20 flex bg-default border-b border-default" :style="{height: `${LINE_HEIGHT}px`}">
+            <!-- As wide as the columns, so its line ends with them. -->
+            <div class="sticky top-0 z-20 flex w-fit bg-default border-b border-default" :style="{height: `${LINE_HEIGHT}px`}">
                 <BasesTableHeader
                     v-for="id in columns"
                     :key="id"
@@ -306,7 +308,7 @@ function onKeydown(event: KeyboardEvent) {
                     </template>
                 </div>
             </div>
-            <div v-if="hasSummaries" class="sticky bottom-0 z-20 flex bg-default border-t border-default" :style="{height: `${LINE_HEIGHT}px`}">
+            <div v-if="hasSummaries" class="sticky bottom-0 z-20 flex w-fit bg-default border-t border-default" :style="{height: `${LINE_HEIGHT}px`}">
                 <div v-for="id in columns" :key="id" class="h-full shrink-0" :style="{width: `${width(id)}px`}">
                     <BasesSummaryCell :id="id" :summaries="ctx.result.value.summaries" :rows="ctx.result.value.rows"/>
                 </div>

@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page and UX8's palette are built, waiting for your look. Next: UX14.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built, waiting for your look. [Strike out lines you don't want](#14-ux14-results-and-every-line-that-remains-30-dec-2026). Next: UX15.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -295,7 +295,91 @@ also runs in the Settings window, or once the card is off.
 
 [Smoke cases 171–173](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --palette`, and `--large` for the timings.
 
-## 14. Left out
+## 14. UX14: results, and every line that remains (30 Dec 2026)
+
+| | Before | Now |
+| --- | --- | --- |
+| Home | [Before](assets/ux14/home-before.webp) | [Now](assets/ux14/home-after.webp), as in the mockup |
+| Chat | [Before](assets/ux14/chat-before.webp): messages ran through the prompt | [Now](assets/ux14/chat-after.webp) · [Day](assets/ux14/chat-day-after.webp) |
+| Git | [Before](assets/ux14/git-before.webp) | [Now](assets/ux14/git-after.webp) |
+| Bases | [Cards](assets/ux14/base-cards-before.webp) · [Board](assets/ux14/base-board-before.webp) | [Cards](assets/ux14/base-cards-after.webp) · [Board](assets/ux14/base-board-after.webp) · [Table by day](assets/ux14/base-day-after.webp) |
+| Workflows | [Before](assets/ux14/workflow-before.webp) | [Now](assets/ux14/workflow-after.webp) |
+| LaTeX | [Before](assets/ux14/latex-before.webp) | [Now](assets/ux14/latex-after.webp) |
+| A note | [Before](assets/ux14/note-before.webp) | [Now](assets/ux14/note-after.webp) · [A Base in it, by day](assets/ux14/note-day-after.webp) |
+| Dialogs and menus | [Before](assets/ux14/dialog-before.webp) | [Now](assets/ux14/dialog-after.webp) · [A menu](assets/ux14/menu-after.webp) |
+| Navigator | [Before](assets/ux14/navigator-before.webp) | [Now](assets/ux14/navigator-after.webp) · [In a tab](assets/ux14/navigator-tab-after.webp) |
+
+### Every line that remains
+
+**Strike out any you disagree with.** Anything not listed here has none.
+
+| # | Line | Why it stays |
+| --- | --- | --- |
+| 1 | The grid of a table: in a note, a chat, a Base | A table is read along its lines. In a Base they now end with the last column |
+| 2 | The bar beside a quote | It marks the quote |
+| 3 | The outline of a callout and of a code block | Part of the note's own look, which this plan leaves alone. A callout inside a callout lost its own |
+| 4 | Canvas cards, groups and arrows; Mermaid and Git's graph | They are the drawing |
+| 5 | A dashed box for a remote image not loaded yet | Something you can click is missing there |
+| 6 | Around menus, popovers, dialogs, the palette, tooltips, messages and the tab switcher | They float over other things |
+| 7 | Around the canvas's and map's buttons, and the two panels over a workflow | The same: they float over a drawing |
+| 8 | Between the joined buttons over a workflow and on a map | Each is a button of its own |
+| 9 | Text fields, selects, outlined buttons, checkboxes, key caps; the commit message and the chat's prompt | You can see where to type or press |
+| 10 | The outline of the selected button, top left | Your choice in UX1 |
+| 11 | The separators and splits you place among the view buttons | You put them there |
+| 12 | The faint line between rows in a Settings card | Decision 2 of this plan |
+| 13 | The dotted guides in Files | They show which folder a file is in. You kept them (30 Dec) |
+| 14 | Around a colour swatch and a small theme preview | Without it, a colour like the background can't be seen |
+| 15 | The accent outline for keyboard focus, a drop target, the chosen Base cell, and a setting just jumped to | They say where you are, and go away |
+| 16 | The line between split panes, and at a sidebar's edge | Only while the pointer is on it or dragging |
+| 17 | Now Playing's flat line | Its resting state: the wave goes flat when nothing plays |
+| 18 | The outline of an error in a workflow's Inspector, and under a node's name | Drawn by the workflows package, not by Vertex |
+
+### What else changed
+
+- **SF Mono and SF Pro are gone** from the app and its font lists. A Mac still has its own copies, which you can pick by name.
+- Notices and labels are plain tinted boxes, without a second outline.
+- "Jump to latest" in a chat sits above the prompt instead of on it.
+- A long dialog cut its own title. It doesn't any more. The fields in New Note, Rename and the sign-in dialogs line up with the title.
+- In dialogs, Cancel beside Delete is quiet. It used to be the brightest button.
+- The image viewer said "0 KB" for every image. It no longer claims a size.
+- Navigator's open document has the accent row, as in Files, instead of a dot. Selected rows are grey.
+- **For plugin authors:** the [UI guide](../packages/vertex-plugin/docs/ui.md#rows-fades-and-scrollbars) has the row colours, `tw:fade-edges` and the scrollbars.
+
+**A choice I made:** in menus there is no line before Delete either. Its colour and the space above it say enough.
+**Limits:** where the system's web view is old (before Safari 26, or an old Linux WebKit), the new fades don't show and those areas cut as before.
+The older ones (Files, notes, tabs, Settings) fade everywhere.
+**Not checked:** a real drag onto a Base's board, a chat while it answers, the map view and Now Playing's controls on screen, Windows and Linux.
+
+[Smoke cases 177–179](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --rest`: it opens every view and dialog by night, five by day, and fails on a cut edge.
+
+## 15. UX7, shortcuts: results and limits (30 Dec 2026)
+
+**Settings → Shortcuts** lists every command, Vertex's and plugins', with its keys. Click them, press new ones.
+
+[The page](assets/ux7/page.webp) · [Keys another command has](assets/ux7/conflict.webp) · [Refused, with the reason](assets/ux7/refused.webp) ·
+[A plugin that's off](assets/ux7/kept.webp) · [Keys that never change](assets/ux7/fixed.webp) · [Day](assets/ux7/day.webp)
+
+- **Search** by name, plugin or keys: "cmd shift n" and ⇧⌘N both find New Folder. Filters show what you changed and what has no keys.
+- **Taken keys** ask first: "⌘W is Close Tab. Use it here instead?" The other command says who has its keys, and gets them back when they're free.
+- **Keys with one meaning** (Copy, Undo, switching tabs) can't be used. Letters alone can't either, since commands work while you type.
+- **Keys a place already uses** can be: "In a note, ⌘B is still Bold." They work everywhere else.
+- **A plugin that's off or gone** keeps your keys for when it's back. Until then they do nothing.
+- **One truth:** the menu bar, the palette, tooltips and right-click menus all show the keys that work, and follow a change at once. A command without keys shows none.
+- The palette is now in the View menu, so it stays reachable without keys. **New Note** is in the File menu and can have keys; it has none to begin with.
+- Off macOS, Full Screen is F11. It was Ctrl+F, which is Find.
+- **For plugin authors:** `accelerator` works for a command outside the menu too, and [`ctx.commands.keys`](../packages/vertex-plugin/docs/context.md#ctxcommandskeys) gives a hint's keys.
+
+Also fixed: a change every window hears of, such as the language, could leave the menu bar with another window's commands, so ⌘W could have closed its tab.
+
+**Limits:** shortcuts are yours, not a workspace's. The page knows a plugin's commands once a workspace has been open with it.
+On a keyboard where [, ] or \ aren't keys of their own, such as a German one, choose letters, numbers or F keys instead.
+With a dialog open, commands still work behind it, as they always have.
+A plugin you turn off runs until you restart Vertex, and so do its keys.
+**Not checked:** a real non-US keyboard and input method (only their key codes, in tests), screen readers, Windows and Linux.
+
+[Smoke cases 180–182](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --keys`: it gives the app's own windows real key presses, through the page and the menu.
+
+## 16. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

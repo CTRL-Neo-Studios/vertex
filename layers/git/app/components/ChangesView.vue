@@ -434,7 +434,7 @@ const mergeActions = computed(() => [
                 <UAlert
                     v-if="status.merging"
                     color="warning"
-                    variant="subtle"
+                    variant="soft"
                     icon="i-lucide-git-merge"
                     :title="t(`${mergeKey}.title`)"
                     :description="t(`${mergeKey}.description`)"

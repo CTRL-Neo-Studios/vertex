@@ -2,6 +2,7 @@ import type {ContextMenuItem} from '@nuxt/ui'
 import type {ActiveSession} from '#shared/types/active/sessions'
 import {useActiveTabs} from '~/composables/active/useActiveTabs'
 import {useAppNavigator} from '~/composables/app/useAppNavigator'
+import {keysOf} from '~/utils/commands'
 import {pluginSession} from '~/utils/plugins/runtime'
 import type {SessionSaves} from '~/utils/sessionSaves'
 import {tabKinds} from '~/utils/views'
@@ -28,10 +29,10 @@ export function useTabMenu(session: ActiveSession | undefined, saves: SessionSav
         const others = ids.filter(other => other !== id), after = ids.slice(at + 1)
         return [
             [
-                {label: t('app.editor.ui.closeTab'), icon: 'i-lucide-x', kbds: ['meta', 'w'], onSelect: () => requestClose(saves, id)},
+                {label: t('app.editor.ui.closeTab'), icon: 'i-lucide-x', kbds: keysOf('view.closeTab'), onSelect: () => requestClose(saves, id)},
                 {label: t('app.editor.ui.closeOtherTabs'), icon: 'i-lucide-copy-x', disabled: !others.length, onSelect: () => close(others, id)},
                 {label: t('app.editor.ui.closeTabsAfter'), icon: 'i-lucide-arrow-right-to-line', disabled: !after.length, onSelect: () => close(after, id)},
-                {label: t('app.commands.closeAllTabs'), icon: 'i-lucide-list-x', kbds: ['meta', 'shift', 'w'], onSelect: () => requestClose(saves)},
+                {label: t('app.commands.closeAllTabs'), icon: 'i-lucide-list-x', kbds: keysOf('view.closeAllTabs'), onSelect: () => requestClose(saves)},
             ],
             ...(kind ? tabKinds.get(kind)?.menu?.(id) : pluginSession()?.files.menuFor([id], {open: true})) ?? [],
         ]

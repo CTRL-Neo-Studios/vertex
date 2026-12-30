@@ -54,7 +54,7 @@ const folders = computed<DropdownMenuItem[]>(() => {
                             v-for="c in props.capabilities"
                             :key="c.id"
                             :color="c.mutates ? 'warning' : 'neutral'"
-                            variant="subtle"
+                            variant="soft"
                             :icon="c.mutates ? 'i-lucide-pencil' : 'i-lucide-eye'"
                             :label="c.label"
                         />
@@ -68,7 +68,7 @@ const folders = computed<DropdownMenuItem[]>(() => {
                         <UAlert
                             v-if="props.plan.result.fault"
                             color="warning"
-                            variant="subtle"
+                            variant="soft"
                             icon="i-lucide-triangle-alert"
                             :title="t('plugins.workflows.trust.dryRunFault', {message: props.plan.result.fault.message})"
                         />

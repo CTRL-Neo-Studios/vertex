@@ -551,8 +551,9 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   bindings from the optional system shortcut. Keep a clickable way in when no key is assigned.
 
 ### Acceptance
-- [ ] Rebind the palette and a plugin command, resolve a conflict, reload the plugin and restart. Old key stops,
-  new key fires once, hints match. Exercise non-US keyboards, IME, text fields, CodeMirror, modal focus and native Undo.
+- [x] Rebind the palette and a plugin command, resolve a conflict, reload the plugin and restart. Old key stops,
+  new key fires once, hints match. [Results and limits](UI%20Redesign%20Plan.md#15-ux7-shortcuts-results-and-limits-30-dec-2026).
+- [ ] Exercise a real non-US keyboard and input method. Text fields, CodeMirror, modal focus and native Undo passed.
 
 ## UX8: The workspace palette
 

@@ -70,19 +70,19 @@ const signClass = (line?: DiffLine) => (line?.kind === 'add' ? 'text-success' : 
                 key="split"
                 :items="rows"
                 :virtualize="{estimateSize: 20, paddingStart: 8, paddingEnd: 8}"
-                class="h-full font-mono text-xs leading-5"
+                class="h-full font-mono text-xs leading-5 fade-edges"
                 data-diff-layout="split"
             >
                 <template #default="{item: row}: {item: SplitRow}">
                     <button
                         v-if="'fold' in row"
                         type="button"
-                        class="w-full py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
+                        class="mx-2 w-[calc(100%-1rem)] rounded-md py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
                         @click="unfold(row.fold)"
                     >
                         {{ t('app.diff.unchanged', {count: row.fold.lines.length}) }}
                     </button>
-                    <div v-else class="grid grid-cols-2 divide-x divide-default">
+                    <div v-else class="grid grid-cols-2 gap-x-1">
                         <div v-for="(line, side) in [row.left, row.right]" :key="side" :class="['flex min-w-0', lineClass(line)]">
                             <span class="w-12 shrink-0 pe-2 text-right text-dimmed tabular-nums select-none">{{ side === 0 ? line?.old : line?.new }}</span>
                             <span :class="['w-4 shrink-0 select-none', signClass(line)]">{{ sign(line) }}</span>
@@ -96,14 +96,14 @@ const signClass = (line?: DiffLine) => (line?.kind === 'add' ? 'text-success' : 
                 key="unified"
                 :items="shown"
                 :virtualize="{estimateSize: 20, paddingStart: 8, paddingEnd: 8}"
-                class="h-full font-mono text-xs leading-5"
+                class="h-full font-mono text-xs leading-5 fade-edges"
                 data-diff-layout="unified"
             >
                 <template #default="{item}: {item: UnifiedRow}">
                     <button
                         v-if="item.kind === 'fold'"
                         type="button"
-                        class="w-full py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
+                        class="mx-2 w-[calc(100%-1rem)] rounded-md py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
                         @click="unfold(item)"
                     >
                         {{ t('app.diff.unchanged', {count: item.lines.length}) }}

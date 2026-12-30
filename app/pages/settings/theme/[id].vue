@@ -76,7 +76,7 @@ watch(error, async message => {
         </template>
         <UEmpty v-if="!card" variant="naked" icon="i-lucide-palette" :title="t('app.settings.theme.gone')" :actions="[{label: t('app.settings.theme.title'), to: back, color: 'neutral', variant: 'soft'}]"/>
         <div v-else class="@container space-y-7" data-theme-editing>
-            <UAlert v-if="error" data-appearance-error role="alert" color="error" variant="subtle" :title="t('app.settings.theme.saveFailed')" :description="error"/>
+            <UAlert v-if="error" data-appearance-error role="alert" color="error" variant="soft" :title="t('app.settings.theme.saveFailed')" :description="error"/>
             <!-- Stays in sight above what's being changed, where the window is tall enough for both. -->
             <div class="stage-bar">
                 <SettingsThemeStage :design :dark="tone === 'dark'" data-theme-stage/>

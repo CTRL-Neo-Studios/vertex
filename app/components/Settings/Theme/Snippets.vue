@@ -32,7 +32,7 @@ function add() {
     <div data-theme-snippets class="space-y-3">
         <p v-if="stale" role="alert" class="text-sm text-error">{{ t('app.settings.appearance.concurrent') }}</p>
         <fieldset :disabled="disabled" class="space-y-2 min-w-0">
-            <div v-for="(entry, index) in draft" :key="index" class="rounded-lg ring ring-default p-2 space-y-2" :data-snippet="index">
+            <div v-for="(entry, index) in draft" :key="index" class="rounded-lg bg-elevated/60 p-2 space-y-2" :data-snippet="index">
                 <div class="flex flex-wrap items-center gap-1">
                     <USwitch v-model="entry.enabled" :aria-label="t('app.settings.appearance.enable', {name: entry.name})" size="sm"/>
                     <UInput v-model="entry.name" class="flex-1 min-w-28" size="sm" :aria-label="t('app.settings.appearance.name')" :maxlength="80"/>

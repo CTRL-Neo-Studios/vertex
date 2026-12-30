@@ -90,6 +90,8 @@ The command palette takes more from a plugin: items' `kbds`, `meta`, `verb` and 
 and [cards](context.md#ctxcommandspalettewidget) (`ctx.commands.paletteWidget`). Groups come after Vertex's commands now,
 whatever their `order`. With it: `ctx.settings.search`, `session.tabs.recent`, `text` in `session.index.search`'s options,
 `bestMatches` and `nameMatcher` in `/text`, and Vertex's own menu commands in `session.commands.list()`.
+Users can change shortcuts: a command's `accelerator` is its default, works outside the menu too, and
+[`ctx.commands.keys`](context.md#ctxcommandskeys) says what a hint should show.
 The [runtime snapshot](start.md#inspect-the-running-window) includes optional `events` metadata passed
 to `provide`. Providers without metadata still publish their API.
 A plugin using these additions, versioned services or [lifetimes](context.md#lifetimes) must declare

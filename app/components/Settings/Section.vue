@@ -44,7 +44,7 @@ const id = useId()
 <style scoped>
 /* A line of its own, not a row's border: that would curl up at the row's rounded corners. */
 .rows > :deep(:not([data-settings-list-tools])) { position: relative; }
-.rows > :deep(* + :not([data-settings-list-tools] + *, [data-settings-list-tools]))::before {
+.rows > :deep(* + :not([data-settings-list-tools] + *, [data-settings-list-tools], [data-settings-list-heading] + *))::before {
     content: '';
     position: absolute;
     inset: 0 1rem auto;

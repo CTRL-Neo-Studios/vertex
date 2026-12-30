@@ -20,11 +20,9 @@ export const BUNDLED_FONTS: FontFamily[] = [
     {name: 'Geist', monospace: false},
     {name: 'Inter', monospace: false},
     {name: 'Inter Display', monospace: false},
-    {name: 'SF Pro', monospace: false},
     {name: 'IBM Plex Sans', monospace: false},
     {name: 'IBM Plex Serif', monospace: false},
     {name: 'Geist Mono', monospace: true},
-    {name: 'SF Mono', monospace: true},
     {name: 'IBM Plex Mono', monospace: true},
 ]
 

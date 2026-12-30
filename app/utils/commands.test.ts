@@ -3,6 +3,7 @@ import {
     commandHandlers, commandRegistrations, listCommands, MENU_LAYOUT, menuSections, pluginCommands, registerCommand, registerCommandHandlers, registeredCommands,
     resolveMenu, type RegisteredCommand,
 } from './commands'
+import {resolveShortcuts} from './shortcuts'
 
 describe('resolveMenu', () => {
     it('disables items with no registered handler', () => {
@@ -29,7 +30,7 @@ describe('menuSections', () => {
     it('inserts a separator only between groups', () => {
         const file = menuSections(resolveMenu({})).get('file')!
         expect(file.map(e => e?.id ?? '---')).toEqual([
-            'file.newFile', 'file.newFolder', '---', 'file.newWorkspace', 'file.openFile', 'file.openFolder', '---', 'file.save',
+            'file.newFile', 'file.newNote', 'file.newFolder', '---', 'file.newWorkspace', 'file.openFile', 'file.openFolder', '---', 'file.save',
         ])
     })
 })
@@ -49,7 +50,7 @@ describe('registered commands', () => {
         const sections = menuSections(resolveMenu({}, registered))
         const view = sections.get('view')!
         expect(view.map(e => e?.id ?? '---').slice(-6)).toEqual(['view.closeAllTabs', 'view.closeWindow', 'b:late', '---', 'a:first', 'a:second'])
-        expect(sections.get('file')!.slice(0, 4).map(e => e?.id ?? '---')).toEqual(['file.newFile', 'file.newFolder', 'c:new', '---'])
+        expect(sections.get('file')!.slice(0, 5).map(e => e?.id ?? '---')).toEqual(['file.newFile', 'file.newNote', 'file.newFolder', 'c:new', '---'])
         expect(view.find(e => e?.id === 'a:first')!.enabled).toBe(false)
         expect(view.some(e => e?.id === 'a:palette-only')).toBe(false)
     })
@@ -70,6 +71,15 @@ describe('registered commands', () => {
         const listed = listCommands({'file.save': {run, enabled}}, [command('a:x', {palette: true})])
         expect(listed.map(c => c.id)).toEqual(['file.save', 'a:x'])
         expect(listed[0]).toMatchObject({plugin: 'kernel', palette: true, label: 'app.commands.save', accelerator: 'CmdOrCtrl+S', run, enabled})
+    })
+
+    it('show the keys that work, in the menu and the palette', () => {
+        const mine = command('a:x', {menu: {section: 'view'}, accelerator: 'CmdOrCtrl+G'}), run = () => {}
+        const keys = resolveShortcuts([...MENU_LAYOUT, mine], {'file.save': 'CmdOrCtrl+G', 'view.reload': ''}, true)
+        const accelerators = (list: {id: string, accelerator?: string}[]) => Object.fromEntries(list.map(c => [c.id, c.accelerator]))
+        const menu = accelerators(resolveMenu({}, [mine], keys)), palette = accelerators(listCommands({'file.save': {run}}, [mine], keys))
+        expect(menu).toMatchObject({'file.save': 'CmdOrCtrl+G', 'view.reload': undefined, 'a:x': undefined, 'app.quit': 'CmdOrCtrl+Q'})
+        expect(palette).toEqual({'file.save': 'CmdOrCtrl+G', 'a:x': undefined})
     })
 
     it('keep palette widgets by their plugin\'s id, until they\'re removed', () => {

@@ -138,7 +138,7 @@ onBeforeUnmount(unsubscribe)
         <div v-if="problem || !canvas" class="w-full p-6 pt-12">
             <UAlert
                 color="error"
-                variant="subtle"
+                variant="soft"
                 icon="i-lucide-file-x"
                 :title="t('plugins.canvas.invalid')"
                 :description="t('plugins.canvas.invalidDescription')"

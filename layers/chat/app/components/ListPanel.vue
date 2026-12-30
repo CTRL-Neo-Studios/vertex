@@ -268,7 +268,7 @@ const searchGroups = computed<CommandPaletteGroup[]>(() => {
                     @drop="onDrop"
                     @dragend="onDragEnd"
                 >
-                    <UAlert v-if="error" class="mt-2" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="$t('plugins.chat.loadFailed')" :description="error"/>
+                    <UAlert v-if="error" class="mt-2" color="error" variant="soft" icon="i-lucide-circle-alert" :title="$t('plugins.chat.loadFailed')" :description="error"/>
                     <UEmpty
                         v-else-if="index && !items.length"
                         variant="naked"

@@ -6,6 +6,7 @@ import {useTabLabel} from '~/composables/active/useTabLabel'
 import {SESSION_PANELS} from '~/composables/active/usePanels'
 import {useScrollFade} from '~/composables/utility/useScrollFade'
 import {useTabMenu} from '~/composables/active/useTabMenu'
+import {keysOf} from '~/utils/commands'
 import {SESSION_SAVES} from '~/utils/sessionSaves'
 import {draggedTab, TAB_DRAG} from '~/utils/tabDrag'
 
@@ -275,7 +276,7 @@ function navigate(event: KeyboardEvent, index: number) {
                             </template>
                         </UButton>
                         </UTooltip>
-                        <UTooltip :text="t('app.editor.ui.closeTab')" :kbds="['meta', 'w']">
+                        <UTooltip :text="t('app.editor.ui.closeTab')" :kbds="keysOf('view.closeTab')">
                             <UButton
                                 data-part="tab-close" icon="i-lucide-x" size="xs" color="neutral" variant="ghost"
                                 :aria-label="`${t('app.editor.ui.closeTab')}: ${item.label}`"
@@ -287,7 +288,7 @@ function navigate(event: KeyboardEvent, index: number) {
                 </UScrollArea>
                 </UContextMenu>
                 <UDashboardSearchButton
-                    v-else class="flex-1 min-w-0 truncate" :kbds="['meta', 'p']" variant="subtle"
+                    v-else class="flex-1 min-w-0 truncate" :kbds="keysOf('palette:open')" variant="subtle"
                     :label="items[0]?.label" :icon="items[0]?.icon" size="sm"
                 />
             </template>

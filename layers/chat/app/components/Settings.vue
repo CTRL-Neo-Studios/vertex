@@ -84,7 +84,7 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
                     <details class="group">
                     <summary class="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                         <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-muted transition-transform group-open:rotate-90"/>
-                        <UBadge size="sm" variant="subtle" :color="KIND_COLORS[entry.kind] ?? 'neutral'"
+                        <UBadge size="sm" variant="soft" :color="KIND_COLORS[entry.kind] ?? 'neutral'"
                                 :label="t(`plugins.chat.settings.feedback.kinds.${entry.kind}`)"/>
                         <code v-if="entry.tool" class="text-xs text-muted">{{ entry.tool }}</code>
                         <span class="flex-1 min-w-0 truncate text-sm text-default">{{ entry.summary }}</span>

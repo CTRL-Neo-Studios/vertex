@@ -125,7 +125,7 @@ async function save(next: string) {
     <div
         v-if="session && text !== null"
         class="flex flex-col text-sm [contain:inline-size]"
-        :class="card ? 'h-full' : 'my-2 rounded-lg border border-default overflow-hidden bg-default'"
+        :class="card ? 'h-full' : 'my-2 overflow-hidden'"
     >
         <BasesBase
             :model-value="text"

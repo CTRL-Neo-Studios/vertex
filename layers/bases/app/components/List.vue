@@ -25,10 +25,10 @@ const rest = (row: RowScope) => order.value.slice(1).filter(id => row.property(i
 </script>
 
 <template>
-    <div class="flex-1 min-h-0 overflow-auto px-4 py-3 text-sm">
+    <div class="flex-1 min-h-0 overflow-auto fade-edges px-4 py-3 text-sm">
         <template v-for="(group, g) in ctx.result.value.groups" :key="g">
             <BasesGroupHeading v-if="view.groupBy" :group="group" :folded="folds.isFolded(group)" class="-ms-2" @toggle="folds.toggle(group)"/>
-            <ul v-if="!view.groupBy || !folds.isFolded(group)" :class="{'pb-3 mb-3 border-b border-default': view.groupBy}">
+            <ul v-if="!view.groupBy || !folds.isFolded(group)" :class="{'pb-5': view.groupBy}">
                 <li v-for="(row, i) in group.rows" :key="row.path" class="py-0.5">
                     <div class="flex items-center gap-2 min-w-0">
                         <span v-if="markers === 'bullet'" class="w-3 shrink-0 text-center text-dimmed">•</span>

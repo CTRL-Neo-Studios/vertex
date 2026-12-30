@@ -5,7 +5,7 @@ const emit = defineEmits<{ back: [], close: [] }>()
 </script>
 
 <template>
-    <div class="flex items-center gap-1 pb-1 mb-1 border-b border-default">
+    <div class="flex items-center gap-1 pb-2">
         <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-chevron-left" :label="props.title" class="font-medium" @click="emit('back')"/>
         <div class="grow"/>
         <slot name="actions"/>

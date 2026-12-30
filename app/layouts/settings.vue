@@ -37,6 +37,7 @@ const links = computed<NavigationMenuItem[][]>(() => {
         [
             {label: t('app.settings.navigation.application'), type: 'label'},
             {label: t('app.settings.nav.general'), icon: 'i-lucide-settings', to: `${Routes.settings}/general`},
+            {label: t('app.settings.nav.shortcuts'), icon: 'i-lucide-keyboard', to: `${Routes.settings}/shortcuts`},
             {label: t('app.settings.nav.about'), icon: 'i-lucide-info', to: Routes.settings, exact: true},
         ],
         ...[{label: t('app.settings.plugins.core'), items: core}, {label: t('app.settings.plugins.community'), items: community}]

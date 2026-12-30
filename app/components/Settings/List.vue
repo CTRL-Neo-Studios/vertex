@@ -105,7 +105,7 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
             </div>
         </SettingsRow>
         <template v-for="{item, heading} in rows" :key="item.id">
-            <SettingsRow v-if="heading" stacked>
+            <SettingsRow v-if="heading" stacked data-settings-list-heading>
                 <h3 class="text-xs font-medium text-dimmed">{{ heading }}</h3>
             </SettingsRow>
             <SettingsRow stacked :data-settings-list-row="item.id">

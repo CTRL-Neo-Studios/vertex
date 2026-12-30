@@ -34,7 +34,10 @@ export interface PluginCommand {
     run: () => unknown
     /** Evaluated whenever the menu or the palette is drawn. */
     enabled?: () => boolean
-    /** Native menu accelerator (`CmdOrCtrl+Shift+G`); it works as a shortcut while the item is in the menu. */
+    /**
+     * Its keys (`CmdOrCtrl+Shift+G`), in the menu or not, until the user picks others in Settings → Shortcuts. Keys another
+     * command has go to Vertex's first, then to whichever was registered first.
+     */
     accelerator?: string
     /** Shows it in the native menu: in `section`, after the kernel's items of the same group (default 100, at the end), groups separated. */
     menu?: { section: MenuSection, group?: number }
@@ -513,6 +516,11 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
     commands: {
         /** Removed when the plugin stops, or with the session when called from an `onSession` callback. */
         register(command: PluginCommand): () => void
+        /**
+         * The keys a command has now, for a hint (`kbds`): the plugin's own by its id, another by its full one
+         * (`file.save`, `graph:open`). `undefined` for none. Reactive.
+         */
+        keys(command: string): string[] | undefined
         /** A group in the command palette. */
         paletteGroup(def: PaletteGroupDef): () => void
         /** A card that answers a query, above the command palette's results. */

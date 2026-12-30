@@ -122,7 +122,7 @@ function save() {
                     <UButton data-theme-file color="neutral" variant="outline" :disabled="busy" :label="text('fromFile')" @click="stage(null)"/>
                 </form>
                 <p v-if="!library.length" class="text-sm text-muted">{{ text('empty') }}</p>
-                <div v-for="item in library" :key="item.theme.id" class="space-y-1.5 border-t border-default pt-3 text-sm" :data-installed-theme="item.theme.id">
+                <div v-for="item in library" :key="item.theme.id" class="space-y-1.5 rounded-lg bg-elevated/60 p-3 text-sm" :data-installed-theme="item.theme.id">
                     <p class="wrap-anywhere"><strong><bdi>{{ item.theme.design.name }}</bdi></strong> · {{ item.theme.version }} · <bdi>{{ item.theme.author }}</bdi></p>
                     <p class="text-xs text-muted wrap-anywhere">{{ item.theme.id }} · <bdi>{{ origin(item.source) }}</bdi></p>
                     <div class="flex flex-wrap gap-2">

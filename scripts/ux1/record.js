@@ -18,6 +18,8 @@ import runStudio from '~/ux-studio'
 import runPackages from '~/ux-packages'
 import look from '~/ux-look'
 import paletteTrial from '~/ux-palette'
+import rest from '~/ux-rest'
+import keysTrial from '~/ux-keys'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -41,6 +43,14 @@ const percentile = values => Math.round([...values].sort((a, b) => a - b)[Math.c
 const report = info => fetch('/trial', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(info)})
 const fail = error => report({error: `${win.label}: ${error} ${error?.stack ?? ''}`})
 const key = (key, metaKey = false) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key, metaKey, bubbles: true, cancelable: true}))
+/** A real press in this window (`cmd+shift+p`): the page, then the native menu. By the US layout's places. */
+const CODES = {a: 0, s: 1, d: 2, f: 3, g: 5, z: 6, c: 8, v: 9, b: 11, w: 13, r: 15, p: 35, l: 37, j: 38, k: 40, f5: 96, escape: 53}
+const HELD = {shift: 1 << 17, ctrl: 1 << 18, alt: 1 << 19, cmd: 1 << 20}
+async function strike(keys) {
+    const held = keys.split('+'), name = held.pop()
+    const character = {f5: '\uf708', escape: '\x1b'}[name] ?? (held.includes('shift') ? name.toUpperCase() : name)
+    await invoke('strike', {code: CODES[name], typed: character, plain: character, flags: held.reduce((flags, modifier) => flags | HELD[modifier], 0)})
+}
 function check(ok, message) {
     if (!ok) throw new Error(message)
 }
@@ -90,7 +100,7 @@ async function update(edit) {
 // Same Home-to-Files, palette, CodeMirror and 440 ms reversal samples as UX1.
 async function palette() {
     const start = now()
-    key('p', true)
+    await strike('cmd+p')
     const input = () => find('[role=dialog] input')
     await until(() => input() && document.activeElement === input(), 'palette focus')
     const focus = elapsed(start)
@@ -509,7 +519,7 @@ async function pendingViewer() {
     check(activity.mounted === 1 && activity.peak === 1 && ratio() === 60, 'duplicate mount or lost split')
 }
 
-const helpers = {find, all, part, editor, frame, pause, until, key, check, shot, report, pluginSession, root, win,
+const helpers = {find, all, part, editor, frame, pause, until, key, strike, check, shot, report, pluginSession, root, win,
     invoke, commandHandlers, button, press, settled, update, reachable, size}
 
 async function workspace() {
@@ -584,6 +594,8 @@ async function restored() {
 async function run() {
     if (root.dataset.launch === 'look') return look(helpers)
     if (root.dataset.launch === 'palette') return paletteTrial(helpers)
+    if (root.dataset.launch === 'rest') return rest(helpers)
+    if (root.dataset.launch.startsWith('keys')) return keysTrial(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()

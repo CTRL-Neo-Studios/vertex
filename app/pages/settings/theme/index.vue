@@ -86,14 +86,14 @@ onBeforeUnmount(() => { note.value = null })
             <SettingsThemeColorModeTabs :model-value="mode" @update:model-value="update({colorMode: $event})"/>
         </template>
         <div class="space-y-7 @container" data-appearance>
-            <UAlert v-if="error" data-appearance-error role="alert" color="error" variant="subtle" :title="t('app.settings.theme.saveFailed')" :description="error"/>
+            <UAlert v-if="error" data-appearance-error role="alert" color="error" variant="soft" :title="t('app.settings.theme.saveFailed')" :description="error"/>
             <UAlert
-                v-if="recovery.active.value" data-part="theme-recovery" color="warning" variant="subtle"
+                v-if="recovery.active.value" data-part="theme-recovery" color="warning" variant="soft"
                 :ui="{title:'text-highlighted', description:'text-default'}" :title="t('app.settings.theme.recovery')" :description="t('app.settings.theme.recoveryDescription')">
                 <template #actions><UButton data-restore-theme color="neutral" variant="outline" :label="t('app.settings.theme.restore')" @click="recovery.set(false)"/></template>
             </UAlert>
             <UAlert
-                v-if="workspace && !scope.trusted.value" color="warning" variant="subtle" :title="t('app.settings.theme.presetUntrusted')"
+                v-if="workspace && !scope.trusted.value" color="warning" variant="soft" :title="t('app.settings.theme.presetUntrusted')"
                 :description="t('app.settings.theme.customCssUntrusted')" :ui="{title:'text-highlighted', description:'text-default'}"
                 :actions="[{label:t('app.settings.theme.trustWorkspace'), color:'neutral', variant:'outline', onClick:() => trust.trustFolder(scope.root.value!, true)}]"/>
 

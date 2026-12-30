@@ -155,7 +155,7 @@ const status = computed(() => {
         >
             <UAlert
                 color="error"
-                variant="subtle"
+                variant="soft"
                 icon="i-lucide-file-x"
                 :title="t('plugins.workflows.workflow.invalid')"
                 :description="t('plugins.workflows.workflow.invalidDescription')"
@@ -224,11 +224,11 @@ const status = computed(() => {
                     />
                 </template>
                 <template #inspector>
-                    <section class="border-t border-default p-3">
+                    <section class="p-3">
                         <h3 class="mb-2 text-xs font-medium text-dimmed">{{ t('plugins.workflows.workflow.lastRun') }}</h3>
                         <p v-if="!status" class="text-sm text-muted">{{ t('plugins.workflows.workflow.noRun') }}</p>
                         <div v-else class="space-y-2">
-                            <UAlert :color="status.color" variant="subtle" :icon="status.icon" :title="status.title" :description="status.description"/>
+                            <UAlert :color="status.color" variant="soft" :icon="status.icon" :title="status.title" :description="status.description"/>
                             <h4 class="text-xs text-dimmed">{{ outcome!.dry ? t('plugins.workflows.workflow.wouldChange') : t('plugins.workflows.workflow.changed') }}</h4>
                             <WorkflowOps :ops="outcome!.ops"/>
                         </div>
@@ -236,7 +236,7 @@ const status = computed(() => {
                             v-if="undone"
                             class="mt-2"
                             :color="undone.skipped.length ? 'warning' : 'success'"
-                            variant="subtle"
+                            variant="soft"
                             icon="i-lucide-undo-2"
                             :title="t('plugins.workflows.workflow.undone', {count: undone.undone})"
                             :description="undone.skipped.length ? t('plugins.workflows.workflow.undoSkipped', {count: undone.skipped.length, reasons: [...new Set(undone.skipped.map(s => s.reason))].join('; ')}) : ''"
@@ -249,6 +249,7 @@ const status = computed(() => {
 </template>
 
 <style scoped>
+@reference "../../../../app/assets/css/main.css";
 /*
  * The canvas runs under the tab's header (h-10); what the workbench pins to the top (its side panels and the canvas's
  * banner) starts below it, where it can be clicked. `@type32/workflows` has no top inset (`insets` is left and right).
@@ -259,5 +260,22 @@ const status = computed(() => {
 
 .workflow-viewer :deep(.top-3.left-1\/2) {
     top: calc(2.5rem + 0.75rem);
+}
+
+/* The package divides its node list with a line and outlines every node: tone instead, as in the rest of the app. */
+.workflow-viewer :deep(nav.border-e) {
+    @apply fade-edges no-scrollbar;
+    border: 0;
+}
+
+.workflow-viewer :deep(nav.border-e ~ * .overflow-y-auto) {
+    @apply fade-edges;
+    --fade-top-size: 0px;
+}
+
+.workflow-viewer :deep(.ring.text-start) {
+    --tw-ring-shadow: 0 0 #0000;
+    background: color-mix(in oklab, var(--ui-bg-elevated) 60%, transparent);
+    &:hover { background: var(--ui-bg-elevated); }
 }
 </style>

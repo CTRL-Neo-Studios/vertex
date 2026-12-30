@@ -30,12 +30,14 @@ const faded = (el, side) => {
 }
 
 /** A scroller whose content continues past an edge without fading there, and the width its scrollbar takes. */
-function edges() {
+export function edges() {
     const cuts = [], bars = []
     for (const el of document.querySelectorAll('body *')) {
         const style = getComputedStyle(el)
         const y = /auto|scroll/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 4
         const x = /auto|scroll/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 4
+        const needless = ['left', 'right'].filter(side => !x && parseFloat(style.getPropertyValue(`--fade-${side}`)) > 1)
+        if (needless.length && shown(el)) cuts.push(`${where(el)}: fades ${needless.join(' ')} for nothing`)
         if ((!y && !x) || !shown(el)) continue
         const cut = []
         if (y && el.scrollTop > 4 && !faded(el, 'top')) cut.push('top')
@@ -60,7 +62,7 @@ function edges() {
 }
 
 /** Lines that divide the layout. Fields, tables, floating surfaces, focus and real controls keep theirs. */
-function lines() {
+export function lines() {
     const found = {}
     const keep = 'input, textarea, table, button, [role=combobox], [role=switch], [role=checkbox], [role=dialog], [role=menu], [role=listbox], .cm-content *, kbd'
     for (const el of document.querySelectorAll('body *')) {
@@ -287,6 +289,11 @@ export default async function look(helpers) {
     const scroll = async () => {
         paper().scrollTop = 1000
         await pause(400)
+        // With the display asleep a frame comes once a second or so: nothing to measure.
+        const begun = performance.now()
+        await frame()
+        await frame()
+        if (performance.now() - begun > 300) return 'display asleep'
         const frames = []
         for (let i = 0, last = performance.now(); i < 180; i++) {
             paper().scrollTop += 24

@@ -66,7 +66,7 @@ async function openNote() {
     <UEmpty v-if="missing" class="h-full" variant="naked" size="sm" icon="i-lucide-file-x" :title="missing"/>
     <TextDiff v-else :sides :failed="!target">
         <template #header="{added, removed, binary}">
-            <div class="shrink-0 flex items-center gap-2 px-4 h-10 border-b border-default text-sm">
+            <div class="shrink-0 flex items-center gap-2 px-4 h-10 text-sm">
                 <UIcon name="i-lucide-sparkles" class="size-4 shrink-0 text-muted"/>
                 <span class="font-medium truncate shrink-0 max-w-1/3">{{ name }}</span>
                 <span class="text-xs text-dimmed truncate">{{ dir }}</span>
@@ -76,7 +76,7 @@ async function openNote() {
                         :label="t(`plugins.chat.changes.states.${change.state}`)"
                         size="sm"
                         :color="change.state === 'conflict' ? 'warning' : change.state === 'pending' ? 'primary' : 'neutral'"
-                        variant="subtle"
+                        variant="soft"
                         class="shrink-0 max-w-64 truncate"
                     />
                 </UTooltip>
@@ -96,7 +96,7 @@ async function openNote() {
                 v-if="change?.state === 'conflict'"
                 class="shrink-0 rounded-none"
                 color="warning"
-                variant="subtle"
+                variant="soft"
                 icon="i-lucide-triangle-alert"
                 :description="t('plugins.chat.changes.conflictNote')"
             />

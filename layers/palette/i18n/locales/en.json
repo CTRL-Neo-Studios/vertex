@@ -2,6 +2,7 @@
   "plugins": {
     "palette": {
       "search": "Search",
+      "openCommand": "Command Palette…",
       "placeholder": "Search notes, text, commands and settings",
       "placeholderNote": "Search this note",
       "clear": "Clear",

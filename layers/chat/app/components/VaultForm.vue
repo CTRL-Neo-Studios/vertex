@@ -48,7 +48,7 @@ async function onSubmit() {
         <UFormField v-if="creating" :label="$t('plugins.chat.vault.confirm')" name="confirm">
             <UInput v-model="state.confirm" type="password" class="w-full"/>
         </UFormField>
-        <UAlert v-if="creating" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="$t('plugins.chat.vault.noRecovery')"/>
+        <UAlert v-if="creating" color="warning" variant="soft" icon="i-lucide-triangle-alert" :description="$t('plugins.chat.vault.noRecovery')"/>
         <UCheckbox v-model="state.remember" :label="$t('plugins.chat.vault.remember')"/>
         <UButton type="submit" block :loading="busy" :label="creating ? $t('plugins.chat.vault.create') : $t('plugins.chat.vault.unlock')"/>
     </UForm>

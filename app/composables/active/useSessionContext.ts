@@ -13,7 +13,7 @@ import VaultPickModal from "~/components/Modals/VaultPickModal.vue";
 import {StateKey} from "#shared/constants/app";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {SessionContext} from "#shared/plugin/api";
-import {commandHandlers, listCommands, paletteGroups, registeredCommands} from "~/utils/commands";
+import {commandHandlers, listCommands, paletteGroups, registeredCommands, shortcuts} from "~/utils/commands";
 import {embeds} from "~/utils/editor";
 import {fileUrl} from "~/utils/fileUrl";
 import {vertexInvoke} from "~/utils/vertexInvoke";
@@ -69,7 +69,7 @@ export function useSessionContext(session: ActiveSession, panels: ReturnType<typ
             search: (query, options) => vertexInvoke('search_notes', {root: session.rootPath, query, options}),
         } : NO_INDEX,
         commands: {
-            list: () => listCommands(commandHandlers.value, registeredCommands.values()),
+            list: () => listCommands(commandHandlers.value, registeredCommands.values(), shortcuts.value),
             paletteGroups: () => [...paletteGroups.items.values()],
         },
         files: {

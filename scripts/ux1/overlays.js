@@ -1,5 +1,5 @@
 // Disposable session only. Real Files menu and SDK picker; no file or settings writes.
-export default async function overlays({find, all, part, frame, until, key, check, shot, report, pluginSession, invoke, reachable}) {
+export default async function overlays({find, all, part, frame, until, key, strike, check, shot, report, pluginSession, invoke, reachable}) {
     const focus = document.activeElement, width = innerWidth
     const files = pluginSession().files
     const tree = part('left').querySelector('[role=tree]')
@@ -73,7 +73,7 @@ export default async function overlays({find, all, part, frame, until, key, chec
         await invoke('page_zoom', {factor: 1.25})
         await until(() => Math.abs(innerWidth - width / 1.25) <= 1, 'overlay zoom')
         await menus(true)
-        key('p', true)
+        await strike('cmd+p')
         await until(() => dialog()?.querySelector('input'), 'palette visible')
         const palette = dialog().querySelector('input')
         check(document.activeElement === palette && palette.getAttribute('aria-label') && !palette.value, 'palette not ready on first frame')

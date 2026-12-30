@@ -21,7 +21,7 @@ const word = (index: number) => t(`plugins.bases.${index === 0 ? 'where' : props
 </script>
 
 <template>
-    <div class="flex flex-col gap-1" :class="props.nested && 'rounded-md border border-default p-1.5'">
+    <div class="flex flex-col gap-1" :class="props.nested && 'rounded-md bg-elevated/50 p-1.5'">
         <div class="flex items-center gap-1">
             <USelect
                 :model-value="props.group.conjunction"

@@ -109,7 +109,7 @@ const featureKeys = [FEATURES]
                 <SettingsRow v-if="untrusted" stacked>
                     <UAlert
                         color="warning"
-                        variant="subtle"
+                        variant="soft"
                         icon="i-lucide-shield-alert"
                         :title="t('plugins.ai.features.untrusted')"
                         :actions="[{label: t('plugins.ai.features.trustWorkspace'), color: 'warning', variant: 'outline', onClick: () => ctx.trust.trustFolder(config.root!, true)}]"

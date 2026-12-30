@@ -29,6 +29,7 @@ export function defaultAppSettings(raw?: LegacySettings): AppSettings {
         trustConfig: defaultAppTrustConfig(data?.trustConfig),
         fileConfig: defaultAppFileConfig(data?.fileConfig),
         plugins: defaultAppPluginsConfig(data?.plugins),
+        shortcuts: Object.fromEntries(Object.entries(isLoose(data?.shortcuts) ? data.shortcuts : {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
 		deviceId: data?.deviceId || crypto.randomUUID(),
         updateChannel: data?.updateChannel || 'stable'
     } satisfies AppSettings

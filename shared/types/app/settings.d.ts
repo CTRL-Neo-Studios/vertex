@@ -17,6 +17,8 @@ export interface AppSettings {
     fileConfig: AppFileConfig,
     /** Plugins: which are on, and their config. Workspace-overridable as their manifests allow (`settingsAllowlist`). */
     plugins: AppPluginsConfig,
+    /** Global only. Command id → the user's keys (`CmdOrCtrl+Shift+L`), or `''` for none; kept for commands this device doesn't have now. */
+    shortcuts: Record<string, string>,
 	deviceId: string,
     /** Update channel (stable, beta, …); sent to the updater backend as `x-updater-channel`. */
     updateChannel: string

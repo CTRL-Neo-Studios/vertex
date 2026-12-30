@@ -40,6 +40,7 @@ export function useSessionCommands(session: ActiveSession | undefined, saves: Se
             `view.toggle${name}Panel`, {run: () => panels.toggle(area), enabled: () => panels.areas.value[area].panes.length > 0},
         ])),
         ...(isWorkspace ? {
+            'file.newNote': {run: () => newFileModal.open({asFolder: false, asLevel: 'same', fileExt: 'md', modalTitle: t('app.editor.ui.filetree.newMarkdownFile')})},
             'file.newFolder': {run: () => newFileModal.open({asFolder: true, asLevel: 'same', modalTitle: t('app.editor.ui.filetree.newFolder')})},
             'view.closeTab': onTab(id => requestClose(saves, id)),
             'view.closeAllTabs': {run: () => requestClose(saves), enabled: () => tabs.value.length > 0},

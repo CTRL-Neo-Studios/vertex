@@ -28,3 +28,14 @@ void capture(WKWebView *view) {
         [view evaluateJavaScript:ok ? @"window.uxCaptured(true)" : @"window.uxCaptured(false)" completionHandler:nil];
     }];
 }
+
+// A key press given to this window alone, as AppKit gives it one: the page first, then the menu. The system hears nothing.
+void strike(WKWebView *view, unsigned short code, const char *typed, const char *plain, unsigned long flags) {
+    NSWindow *window = view.window;
+    if (window.firstResponder != view) [window makeFirstResponder:view];
+    for (NSNumber *type in @[@(NSEventTypeKeyDown), @(NSEventTypeKeyUp)]) {
+        [NSApp sendEvent:[NSEvent keyEventWithType:type.unsignedIntegerValue location:NSZeroPoint modifierFlags:flags
+            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil
+            characters:@(typed) charactersIgnoringModifiers:@(plain) isARepeat:NO keyCode:code]];
+    }
+}
