@@ -6,7 +6,7 @@ import {useScrollFade} from "~/plugin/ui";
 import {filesContext} from "../plugin";
 
 // Keep only the user's place, not the mounted tree or any observers.
-const places = new WeakMap<SessionContext, {ids: Set<string>, anchor?: string, top: number, left: number}>()
+const places = new WeakMap<SessionContext, {ids: Set<string>, anchor?: string, top: number, left: number, active?: string}>()
 </script>
 
 <script setup lang="ts">
@@ -52,8 +52,8 @@ const formattedTreeData = computed<TreeItem[]>(() => {
                 if (ev.shiftKey || toggleKey(ev)) e.preventDefault()
             },
             slot: node.isFolder ? 'folder' as const : 'file' as const,
-            // A folder's row is its slot's element edge to edge, so all of it can be dragged and highlighted.
-            ui: node.isFolder ? {link: 'py-0 pe-0 data-selected:bg-primary/15 data-selected:ring-1 data-selected:ring-inset data-selected:ring-primary/40'} : undefined,
+            // A folder's row is its slot's element edge to edge, so all of it can be dragged. main.css draws the fills.
+            ui: node.isFolder ? {link: 'py-0 pe-0'} : undefined,
         }
         return item
     })
@@ -187,7 +187,7 @@ function reveal(ids: string[]) {
         let path = parentOf(byUuid(id)?.relativePath ?? '')
         while (path) {
             const parent = props.session.index.byPath(`${props.session.session.rootPath}/${path}`)
-            if (!parent || folders.has(parent.uuid)) break
+            if (!parent) break
             folders.add(parent.uuid)
             path = parentOf(path)
         }
@@ -222,14 +222,23 @@ const menuItems = computed(() => files.menuFor(
 
 const treeRef = useTemplateRef<{ $el: HTMLElement }>('treeRef')
 const fade = useScrollFade(() => treeRef.value?.$el)
+/** The open file's row, once the index knows it. A plugin's tab has none. */
+const openFile = computed(() => byUuid(activeTabUuid.value ?? undefined)?.uuid)
+/** However a tab came to the front, its file is the row shown. Several selected rows are a job in hand: left alone. */
+function followTab() {
+    if (selected.value.size > 1) return
+    if (openFile.value) reveal([openFile.value])
+    else selected.value = new Set()
+}
+watch(openFile, followTab)
 onMounted(async () => {
-    if (!place) return
     await nextTick()
-    treeRef.value?.$el.scrollTo(place.left, place.top)
+    if (place) treeRef.value?.$el.scrollTo(place.left, place.top)
+    if (place?.active !== openFile.value) followTab()
 })
 onBeforeUnmount(() => {
     const root = treeRef.value?.$el
-    if (root) places.set(props.session, {ids: wanted.value, anchor, top: root.scrollTop, left: root.scrollLeft})
+    if (root) places.set(props.session, {ids: wanted.value, anchor, top: root.scrollTop, left: root.scrollLeft, active: openFile.value})
     cancelAnimationFrame(boxFrame)
     openLater(undefined)
 })
@@ -245,10 +254,16 @@ function showRow(id?: string, focus = false) {
         if (focus && document.activeElement === document.body) item.focus({preventScroll: true})
     }
     if (row()) return show()
-    const index = shownIds().indexOf(id), height = root.querySelector('li')?.getBoundingClientRect().height
-    if (index < 0 || !height) return
-    root.scrollTop = index * height
-    requestAnimationFrame(show)
+    // Folders opened just now lengthen the virtual list a frame or two later, and it can't scroll there before.
+    let frames = 6
+    const seek = () => {
+        if (row()) return show()
+        const index = shownIds().indexOf(id), height = root.querySelector('li')?.getBoundingClientRect().height
+        if (index < 0 || !height || !frames--) return
+        root.scrollTop = index * height - root.clientHeight / 2
+        requestAnimationFrame(seek)
+    }
+    seek()
 }
 // A rename (or Undo) can move the focused row outside the virtual window.
 watch(() => byUuid(wanted.value.has(anchor ?? '') ? anchor : undefined), (next, old) => {
@@ -263,23 +278,31 @@ const TREE_VIRTUALIZE = {textContent: (item: TreeItem) => item.label ?? ''} as u
 // Deep or long rows scroll sideways instead of truncating. The virtual list positions rows absolutely, so they can't
 // size each other: every row is as wide as the widest one on screen (`--row-w`, at least the panel), so highlights
 // span the whole scroll width. Measured from each row's icon and name (`data-grab`) plus its right-hand tag or arrow
-// (`data-tail`, sticky at the panel's edge), which a stretched row doesn't change. A row whose name runs under its
-// pinned tail gets `data-clip` and `--clip` (main.css), which fade the name out just before it. Set on the DOM, so
-// nothing re-renders; on scroll it runs in the same frame, before paint.
+// (`data-tail`, sticky at the panel's edge), which a stretched row doesn't change. A name that runs past either edge,
+// or under its pinned tail, gets `data-clip` (main.css), which fades it out there. Set on the DOM, so nothing
+// re-renders; on scroll it runs in the same frame, before paint.
 const TREE_UI = {item: 'min-w-full w-(--row-w)'}
 const fitRows = useRafFn(() => {
     fitRows.pause()
     const root = treeRef.value?.$el
     if (!root) return
+    const start = root.getBoundingClientRect().left, end = start + root.clientWidth
+    root.style.setProperty('--view-x', `${root.scrollLeft}px`)
+    root.style.setProperty('--view-w', `${root.clientWidth}px`)
     let width = 0
     for (const li of root.querySelectorAll('li')) {
         const grab = li.querySelector('[data-grab]')?.getBoundingClientRect(), tail = li.querySelector('[data-tail]')?.getBoundingClientRect()
         if (!grab) continue
         // Name, spacer and tail are flex items with 6 px gaps, then the row's 10 px end padding.
         width = Math.max(width, grab.right - li.getBoundingClientRect().left + (tail ? 12 + tail.width : 0) + 10)
-        const clip = !!tail && grab.right > tail.left - 4
+        const from = Math.max(0, start - grab.left), to = tail ? tail.left - 4 : end
+        const clip = from > 0 || grab.right > to
         li.toggleAttribute('data-clip', clip)
-        if (clip) li.style.setProperty('--clip', `${tail!.left - 4 - grab.left}px`)
+        if (!clip) continue
+        li.style.setProperty('--clip-from', `${from}px`)
+        li.style.setProperty('--clip-fade', from ? '1.5rem' : '0px')
+        // A name that ends before the edge keeps its last letters.
+        li.style.setProperty('--clip-to', grab.right > to ? `${to - grab.left}px` : 'calc(100% + 1.5rem)')
     }
     root.style.setProperty('--row-w', `${Math.ceil(width)}px`)
 }, {immediate: false})
@@ -384,7 +407,7 @@ useEventListener(window, 'pointerup', () => {
 })
 // The virtual tree draws rows flat: indents and the nesting guides (at each parent's icon) come from the level, as
 // Nuxt UI's flat rows do for its own link (`sm`: 2.5 + 6 per level, in spacing units).
-const indent = (level: number, extra = 0) => `calc(var(--spacing) * ${(level - 1) * 6 + 2.5 + extra})`
+const indent = (level: number) => `calc(var(--spacing) * ${(level - 1) * 6 + 2.5})`
 const guide = (parentLevel: number) => `calc(var(--spacing) * ${(parentLevel - 1) * 6 + 4.5})`
 
 // Drag and drop, as in a file manager: onto a folder, into it; onto a file, into its folder; onto empty space, the
@@ -490,6 +513,7 @@ async function onDrop(event: DragEvent) {
             ref="treeRef"
             data-part="files"
             :data-drop="target?.mode"
+            :data-several="selected.size > 1 ? '' : undefined"
             :items="formattedTreeData"
             :virtualize="TREE_VIRTUALIZE"
             expanded-icon="i-lucide-folder-open"
@@ -499,7 +523,7 @@ async function onDrop(event: DragEvent) {
             :model-value="selectedItems"
             color="neutral"
             :get-key="(i: TreeItem) => i.id as string"
-            :class="['scrollbar-x h-full py-2.5 rounded-md', fade, dropDir === '' && 'ring-1 ring-inset ring-primary bg-primary/5']"
+            :class="['panel-scroll h-full py-2.5 rounded-md', fade, dropDir === '' && 'ring-1 ring-inset ring-primary bg-primary/5']"
             :ui="TREE_UI"
             size="sm"
             @pointerdown="onBoxStart"
@@ -520,8 +544,8 @@ async function onDrop(event: DragEvent) {
                     :data-level="level"
                     :aria-current="item.id === activeTabUuid ? 'page' : undefined"
                     variant="ghost" color="neutral"
-                    class="select-none relative justify-start text-left text-[0.8125rem] text-toned transition-colors duration-(--vertex-feedback) data-selected:bg-primary/15 data-selected:text-highlighted data-selected:ring-1 data-selected:ring-inset data-selected:ring-primary/40 aria-[current=page]:text-highlighted aria-[current=page]:font-semibold aria-[current=page]:after:absolute aria-[current=page]:after:left-1.5 aria-[current=page]:after:size-1.5 aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-primary"
-                    :style="{paddingInlineStart: indent(level, item.id == activeTabUuid ? 1.5 : 0)}"
+                    class="select-none relative justify-start text-left text-[0.8125rem] text-toned bg-transparent! data-selected:text-highlighted aria-[current=page]:text-highlighted aria-[current=page]:font-semibold"
+                    :style="{paddingInlineStart: indent(level)}"
                     block
                 >
                     <template #leading>

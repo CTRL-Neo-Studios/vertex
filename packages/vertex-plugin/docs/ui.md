@@ -121,7 +121,8 @@ From `@type32/vertex-plugin/ui`, so a plugin's UI looks and behaves as Vertex's.
 | `Markdown` | Someone else's Markdown, drawn as Vertex draws a plugin's README (`value`): no raw HTML, Vue components or attributes (they show as text); links open in the browser, web and mail ones only; a relative image draws from `assetUrl` (give `ctx.plugin.assetUrl`), a remote one only once the reader clicks Load images. |
 
 And two functions: `openExternal(url)` opens a web or mail link in the default browser or mail app (anything else is
-refused), and `useScrollFade(element)`, the classes that fade a scroll area's edges as Vertex's panels do.
+refused), and `useScrollFade(element)`, the classes that fade a scroll area's edges as Vertex's panels do: each end,
+while there's more past it. `useScrollFade(element, {axis: 'x'})` is for a row that scrolls sideways.
 
 A section holds rows and nothing else: a row is what pads, so every page lines up. A settings page, all three Settings
 components together:

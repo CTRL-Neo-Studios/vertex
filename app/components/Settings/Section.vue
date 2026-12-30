@@ -34,9 +34,21 @@ const id = useId()
             </UTooltip>
             <slot name="actions"/>
         </header>
-        <div class="divide-y divide-muted">
+        <div class="rows">
             <p v-if="empty" class="px-4 py-2.5 text-sm text-muted" data-settings-empty>{{ empty }}</p>
             <slot/>
         </div>
     </section>
 </template>
+
+<style scoped>
+/* A line of its own, not a row's border: that would curl up at the row's rounded corners. */
+.rows > :deep(*) { position: relative; }
+.rows > :deep(* + *)::before {
+    content: '';
+    position: absolute;
+    inset: 0 .75rem auto;
+    height: 1px;
+    background: color-mix(in oklab, var(--ui-text-highlighted) 8%, transparent);
+}
+</style>

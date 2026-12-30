@@ -2,6 +2,7 @@
 import {ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport} from "reka-ui";
 import type {ViewerLayoutEmits, ViewerLayoutProps} from "#shared/plugin/components";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
+import {useScrollEdges} from "~/composables/utility/useScrollFade";
 import {statusItems} from "~/utils/views";
 import {SHOWN_VIEWER} from "~/utils/viewers";
 
@@ -102,25 +103,8 @@ const contentClasses = computed(() => {
     return classes.join(' ')
 })
 
-const viewportClasses = computed(() => {
-    const classes = ['w-full']
-
-    if (markdown.value) {
-        classes.push('flex-1 min-h-0')
-    } else if (props.scrollMode === 'vertical') {
-        classes.push('flex-none h-full')
-    } else if (props.scrollMode === 'both') {
-        classes.push('flex-none')
-    } else if (props.scrollMode === 'none') {
-        classes.push('flex-none h-full overflow-hidden')
-    }
-
-    if (props.cursorText) {
-        classes.push('cursor-text')
-    }
-
-    return classes.join(' ')
-})
+const viewport = useTemplateRef<{ viewportElement: HTMLElement }>('viewport')
+const edges = useScrollEdges(() => viewport.value?.viewportElement)
 </script>
 
 <template>
@@ -184,17 +168,29 @@ const viewportClasses = computed(() => {
         class="w-full h-full flex flex-col relative"
         :class="{'markdown-sheet': markdown}"
     >
-        <!-- The document scrolls between its tools and status, never underneath them. -->
+        <!-- The note scrolls between its tools and status and dissolves into both; other viewers run under their header. -->
         <div v-if="showHeader" :class="markdown ? 'h-10 shrink-0' : 'absolute z-10 bg-linear-to-t from-transparent via-default to-default left-0 right-0 top-0 h-10'">
             <HeaderRow/>
         </div>
 
-        <!-- Scroll Viewport -->
-        <ScrollAreaViewport data-part="paper" :class="viewportClasses">
-            <div :class="contentClasses">
-                <slot :content-width-class="contentMaxWidth"/>
-            </div>
-        </ScrollAreaViewport>
+        <div class="relative flex-1 min-h-0">
+            <ScrollAreaViewport ref="viewport" data-part="paper" :class="['size-full', cursorText && 'cursor-text']">
+                <div :class="contentClasses">
+                    <slot :content-width-class="contentMaxWidth"/>
+                </div>
+            </ScrollAreaViewport>
+
+            <!-- Drawn over the text, not a mask on it: a mask would cut off the editor's own menus and tooltips. -->
+            <div class="edge edge-top" :data-shown="edges.top" aria-hidden="true"/>
+            <div class="edge edge-bottom" :data-shown="edges.bottom" aria-hidden="true"/>
+
+            <ScrollAreaScrollbar v-if="showScrollbar" class="scrollbar w-3" orientation="vertical">
+                <ScrollAreaThumb class="thumb"/>
+            </ScrollAreaScrollbar>
+            <ScrollAreaScrollbar v-if="showScrollbar && scrollMode === 'both'" class="scrollbar h-3 flex-col" orientation="horizontal">
+                <ScrollAreaThumb class="thumb"/>
+            </ScrollAreaScrollbar>
+        </div>
 
         <!-- Status bar (with scroll) -->
 		<div
@@ -229,35 +225,45 @@ const viewportClasses = computed(() => {
         <div v-if="sideItems.length" data-part="side-status" class="absolute right-8 top-1/2 -translate-y-1/2 z-10">
             <PluginMount v-for="item in sideItems" :key="item.id" :ui="item" :props="status!"/>
         </div>
-
-        <!-- Scrollbar (vertical) -->
-        <ScrollAreaScrollbar
-            v-if="showScrollbar && scrollMode === 'vertical'"
-            class="select-none touch-none z-20 w-2 m-2 pointer-events-none"
-            orientation="vertical"
-        >
-            <ScrollAreaThumb class="flex-1 bg-accented rounded-lg"/>
-        </ScrollAreaScrollbar>
-
-        <!-- Scrollbars (both) -->
-        <template v-if="showScrollbar && scrollMode === 'both'">
-            <ScrollAreaScrollbar
-                class="select-none touch-none z-20 w-2 m-2 pointer-events-none"
-                orientation="vertical"
-            >
-                <ScrollAreaThumb class="flex-1 bg-accented rounded-lg"/>
-            </ScrollAreaScrollbar>
-            <ScrollAreaScrollbar
-                class="select-none touch-none z-20 h-2 m-2 pointer-events-none"
-                orientation="horizontal"
-            >
-                <ScrollAreaThumb class="flex-1 bg-accented rounded-lg"/>
-            </ScrollAreaScrollbar>
-        </template>
     </ScrollAreaRoot>
 </template>
 
 <style scoped>
+/* The editor keeps its caret clear of these (`scrollMargins` in `useActiveEditorExtensions`). */
+.edge {
+    position: absolute;
+    inset-inline: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms ease;
+}
+.edge[data-shown=true] { opacity: 1; }
+.edge::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+}
+/* Solid for the first few pixels and easing off, so the line crossing the edge is gone before it's cut. */
+.edge { --ease-off: var(--ui-bg) 20%, color-mix(in oklab, var(--ui-bg) 72%, transparent) 45%, color-mix(in oklab, var(--ui-bg) 28%, transparent) 72%, transparent; }
+.edge-top { top: 0; height: 56px; background: linear-gradient(var(--ease-off)); }
+.edge-top::before { mask-image: linear-gradient(#000, transparent); }
+.edge-bottom { bottom: 0; height: 64px; background: linear-gradient(to top, var(--ease-off)); }
+.edge-bottom::before { mask-image: linear-gradient(transparent, #000); }
+
+.scrollbar {
+    display: flex;
+    z-index: 20;
+    padding: 4px;
+    cursor: default;
+    user-select: none;
+    touch-action: none;
+}
+.thumb { flex: 1; border-radius: 9999px; background: var(--scroll-thumb); }
+.scrollbar:hover .thumb, .thumb:active { background: var(--scroll-thumb-active); }
+
 .markdown-sheet { container-type: inline-size; }
 .markdown-sheet [data-part=tools] {
     color: var(--vertex-hint);

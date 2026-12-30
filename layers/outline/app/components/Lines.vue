@@ -22,7 +22,7 @@ const maxLevel = computed(() => Math.max(0, ...headings.value.map(i => i.level))
 <template>
     <div class="w-fit h-fit" v-if="view && headings.length <= 20">
         <div :class="['w-full flex flex-col justify-center', props.alignment == 'right' ? 'items-end' : 'items-start']">
-            <UTooltip :delay-duration="100" :text="`${item.text}`" v-for="(item, i) in headings" :key="i">
+            <UTooltip :delay-duration="100" :text="`${item.text}`" :content="{hideWhenDetached: true}" v-for="(item, i) in headings" :key="i">
                 <div :style="`--lineLevelWidth: ${(maxLevel - item.level + 1) * 0.5}rem`" :class="[`w-full h-fit p-2 select-none group cursor-pointer flex items-center`, props.alignment == 'right' ? 'justify-end' : 'justify-start']" @click="() => jumpTo(view!, item.from)">
                     <div :class="['w-(--lineLevelWidth) h-0.5 group-hover:bg-primary group-hover:scale-105 transition rounded-lg', item.from === active ? 'bg-primary' : 'bg-accented/75']"/>
                 </div>

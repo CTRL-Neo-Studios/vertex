@@ -2,6 +2,7 @@
 import type {InjectionKey, ShallowRef} from "vue";
 import type {SettingsScrollLayoutProps} from "#shared/plugin/components";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
+import {useScrollFade} from "~/composables/utility/useScrollFade";
 
 /** What an outer layout gives one inside it: where its header slots go (`id`), and the title it shows instead. */
 const SCROLL_LAYOUT_HOST: InjectionKey<{ id: string, title: ShallowRef<{ owner: symbol, text: string | undefined } | undefined> }> = Symbol('settings-scroll-layout')
@@ -33,6 +34,8 @@ if (host) {
     provide(SCROLL_LAYOUT_HOST, {id, title: nestedTitle})
 }
 const shownTitle = computed(() => nestedTitle.value?.text ?? props.title ?? t('app.settings.title'))
+const area = useTemplateRef<{ $el: HTMLElement }>('area')
+const fade = useScrollFade(() => area.value?.$el)
 </script>
 
 <template>
@@ -65,7 +68,7 @@ const shownTitle = computed(() => nestedTitle.value?.text ?? props.title ?? t('a
             </div>
         </header>
 
-        <UScrollArea class="min-h-0 flex-1 w-full" orientation="vertical">
+        <UScrollArea ref="area" :class="['min-h-0 flex-1 w-full', fade]" orientation="vertical">
             <div class="mx-auto w-full min-w-0 max-w-5xl px-4 pt-1 pb-16">
                 <UAlert
                     v-if="locked"

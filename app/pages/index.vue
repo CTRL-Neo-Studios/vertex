@@ -4,6 +4,7 @@ import {useAppSessionActions} from '~/composables/app/useAppSessionActions'
 import {useAppSessions} from '~/composables/app/useAppSessions'
 import {useAppSettings} from '~/composables/app/useAppSettings'
 import {useRecents, type RecentEntry} from '~/composables/app/useRecents'
+import {useScrollFade} from '~/composables/utility/useScrollFade'
 import {homeActions} from '~/utils/contributions'
 import WorkspaceBadge from '~/components/WorkspaceBadge.vue'
 
@@ -39,6 +40,9 @@ onMounted(() => {
     if (!sessionsError.value) void restore()
 })
 
+const start = useTemplateRef<HTMLElement>('start'), recents = useTemplateRef<HTMLElement>('recents')
+const startFade = useScrollFade(start), recentsFade = useScrollFade(recents)
+
 const actions = computed(() => [
     {id: 'newFile', label: t('app.home.newFile'), icon: 'i-lucide-file-plus', run: $act.createNewFileForSinglespace},
     {id: 'newWorkspace', label: t('app.home.newWorkspace'), icon: 'i-lucide-folder-plus', run: $act.newWorkspaceAction},
@@ -64,7 +68,7 @@ function label(entry: RecentEntry) {
 
 <template>
     <main data-part="home" class="grid h-screen grid-cols-2 select-none">
-        <div class="flex overflow-auto px-4 py-10" data-tauri-drag-region>
+        <div ref="start" :class="['flex overflow-auto px-4 py-10', startFade]" data-tauri-drag-region>
             <div class="m-auto grid min-w-0 gap-2" data-tauri-drag-region>
                 <img src="/icon.png" alt="" class="size-20 justify-self-center"/>
                 <h1 class="mb-4 text-center text-3xl font-semibold">Vertex</h1>
@@ -76,7 +80,7 @@ function label(entry: RecentEntry) {
                 />
             </div>
         </div>
-        <div class="flex flex-col overflow-auto border-l border-default bg-submuted px-3 py-4" data-tauri-drag-region>
+        <div ref="recents" :class="['flex flex-col overflow-auto border-l border-default bg-submuted px-3 py-4', recentsFade]" data-tauri-drag-region>
             <UAlert
                 v-if="sessionsError" role="alert" color="error" variant="subtle"
                 :title="t('app.home.recentsFailed')" :description="sessionsError"
@@ -133,25 +137,3 @@ function label(entry: RecentEntry) {
         </div>
     </main>
 </template>
-
-<style>
-@reference "~/assets/css/main.css";
-/*
- * KILL THE NATIVE WEBVIEW SCROLLBARS
- * This is for WebKit (macOS, Linux)
- * It hides the scrollbar UI but maintains scrolling functionality,
- * allowing custom scrollbar components like reka-ui to work correctly.
-*/
-::-webkit-scrollbar {
-    display: none;
-}
-
-/*
- * Optional but recommended: For completeness if you ever build for Windows
- * or use a different webview provider.
-*/
-html {
-    -ms-overflow-style: none;  /* IE and Edge */
-    scrollbar-width: none;     /* Firefox */
-}
-</style>

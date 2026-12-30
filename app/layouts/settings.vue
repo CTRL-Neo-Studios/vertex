@@ -7,6 +7,7 @@ import {fileNameFromPath} from "#shared/utils/fs/filenames";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {SETTINGS_ROUTE_EVENT, SETTINGS_SCOPE_EVENT} from "~/composables/app/useAppSettings";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
+import {useScrollFade} from "~/composables/utility/useScrollFade";
 import {pluginEnabled} from "#shared/plugin/resolve";
 import {scopeEntries} from "~/utils/plugins/catalog";
 import {contributionPlugin} from "~/utils/plugins/runtime";
@@ -76,6 +77,7 @@ const settingsListVisible = useState('settingsListVisible', () => false)
 const detailOnly = computed(() => narrow.value && !settingsListVisible.value)
 const list = useTemplateRef('list')
 const nav = useTemplateRef('nav')
+const navFade = useScrollFade(nav)
 const term = ref('')
 const selected = shallowRef<CommandPaletteItem | null>(null)
 const searching = computed(() => !!term.value.trim())
@@ -189,7 +191,7 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
         <SplitterGroup direction="horizontal" auto-save-id="vertex-settings-sidebar" :class="narrow && 'flex-col!'">
             <SplitterPanel
                 id="settings-sidebar" :order="0" :default-size="25" :min-size="15" :max-size="45"
-                class="flex flex-col bg-submuted px-3"
+                class="flex flex-col bg-(--vertex-ground) px-3"
                 :class="narrow ? (detailOnly ? 'flex-none!' : 'flex-1!') : 'min-w-48'"
                 data-tauri-drag-region
             >
@@ -261,11 +263,11 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
                             <p class="py-3 text-xs text-muted text-center">{{ t('app.settings.search.noResults') }}</p>
                         </template>
                     </UCommandPalette>
-                    <div ref="nav" v-show="!searching" class="flex-1 min-h-0 overflow-y-auto pb-8" data-settings-nav>
+                    <div ref="nav" v-show="!searching" :class="['panel-scroll [--panel-gutter:-10px] flex-1 min-h-0 overflow-y-auto pb-8', navFade]" data-settings-nav>
                         <UNavigationMenu
                             :items="links"
                             :aria-label="t('app.settings.title')"
-                            :ui="{label: 'text-muted font-medium', linkLabel: 'whitespace-normal wrap-anywhere', link: 'py-2'}"
+                            :ui="{label: 'text-muted font-medium', linkLabel: 'whitespace-normal wrap-anywhere', link: 'py-2', separator: 'bg-transparent'}"
                             orientation="vertical"
                             tooltip
                             popover
@@ -277,7 +279,7 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
                 v-show="!narrow"
                 :disabled="narrow"
                 :aria-label="t('app.settings.navigation.resize')"
-                class="relative shrink-0 w-px bg-default transition-colors data-[state=hover]:bg-primary data-[state=drag]:bg-primary after:absolute after:inset-y-0 after:-inset-x-1.5 cursor-ew-resize"
+                class="relative shrink-0 w-0 before:absolute before:inset-y-0 before:-left-px before:w-0.5 before:transition-colors data-[state=hover]:before:bg-primary data-[state=drag]:before:bg-primary after:absolute after:inset-y-0 after:-left-0.5 after:w-2 cursor-ew-resize"
             />
 
             <SplitterPanel

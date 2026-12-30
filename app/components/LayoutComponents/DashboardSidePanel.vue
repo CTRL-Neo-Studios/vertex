@@ -58,7 +58,7 @@ const firstLabel = computed(() => {
         :default-size="initial"
         :toggle="false"
         resizable
-        :ui="{ root: 'flex min-w-0 border-none', header: 'contents', body: 'px-2 py-0 gap-0' }"
+        :ui="{ root: 'flex min-w-0 border-none', header: 'contents', body: 'ps-2 pe-0 py-0 gap-0' }"
     >
         <template #resize-handle="{ onMouseDown, onTouchStart, onDoubleClick }">
             <UDashboardResizeHandle

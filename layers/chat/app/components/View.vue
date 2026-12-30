@@ -389,7 +389,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 		<template v-else-if="chat">
 			<!-- `scroll-pt-*`: a message scrolled to (Show in chat) starts below the tab's header. -->
 			<div ref="scrollEl"
-			     :class="['flex-1 min-h-0 overflow-y-auto', inSidePanel ? [fade, 'scroll-pt-2'] : 'pt-10 scroll-pt-12']"
+			     :class="['flex-1 min-h-0 overflow-y-auto', inSidePanel ? fade : 'pt-10 scroll-pt-12']"
 			     :style="{ paddingBottom: `${promptHeight}px` }">
 				<!-- Its own component: typing in the prompt re-renders this body, and with the messages in it, every one of them
 				     (the reusable template renders without the compiler's slot optimizations). -->

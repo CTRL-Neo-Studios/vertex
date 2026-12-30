@@ -261,7 +261,7 @@ const searchGroups = computed<CommandPaletteGroup[]>(() => {
                 <UScrollArea
                     ref="scrollAreaRef"
                     orientation="vertical"
-                    :class="['no-scrollbar flex-1 min-h-0 relative', fade, dropTarget === '' && `rounded-md ${DROP_TARGET}`]"
+                    :class="['panel-scroll flex-1 min-h-0 relative', fade, dropTarget === '' && `rounded-md ${DROP_TARGET}`]"
                     data-tauri-drag-region
                     @dragstart="onDragStart"
                     @dragover="onDragOver"

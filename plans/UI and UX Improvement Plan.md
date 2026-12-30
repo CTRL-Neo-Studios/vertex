@@ -1,6 +1,8 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX6 implemented and checked on macOS, 29 Dec.** B remains the default. Physical input and other desktop checks remain. UX7 has not started. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+28 Dec 2026. **UX0–UX6 built. The look of UX3 and UX5 was not accepted (29 Dec):** it lost fades, added lines and marked
+the wrong file. The [redesign (UX11–UX15)](UI%20Redesign%20Plan.md) is under way and holds the order; UX7–UX10 follow. Physical input and other
+desktop checks remain. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -21,10 +23,9 @@ then share what they made.** Moving between a note, a tool and another workspace
 its labels shouldn't squirm to fit. A response can be focus, a changed label, a highlight, a moving edge or a useful
 error. Don't play a transition just to prove that a click registered. Every state must read with marks and motion off.
 
-Use the supplied studio note and nine screenshots as **inspiration only**. OpenCode: depth and grouping; ompi:
-selection, previews and reversible motion; Obsidian: different navigation around a stable document; iA Writer:
-reading rhythm; Raycast and Spotlight: immediate input and deeper actions on demand. No borrowed screens, assets,
-private screenshot contents or automatic adoption of the website's style. Static images aren't motion evidence.
+The supplied studio note and nine screenshots set the look; the rules drawn from them are in the
+[redesign](UI%20Redesign%20Plan.md#2-the-rules). This plan first called them "inspiration only", which was wrong.
+No borrowed assets or private screenshot contents. Static images aren't motion evidence.
 
 ## Starting point
 
@@ -281,6 +282,8 @@ had a **6 ms worse** frame p95 despite fewer wraps; this is a continuity improve
 
 ## UX3: Everyday interaction pass
 
+**The behaviour below was checked; the look was not accepted.** See [UX11 and UX12](UI%20Redesign%20Plan.md#3-ux11-repairs).
+
 Each row is a separate reviewable change. Keep the immediate reaction distinct from a successful operation.
 
 | Surface | Response | Acceptance |
@@ -399,6 +402,8 @@ Second-instance dispatch, screen readers, physical drag, Windows scaling and Lin
 No new standalone browser or other OS timings.
 
 ## UX5: Settings and personalization without code
+
+**The behaviour below was checked; the look was not accepted.** See [UX13](UI%20Redesign%20Plan.md#5-ux13-settings-and-theme).
 
 ### Change
 - Refurbish the existing Settings window, not just Theme. Group by task, keep scope visible during search, put
@@ -623,9 +628,9 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
 
 ## Order and checks
 
-UX0 → UX1 → UX2 → UX3 → UX4 → UX5 → UX6 → UX7 → UX8 → UX9 → UX10. Start using the same named parts in
+UX0–UX6 → [UX11–UX14](UI%20Redesign%20Plan.md#9-order-and-checks) → UX7 → UX8 → UX15 → UX9 → UX10. Start using the same named parts in
 UX1–UX3; publish only what the two layouts prove. UX7 doesn't depend on theme distribution. Keep the default
-usable throughout. A phase closes on observed behavior, not a screenshot, compile or proposed test.
+usable throughout. A phase closes on observed behavior **and** a look the user has accepted, not a compile or proposed test.
 
 - For every phase record results and limits beneath it, including platform, input, before/after evidence and anything
   not checked. Update affected [smoke cases](../SMOKE.md), SDK docs, user guidance and English/Chinese labels with

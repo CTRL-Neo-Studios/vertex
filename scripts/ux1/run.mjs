@@ -1,4 +1,4 @@
-// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages] · macOS, local dependencies and built sibling Navigator.
+// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look] · macOS, local dependencies and built sibling Navigator.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -10,11 +10,13 @@ import {notebook} from './notebook.mjs'
 import {fixturePaths, packages, publish} from './packageFixture.mjs'
 
 assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
-assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages]')
+assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look]')
 const record = process.argv.includes('--record')
 const large = process.argv.includes('--large')
 const settings = process.argv.includes('--settings')
 const author = process.argv.includes('--author'), reader = process.argv.includes('--packages')
+const look = process.argv.includes('--look')
+assert(!look || (record && !settings && !author && !reader), 'use --look with --record, on either fixture')
 assert(!(author || reader) || (record && !large && !settings && author !== reader))
 assert(!settings || (record && !large), 'use --settings with --record on the small fixture')
 const here = import.meta.dirname
@@ -56,7 +58,7 @@ function prepare() {
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
         if (fixture) fixturePaths(patch, lab)
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow', 'packages']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'gallery', 'design', 'settingsFlow', 'packages', 'look']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -186,10 +188,10 @@ try {
         {name:'private title', css:'[data-part="editor"] { font-style: italic; }', enabled:false},
         {name:'private css', css:'body { --private: 2; }', enabled:false},
     ]}
-    save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: {colorMode: 'light'}, plugins: {enabled, checkUpdates: false},
+    save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: look ? {colorMode: 'dark', primaryColor: 'violet'} : {colorMode: 'light'}, plugins: {enabled, checkUpdates: false},
         ...author && {advancedThemeConfig:privateStyles}}})
     // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
-    const launches = author ? ['package-author'] : reader ? ['package-install','package-restart']
+    const launches = look ? ['look'] : author ? ['package-author'] : reader ? ['package-install','package-restart']
         : settings ? ['settings-flow', 'settings-studio', 'settings-restart'] : record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']
     let searchError
     for (launch of launches) {

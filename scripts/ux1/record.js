@@ -16,6 +16,7 @@ import writingTrial from '~/ux-writing'
 import {themes, themeSettings, recovery} from '~/ux-themes'
 import runStudio from '~/ux-studio'
 import runPackages from '~/ux-packages'
+import look from '~/ux-look'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -580,6 +581,7 @@ async function restored() {
     await stateClient.quit()
 }
 async function run() {
+    if (root.dataset.launch === 'look') return look(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()

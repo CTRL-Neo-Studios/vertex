@@ -4,6 +4,7 @@ import {useActiveTabs} from '~/composables/active/useActiveTabs'
 import {useAppNavigator} from '~/composables/app/useAppNavigator'
 import {useTabLabel} from '~/composables/active/useTabLabel'
 import {SESSION_PANELS} from '~/composables/active/usePanels'
+import {useScrollFade} from '~/composables/utility/useScrollFade'
 import {SESSION_SAVES} from '~/utils/sessionSaves'
 
 const props = defineProps<{layout: ThemeLayout, dockWorkspace: boolean}>()
@@ -41,6 +42,10 @@ const {t} = useI18n()
 const scrollAreas = useTemplateRef('scrollAreas')
 const list = shallowRef<HTMLElement>()
 watch([scrollAreas, orientation], () => { list.value = scrollAreas.value?.[0]?.$el }, {flush: 'post'})
+const fade = useScrollFade(list, {axis: () => vertical.value ? 'y' : 'x'})
+const {width: room} = useElementSize(list)
+/** The fade never covers the open tab, which in a narrow strip takes nearly all the room (its width is in workspace.css). */
+const fadeSize = computed(() => vertical.value ? undefined : `${Math.min(32, Math.max(0, (room.value - Math.max(136, room.value * .6)) / 2))}px`)
 
 const items = computed(() => {
     const rows = tabs.value.flatMap(tab => {
@@ -72,18 +77,29 @@ const dropdown = computed(() => [items.value, [{
     disabled: !tabs.value.length, onSelect: () => requestClose(saves),
 }]])
 const activeIndex = computed(() => items.value.findIndex(item => item.id === activeTabUuid.value))
+/** The open tab is wider than it was, so its place is only known once it's drawn and measured: a few frames later. */
+let target = -1, frames = 0
+const settle = useRafFn(() => {
+    list.value?.querySelector(`[data-index="${target}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+    if (!--frames) settle.pause()
+}, {immediate: false})
 function reveal(index: number) {
-    if (index >= 0) scrollAreas.value?.[0]?.virtualizer?.scrollToIndex(index, {align: 'auto'})
+    if (index < 0) return
+    scrollAreas.value?.[0]?.virtualizer?.scrollToIndex(index, {align: 'auto'})
+    target = index
+    frames = 3
+    settle.resume()
 }
 watch([activeIndex, () => items.value.length, list], () => reveal(activeIndex.value), {flush: 'post'})
 function focusedIndex() {
     const active = document.activeElement
     return active && list.value?.contains(active) ? Number(active.closest<HTMLElement>('[data-index]')?.dataset.index) : -1
 }
-useResizeObserver(list, () => {
+// In the next frame: scrolling the list while its size is being reported changes sizes again.
+useResizeObserver(list, () => requestAnimationFrame(() => {
     const index = focusedIndex()
     reveal(index >= 0 ? index : activeIndex.value)
-})
+}))
 watch(() => props.layout, async () => {
     const index = focusedIndex()
     const closing = document.activeElement?.matches('[data-part=tab-close]')
@@ -181,7 +197,8 @@ function navigate(event: KeyboardEvent, index: number) {
                     :items="items" :orientation
                     :virtualize="{gap: vertical ? 4 : 8}"
                     :ui="{item: 'flex items-center justify-center'}"
-                    class="no-scrollbar min-w-0 min-h-0"
+                    :class="['no-scrollbar min-w-0 min-h-0', fade]"
+                    :style="{'--fade-size': fadeSize}"
                     data-part="tab-list"
                     :data-tauri-drag-region="vertical ? undefined : 'deep'"
                     @dragleave="leave"

@@ -186,7 +186,7 @@ const rows = computed(() => sections.value.flatMap((section): Row[] => [
 ]))
 const {list, containerProps, wrapperProps} = useVirtualList(rows, {itemHeight: i => (rows.value[i]?.file ? ROW : HEADER), overscan: 10})
 // The list fades where it meets the commit box, and at the top once scrolled.
-const fade = useScrollFade(containerProps.ref, {bottom: true})
+const fade = useScrollFade(containerProps.ref)
 
 /** A row opens its changes in a diff tab (Staged: the index; Changes: the disk); a conflicted file opens itself, to fix. */
 async function openChanges(section: Section, file: GitFile) {
@@ -441,7 +441,7 @@ const mergeActions = computed(() => [
                     :actions="mergeActions"
                 />
             </div>
-            <div v-bind="containerProps" :class="['flex-1 min-h-0 overflow-y-auto no-scrollbar px-1.5 pb-2', fade]" data-git-list>
+            <div v-bind="containerProps" :class="['panel-scroll flex-1 min-h-0 overflow-y-auto ps-1.5 pb-2', fade]" data-git-list>
                 <UEmpty
                     v-if="!rows.length"
                     variant="naked"

@@ -3,7 +3,7 @@ import {historyField} from "@codemirror/commands";
 import type {ActiveTab} from "#shared/types/active/tabs";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useActiveEditorContent} from "~/composables/active/editor/useActiveEditorContent";
-import {ViewPlugin, type EditorView} from "@codemirror/view";
+import {EditorView, ViewPlugin} from "@codemirror/view";
 import {editorLabels} from "@type32/codemirror-rich-obsidian-editor/kit";
 import {blockDragHandle, selectionToolbar, slashMenu} from "@type32/codemirror-rich-obsidian-editor/ext";
 import type {ActiveSession} from "#shared/types/active/sessions";
@@ -15,6 +15,8 @@ import {useEditorFileDrops} from "~/composables/active/editor/useEditorFileDrops
 const toolbarExt = selectionToolbar()
 const slashExt = slashMenu()
 const blockHandleExt = blockDragHandle()
+/** Keeps the caret and what a search or jump finds out of the note's fading edges (`.edge` in `LayoutWrapper`). */
+const clearOfEdges = EditorView.scrollMargins.of(() => ({top: 48, bottom: 56}))
 
 /** Editor package label keys (its README, "Labels / localization"); each maps to `app.editor.labels.<key>`. */
 const LABEL_KEYS = [
@@ -113,6 +115,7 @@ export function useActiveEditorExtensions(session: ActiveSession | undefined, ta
             labels.value,
             tracker,
             history,
+            clearOfEdges,
             fileDrops,
             editable && panel?.selectionToolbar !== false ? toolbarExt : [],
             editable && panel?.slashMenu !== false ? slashExt : [],

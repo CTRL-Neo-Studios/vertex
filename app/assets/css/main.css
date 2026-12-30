@@ -19,14 +19,35 @@
     pointer-events: inherit !important;
 }
 
-/* Only a thin horizontal scrollbar (the file tree's wide rows); the vertical one stays hidden. */
-@utility scrollbar-x {
-    &::-webkit-scrollbar { width: 0; height: 6px; }
-    &::-webkit-scrollbar-thumb { background: var(--ui-border-accented); border-radius: 9999px; }
-    &::-webkit-scrollbar-track, &::-webkit-scrollbar-corner { background: transparent; }
+/* A side panel's list: its scrollbar sits in the panel's padding (`--panel-gutter`, set by `PanelPane`), and its room is
+   kept when nothing scrolls, so rows don't change width. */
+@utility panel-scroll {
+    margin-inline-end: var(--panel-gutter, 0px);
+    scrollbar-gutter: stable;
 }
 
-/* A scroll area's fading edges; `useScrollFade` sets `fade-top` once it's scrolled and `fade-bottom` while there's more below. */
+/* Every scrollbar in every window: no track, the thumb shows while the pointer is over the area. In the base layer, so
+   `no-scrollbar` wins. The note's own bar (`LayoutWrapper`) uses the same colours. */
+@layer base {
+    :root {
+        --scroll-thumb: color-mix(in oklab, var(--ui-text-highlighted) 22%, transparent);
+        --scroll-thumb-active: color-mix(in oklab, var(--ui-text-highlighted) 42%, transparent);
+    }
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+        min-height: 40px;
+        min-width: 40px;
+        border: 4px solid transparent;
+        border-radius: 9999px;
+        background-color: transparent;
+        background-clip: content-box;
+    }
+    :hover::-webkit-scrollbar-thumb { background-color: var(--scroll-thumb); }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-active); }
+}
+
+/* A scroll area's fading edges; `useScrollFade` sets `fade-*` on the sides with more past them. */
 @property --fade-top {
     syntax: '<length>';
     inherits: false;
@@ -39,12 +60,26 @@
     initial-value: 0px;
 }
 
+@property --fade-left {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --fade-right {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+/* A row brought into view (a jump, the keyboard) stops clear of the fade. */
 .scroll-fade {
     --fade-top: 0px;
     --fade-bottom: 0px;
     -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
     mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
     transition: --fade-top 200ms ease, --fade-bottom 200ms ease;
+    scroll-padding-block: 2rem;
 }
 
 .scroll-fade.fade-top {
@@ -53,6 +88,23 @@
 
 .scroll-fade.fade-bottom {
     --fade-bottom: 2rem;
+}
+
+.scroll-fade-x {
+    --fade-left: 0px;
+    --fade-right: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+    mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+    transition: --fade-left 200ms ease, --fade-right 200ms ease;
+    scroll-padding-inline: var(--fade-size, 2rem);
+}
+
+.scroll-fade-x.fade-left {
+    --fade-left: var(--fade-size, 2rem);
+}
+
+.scroll-fade-x.fade-right {
+    --fade-right: var(--fade-size, 2rem);
 }
 
 /* Vertex's own theme. `static`: every variable is defined, since community plugins' Tailwind classes read them as
@@ -167,9 +219,29 @@
     --ncm-overlay-bg: rgba(var(--ui-bg), 0.98);
 }
 
-/* The file tree: a row whose name runs under its tag or arrow, pinned at the panel's edge (`data-clip`, set by the tree
-   with `--clip`, where the tag starts measured from the name's left), fades the name out before the tag. The mask
-   is on the name only, so the row's own highlight stays whole. */
+/* The file tree: a name that runs past the panel's edges, or under the tag or arrow pinned there (`data-clip`, set by
+   the tree with `--clip-from` and `--clip-to`, measured from the name's left), fades out before them. The mask is on the
+   name only, so the row's own highlight stays whole. */
 [data-clip] [data-grab] {
-    mask-image: linear-gradient(to right, #000 calc(var(--clip) - 1.5rem), transparent var(--clip));
+    mask-image: linear-gradient(to right, transparent var(--clip-from), #000 calc(var(--clip-from) + var(--clip-fade)), #000 calc(var(--clip-to) - 1.5rem), transparent var(--clip-to));
 }
+
+/* The tree's rows: accent for the file that's open, grey for what's selected, fainter under the pointer. Rows are as wide
+   as the longest name, so the fill is drawn over the part in view (`--view-x`, `--view-w`, set by the tree). */
+[data-part=files] [role=treeitem]::before {
+    content: '';
+    position: absolute;
+    inset: 1px auto 1px var(--view-x, 0);
+    width: var(--view-w, 100%);
+    z-index: -1;
+    border-radius: var(--radius-md);
+    background: transparent;
+    transition: background-color var(--vertex-feedback);
+}
+[data-part=files] [role=treeitem]:focus-visible { outline: none; }
+[data-part=files] [role=treeitem]:focus-visible::before { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
+[data-part=files] :where([role=treeitem]):hover::before { background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent); }
+[data-part=files] [aria-selected=true]::before { background: color-mix(in oklab, var(--ui-text-highlighted) 10%, transparent); }
+[data-part=files] [aria-current=page]::before { background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
+/* Among several selected rows, the open file still has to show whether it's one of them. */
+[data-part=files][data-several] [aria-current=page][aria-selected=true]::before { background: color-mix(in oklab, var(--ui-primary) 32%, transparent); }
