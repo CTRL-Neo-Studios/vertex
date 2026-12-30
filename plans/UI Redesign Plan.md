@@ -259,6 +259,8 @@ As in the mockup, with your answer: accent and fonts stay on top of any theme yo
 - **Asked for after it was built:** Flexoki and all four Catppuccin flavours. They only bring colours; shape and type stay Vertex's.
   A flavour also switches to its own day or night. [Latte](assets/ux13/latte.webp) · [Frappé](assets/ux13/frappe.webp) ·
   [Macchiato](assets/ux13/macchiato.webp) · [Mocha](assets/ux13/mocha.webp) · Flexoki by [night](assets/ux13/flexoki-night.webp) and [day](assets/ux13/flexoki-day.webp)
+- **Also asked for:** a theme for day and another for night, with [a switch under the preview](assets/ux13/theme-apart.webp). Accent, fonts and tabs you chose
+  stay on both. Flexoki uses Inter, IBM Plex Sans and IBM Plex Mono, which now come with Vertex, as does IBM Plex Serif.
 - Unsaved edits wait on that theme's page. If something else changed the appearance meanwhile, saving says so once, and the second press saves yours.
 - **Gone, on purpose:** choosing each part's source and pinning parts (the switch and "Your changes" replace it), the editable sample note
   with Outline, and replaying a theme's motion on its card. Older settings are read as they are: whatever differs from Vertex's defaults counts as yours.

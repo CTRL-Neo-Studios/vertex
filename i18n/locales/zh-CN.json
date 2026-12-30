@@ -400,6 +400,14 @@
 				"title": "主题",
 				"picked": "所有窗口现在使用{name}。",
 				"pickedHere": "此工作区现在使用{name}。",
+				"pickedBy": "所有窗口{when}使用{name}。",
+				"pickedByHere": "此工作区{when}使用{name}。",
+				"by": {
+					"light": "日间",
+					"dark": "夜间"
+				},
+				"together": "日间和夜间都使用{name}",
+				"apart": "日间和夜间分开",
 				"copied": "{name}已保存并启用。{original}保持不变。",
 				"savedTheme": "{name}已保存。",
 				"back": "已换回{name}。",
@@ -415,7 +423,7 @@
 				"unsaved": "编辑{name}。有未保存的更改",
 				"changes": "你的更改",
 				"changesDescription": "在此处设置的内容会保留在任何主题之上。",
-				"changesInfo": "换用其他主题时，你的强调色、字体等保持不变。日间（浅色）、夜间（深色）和跟随系统在本页顶部选择。",
+				"changesInfo": "换用其他主题时，你的强调色、字体等保持不变。日间（浅色）、夜间（深色）和跟随系统在本页顶部选择。预览下方的开关可让日间（浅色模式）和夜间（深色模式）各用一个主题。",
 				"yours": "你的设置，用于所有主题。",
 				"themes": "主题自带。",
 				"release": "{setting}：使用主题自带的设置",

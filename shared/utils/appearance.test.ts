@@ -35,6 +35,23 @@ describe('appearance composition', () => {
         expect(plain['themeConfig.primaryColor']).toBe('indigo')
         expect(plain['themeConfig.appFont']).toBeNull()
     })
+    it('has a theme by day and another by night, under the same changes and never by the theme\'s own choice of side', () => {
+        const day = clearPresetFields({...officialThemes.manuscript, palette: {...officialThemes.manuscript.palette, mode: 'dark'}}, ['primaryColor'])
+        const pair = defaultAppSettings({themeConfig: {primaryColor: 'rose'}, advancedThemeConfig: {preset: JSON.stringify(day), own: ['primaryColor'],
+            night: {preset: JSON.stringify(clearPresetFields(officialThemes.technical, ['primaryColor'])), portableStyles: [{name: 'n', css: 'h1{color:red}'}]}}})
+        const look = (local?: Parameters<typeof resolveAppearance>[1], trusted = true) => [false, true].map(dark => resolveAppearance(pair, local, trusted, dark))
+        const [light, dark] = look()
+        expect([light!.preset.editor?.font, dark!.preset.editor?.font]).toEqual(['Georgia', 'Geist Mono'])
+        expect([light!.preset.palette?.mode, light!.portableStyles, dark!.portableStyles?.length]).toEqual([undefined, undefined, 1])
+        expect([light!.own, dark!.own]).toEqual([['primaryColor'], ['primaryColor']])
+        // A workspace follows both, until it has a theme of its own. An untrusted one can't bring any.
+        expect(look({themeConfig: {editorMonoFont: 'SF Mono'}}).map(({paired, preset}) => [paired, preset.surfaces?.density])).toEqual([[true, 'roomy'], [true, 'compact']])
+        const one = {advancedThemeConfig: {preset: JSON.stringify(officialThemes.flexoki)}}
+        expect(look(one).map(({paired, preset}) => [paired, preset.editor?.font])).toEqual([[false, 'IBM Plex Sans'], [false, 'IBM Plex Sans']])
+        const two = {advancedThemeConfig: {...one.advancedThemeConfig, night: {preset: JSON.stringify(officialThemes.mocha)}}}
+        expect(look(two).map(({preset}) => preset.palette?.dark?.surface)).toEqual(['#100f0f', '#1e1e2e'])
+        expect(look(two, false).map(({preset}) => preset.editor?.font)).toEqual(['Georgia', 'Geist Mono'])
+    })
     it('combines the selected typography, layout and field metadata without touching the source', () => {
         const mixed = replacePart(current, {...stockDesign,preset:officialThemes.technical},'layout')
         expect(mixed.preset.editor?.font).toBe('Georgia')

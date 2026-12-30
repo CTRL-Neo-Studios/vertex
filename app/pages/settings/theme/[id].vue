@@ -13,7 +13,7 @@ definePageMeta({layout: 'settings', key: route => route.path})
 const {t} = useI18n()
 const a = (key: string) => t(`app.settings.appearance.${key}`)
 const scope = useSettingsScope()
-const {items, own, locked, workspace, error, busy, recovery, drafts, draftKey, capture, save, remove, exportDesign} = useThemeStudio()
+const {items, own, paired, side, locked, workspace, error, busy, recovery, drafts, draftKey, capture, save, remove, exportDesign} = useThemeStudio()
 const back = `${Routes.settings}/theme`
 const id = useRoute().params.id as string
 const card = items.value.find(item => item.id === id)
@@ -31,8 +31,7 @@ onBeforeUnmount(() => {
 let seen: AppearanceSnapshot | undefined
 onMounted(async () => { seen = await capture().catch(() => undefined) })
 
-const systemDark = usePreferredDark()
-const tone = ref<'light' | 'dark'>(card?.side ?? (useColorMode().value === 'dark' || (useColorMode().value === 'system' && systemDark.value) ? 'dark' : 'light'))
+const tone = ref(paired.value ? side.value : card?.side ?? side.value)
 const design = computed(() => ({preset: draft.value.preset, theme: stockDesign.theme}))
 const valid = ref(true)
 const disabled = computed(() => locked.value || busy.value || recovery.value)

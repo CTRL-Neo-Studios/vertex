@@ -400,6 +400,14 @@
 				"title": "Theme",
 				"picked": "{name} is on, in every window.",
 				"pickedHere": "{name} is on, in this workspace.",
+				"pickedBy": "{name} is on {when}, in every window.",
+				"pickedByHere": "{name} is on {when}, in this workspace.",
+				"by": {
+					"light": "by day",
+					"dark": "by night"
+				},
+				"together": "{name}, by day and by night",
+				"apart": "Separate day and night",
 				"copied": "{name} is saved and on. {original} is unchanged.",
 				"savedTheme": "{name} is saved.",
 				"back": "Back to {name}.",
@@ -415,7 +423,7 @@
 				"unsaved": "Edit {name}. You have unsaved changes",
 				"changes": "Your changes",
 				"changesDescription": "What you set here stays on top of any theme.",
-				"changesInfo": "Pick another theme and your accent, fonts and the rest stay as they are. Day (light), Night (dark) and System are at the top of this page.",
+				"changesInfo": "Pick another theme and your accent, fonts and the rest stay as they are. Day (light), Night (dark) and System are at the top of this page. A switch under the preview gives day (light mode) and night (dark mode) a theme each.",
 				"yours": "Yours, on every theme.",
 				"themes": "The theme's own.",
 				"release": "{setting}: use the theme's own",

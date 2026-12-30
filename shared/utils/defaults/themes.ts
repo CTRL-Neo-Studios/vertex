@@ -26,10 +26,16 @@ export function defaultAppThemeConfig(data?: Partial<AppThemeConfig>): AppThemeC
 export const themeParts = ['palette', 'type', 'surfaces', 'layout', 'editor', 'motion'] as const
 export const themeKeys = Object.keys(defaultAppThemeConfig()) as (keyof AppThemeConfig)[]
 const ownSettings: OwnSetting[] = [...themeKeys, 'layout']
+/** A shared theme's text rules, bounded: they can come from a workspace's folder. */
+const styles = (value: DeepPartial<AppAdvancedThemeConfig['portableStyles']>) => Array.isArray(value) && value.length <= 8 && {
+    portableStyles: value.flatMap(item => typeof item?.name === 'string' && item.name.length <= 80 && typeof item.css === 'string' && item.css.length <= 2048
+        ? [{name: item.name, css: item.css}] : []),
+}
 export function defaultAppAdvancedThemeConfig(data?: DeepPartial<AppAdvancedThemeConfig>): AppAdvancedThemeConfig {
     return {
         customCss: typeof data?.customCss === 'string' ? data.customCss : '',
         preset: typeof data?.preset === 'string' ? data.preset : '',
+        ...(typeof data?.night?.preset === 'string' && {night: {preset: data.night.preset, ...styles(data.night.portableStyles)}}),
         ...(Array.isArray(data?.own) && {own: ownSettings.filter(key => data.own!.includes(key))}),
         ...(Array.isArray(data?.inherit) && {inherit: themeParts.filter(part => data.inherit!.includes(part))}),
         ...(data?.policy === 'author' || data?.policy === 'keep' ? {policy: data.policy} : {}),
@@ -37,9 +43,7 @@ export function defaultAppAdvancedThemeConfig(data?: DeepPartial<AppAdvancedThem
         ...(typeof data?.stylesOff === 'boolean' && {stylesOff: data.stylesOff}),
         ...(Array.isArray(data?.designs) && {designs: data.designs.filter((item): item is string => typeof item === 'string')}),
         ...(Array.isArray(data?.themePackages) && {themePackages: data.themePackages.filter((item): item is string => typeof item === 'string')}),
-        ...(Array.isArray(data?.portableStyles) && data.portableStyles.length <= 8 && {portableStyles: data.portableStyles.flatMap(item =>
-            typeof item?.name === 'string' && item.name.length <= 80 && typeof item.css === 'string' && item.css.length <= 2048
-                ? [{name: item.name, css: item.css}] : [])}),
+        ...styles(data?.portableStyles),
         ...(Array.isArray(data?.snippets) && {snippets: data.snippets.flatMap(item =>
             typeof item?.name === 'string' && typeof item.css === 'string'
                 ? [{name: item.name, css: item.css, enabled: item.enabled === true}] : [])}),

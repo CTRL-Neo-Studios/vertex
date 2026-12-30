@@ -11,7 +11,7 @@ const stored = async () => JSON.stringify(await read())
 const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
 async function studio(helpers) {
-    const {find, all, until, shot, key, frame, pause, report, check, reachable, size} = helpers
+    const {find, all, until, shot, key, frame, pause, report, check, reachable, size, win} = helpers
     const sessions = await stateClient.listSessions()
     const target = sessions.find(s => s.uuid === 'estuary').rootFileOrFolderAbsolutePath
     check(/\/vertex-ux\d+-[^/]+\/Estuary$/.test(target), 'not a disposable settings target')
@@ -145,6 +145,102 @@ async function studio(helpers) {
     await pick('neutral', 'Vertex is on')
     check((await read()).themeConfig.colorMode === 'light' && !token('--code-keyword').includes('#66800b'), 'left something of a theme behind')
 
+    // Fonts that come with the app, not with this Mac.
+    for (const font of ['IBM Plex Sans', 'IBM Plex Serif', 'IBM Plex Mono', 'Inter Display']) {
+        const faces = await document.fonts.load(`italic 700 16px "${font}"`)
+        check(faces.length && faces.every(face => face.status === 'loaded' && face.style === 'italic' && face.weight === '700'), `${font} is not bundled`)
+    }
+
+    // A theme by day and another by night, both under your own accent and font.
+    const single = await read(), surface = () => token('--vertex-surface')
+    const mode = label => all('[role=tab]').find(el => el.innerText.trim() === label)
+    const press = label => mode(label).dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true, button: 0}))
+    const turn = async (label, dark) => {
+        press(label)
+        await until(() => night() === dark && find(`[data-theme-slot=${dark ? 'dark' : 'light'}]`).getAttribute('aria-pressed') === 'true', `turned to ${label}`)
+    }
+    const slot = side => find(`[data-theme-slot=${side}]`).innerText
+    check(find('[data-theme-sides]').innerText.includes('Vertex, by day and by night'), 'one theme for both')
+    await toggle('[data-theme-apart]', true)
+    check(slot('light').includes('Vertex') && slot('dark').includes('Vertex') && !card('mocha') && card('latte'), 'two themes, the day\'s first, without the looks for the night')
+    await pick('flexoki', 'Flexoki is on by day, in every window. Your accent and fonts were kept.')
+    check(surface() === '#fffcf0' && slot('dark').includes('Vertex'), 'the day\'s theme')
+    await click('[data-theme-slot=dark]')
+    await until(() => card('mocha') && !card('latte') && shown('--surface') !== '#fffcf0', 'the night shown by day')
+    await pick('mocha', 'Catppuccin Mocha is on by night')
+    check(!night() && surface() === '#fffcf0' && shown('--surface') === '#1e1e2e' && slot('light').includes('Flexoki'), 'the night\'s theme changed the day')
+    stage().scrollIntoView({block: 'start', behavior: 'instant'})
+    await pause(400)
+    await shot('theme-apart')
+    await turn('Night', true)
+    check(surface() === '#1e1e2e' && token('--code-keyword') === '#cba6f7' && only('mocha'), 'night brings its theme')
+    await pause(400)
+    await shot('theme-apart-night')
+    // Back to each theme's own accent and font, from either side.
+    await click('[data-settings-label="Accent"] [data-theme-release]')
+    await until(() => token('--vertex-accent') === '#cba6f7', 'the night\'s own accent')
+    await click('[data-settings-label="Reading font"] [data-theme-release]')
+    await until(() => token('--vertex-editor-font').includes('Geist'), 'the night\'s own font')
+    await turn('Day', false)
+    await until(() => token('--vertex-accent') === '#24837b' && token('--vertex-editor-font').includes('IBM Plex Sans') && token('--vertex-ui-font').includes('Inter')
+        && token('--vertex-editor-mono').includes('IBM Plex Mono') && only('flexoki'), 'the day\'s own accent and fonts')
+    await pause(400)
+    await shot('theme-apart-day')
+    // On System the window's own appearance brings each theme, never a frame of one in the other's light.
+    press('System')
+    await until(async () => (await read()).themeConfig.colorMode === 'system', 'follow the system')
+    await win.setTheme('light')
+    await until(() => !night() && surface() === '#fffcf0', 'system by day')
+    const frames = new Set()
+    let watching = true
+    const look = () => { frames.add(`${night()} ${surface()}`); if (watching) requestAnimationFrame(look) }
+    look()
+    for (const dark of [true, false, true, false]) {
+        await win.setTheme(dark ? 'dark' : 'light')
+        await until(() => night() === dark && surface() === (dark ? '#1e1e2e' : '#fffcf0'), `system ${dark ? 'by night' : 'by day'}`)
+        await pause(100)
+    }
+    watching = false
+    check([...frames].sort().join() === 'false #fffcf0,true #1e1e2e', `mixed frames: ${[...frames]}`)
+    await win.setTheme(null)
+    await turn('Day', false)
+    // Tabs down the side are your change, so they're there on both; Undo takes them off both.
+    find('[data-theme-more]').open = true
+    await click('[data-theme-layout=rail]')
+    const layouts = async () => { const {preset, night} = await user(); return [preset, night.preset].map(source => JSON.parse(source).layout?.navigation.kind).join() }
+    await until(async () => await layouts() === 'rail,rail', 'side tabs by day and night')
+    await click('[data-theme-more] [data-theme-release]')
+    await until(async () => await layouts() !== 'rail,rail' && !stage().dataset.side, 'each theme\'s own tabs')
+    find('[data-theme-more]').open = false
+    // A workspace follows both, then has a night of its own beside User's day.
+    const mine = await stored()
+    await choose(scope, 'Estuary')
+    await until(() => find('[data-theme-select=technical]:enabled') && slot('light').includes('Flexoki') && slot('dark').includes('Mocha'), 'a workspace follows both')
+    await click('[data-theme-slot=dark]')
+    await pick('frappe', 'Catppuccin Frappé is on by night, in this workspace.')
+    const here = (await local()).advancedThemeConfig
+    check(JSON.parse(here.night.preset).palette.dark.surface === '#303446' && JSON.parse(here.preset).palette.light.surface === '#fffcf0' && await stored() === mine, 'the workspace\'s night')
+    await undo('Catppuccin Mocha')
+    await until(async () => !(await local()).advancedThemeConfig?.preset, 'the workspace follows both again')
+    await choose(scope, 'User (all workspaces)')
+    await until(() => find('[data-theme-select=technical]:enabled'), 'User again')
+    // A copy of the night's theme, renamed: in its place, and nowhere else.
+    await click('[data-theme-slot=dark]')
+    await click('[data-theme-edit=mocha]')
+    await until(() => find('[data-theme-editing]') && shown('--surface') === '#1e1e2e', 'the night\'s theme, by night')
+    await click('[data-theme-commit]')
+    await until(() => location.pathname === '/settings/theme' && card('copy-0')?.dataset.on === 'true', 'a copy by night')
+    check(slot('dark').includes('My Catppuccin Mocha') && slot('light').includes('Flexoki') && surface() === '#fffcf0', 'the copy went on by day')
+    await click('[data-theme-edit=copy-0]')
+    await click('[data-theme-delete]')
+    await click('[data-theme-delete-confirm]')
+    await until(() => location.pathname === '/settings/theme' && !card('copy-0') && slot('dark').includes('Vertex'), 'deleted, back to Vertex by night')
+    check(slot('light').includes('Flexoki'), 'deleting the night\'s theme changed the day')
+    await toggle('[data-theme-apart]', false)
+    check(only('neutral') && !(await user()).night, 'one theme again, the one chosen')
+    await stateClient.setSettings(single)
+    await until(() => only('neutral') && !find('[data-theme-slot]') && !night(), 'as it was')
+
     // A workspace: a failed write changes nothing; then its own theme, still in User's accent.
     const before = await stored()
     await choose(scope, 'Estuary')
@@ -153,7 +249,7 @@ async function studio(helpers) {
     try {
         await click('[data-theme-select=technical]')
         await until(() => find('[data-appearance-error]'), 'failed save says so')
-        check(!(await local()).advancedThemeConfig && card('technical').dataset.on === 'false', 'failed save changed the workspace')
+        check(!(await local()).advancedThemeConfig?.preset && card('technical').dataset.on === 'false', 'failed save changed the workspace')
     } finally { await report({appearanceWritable:true}) }
     await pick('technical', 'Technical is on, in this workspace.')
     const own = await local()

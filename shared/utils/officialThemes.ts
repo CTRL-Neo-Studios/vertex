@@ -76,7 +76,9 @@ export const officialThemes: Record<'neutral' | 'manuscript' | 'technical' | 'fl
                 success: '#879a39', info: '#4385be', warning: '#da702c', error: '#d14d41',
             },
         },
+        type: {font: 'Inter', mono: 'IBM Plex Mono'},
         editor: {
+            font: 'IBM Plex Sans', mono: 'IBM Plex Mono',
             code: {
                 light: {
                     background: '#f2f0e5', normal: '#100f0f', comment: '#b7b5ac', keyword: '#66800b', string: '#24837b', function: '#bc5215',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {useThemeStudio, type ThemeCard} from '~/composables/app/useThemeStudio'
+import {SIDES, useThemeStudio, type ThemeCard} from '~/composables/app/useThemeStudio'
 import {useThemeRecovery} from '~/composables/app/useThemeRecovery'
 import {useSettingsScope} from '~/composables/app/useSettingsScope'
 import {useTrust} from '~/composables/app/useTrust'
@@ -12,7 +12,7 @@ import type {AppThemeConfig, OwnSetting} from '#shared/types/app/settings'
 definePageMeta({layout: 'settings'})
 const {t} = useI18n()
 const scope = useSettingsScope(), trust = useTrust(), recovery = useThemeRecovery()
-const {current, items, active, own, keeping, worn, isDark, note, previous, library, records, locked, workspace, error, busy, FONTS,
+const {current, items, active, own, keeping, worn, isDark, paired, slot, side, nameOf, split, rulesPatch, note, previous, library, records, locked, workspace, error, busy, FONTS,
     unsaved, pick, undo, update, setLayout, release, reset, applyPreset, change, exportDesign} = useThemeStudio()
 
 // Pointing at a theme, or reaching it with the keyboard, shows it in the preview. Leaving puts yours back.
@@ -99,6 +99,18 @@ onBeforeUnmount(() => { note.value = null })
 
             <div class="space-y-3.5">
                 <SettingsThemeStage :design="shown" :dark="isDark(shown)" data-theme-stage/>
+                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-theme-sides>
+                    <div v-if="paired" role="group" :aria-label="t('app.settings.theme.apart')" class="flex min-w-0 flex-wrap gap-1">
+                        <UButton
+                            v-for="at in SIDES" :key="at" color="neutral" :icon="at === 'light' ? 'i-lucide-sun' : 'i-lucide-moon'" :data-theme-slot="at"
+                            :aria-pressed="at === side" :variant="at === side ? 'soft' : 'ghost'" :class="at === side && 'bg-accented/60'" @click="slot = at"
+                        >
+                            <span class="font-normal text-muted">{{ t(`app.settings.theme.${at}`) }}</span><span class="truncate">{{ nameOf(at) }}</span>
+                        </UButton>
+                    </div>
+                    <p v-else class="text-sm text-muted">{{ t('app.settings.theme.together', {name: nameOf(side)}) }}</p>
+                    <USwitch data-theme-apart :model-value="paired" :disabled="disabled" :label="t('app.settings.theme.apart')" :ui="{label: 'font-normal'}" @update:model-value="split"/>
+                </div>
                 <div
                     role="group" :aria-label="t('app.settings.theme.title')" class="flex flex-wrap gap-2" data-theme-picks
                     @pointerleave="looking = ''" @focusout="looking = ''"
@@ -123,8 +135,8 @@ onBeforeUnmount(() => { note.value = null })
                 </div>
                 <div v-if="note" role="status" class="note" data-theme-note>
                     <p class="min-w-0 flex-1">
-                        <i18n-t v-if="note.kind === 'picked'" :keypath="`app.settings.theme.${workspace ? 'pickedHere' : 'picked'}`" tag="span" scope="global">
-                            <template #name><b>{{ note.name }}</b></template>
+                        <i18n-t v-if="note.kind === 'picked'" :keypath="`app.settings.theme.picked${note.by ? 'By' : ''}${workspace ? 'Here' : ''}`" tag="span" scope="global">
+                            <template #name><b>{{ note.name }}</b></template><template #when>{{ t(`app.settings.theme.by.${note.by}`) }}</template>
                         </i18n-t>
                         <i18n-t v-else-if="note.kind === 'copied'" keypath="app.settings.theme.copied" tag="span" scope="global">
                             <template #name><b>{{ note.name }}</b></template><template #original>{{ note.original }}</template>
@@ -140,7 +152,7 @@ onBeforeUnmount(() => { note.value = null })
                 <div v-if="rules.length" class="note theme-safety flex-col items-stretch" data-theme-styles>
                     <UCheckbox
                         :model-value="!!current.portableStyles?.length" data-package-styles :disabled="disabled" :label="t('app.settings.library.include')"
-                        @update:model-value="change({'advancedThemeConfig.portableStyles': $event ? rules : null})"/>
+                        @update:model-value="change(rulesPatch($event ? rules : null))"/>
                     <pre v-for="(rule, i) of rules" :key="i" dir="ltr" class="text-xs whitespace-pre-wrap wrap-anywhere">{{ rule.css }}</pre>
                 </div>
             </div>

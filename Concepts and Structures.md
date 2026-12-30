@@ -487,6 +487,10 @@ Click it and it's on in every window, or in the workspace being edited. The line
 Day, Night and System are at the top. A Catppuccin flavour is a day or a night look, so picking one also switches to its side:
 Latte to Day, the others to Night. By day the others are Latte; by night Latte is Mocha.
 
+**Separate day and night**, under the preview, gives light and dark mode a theme each. Choose **Day** or **Night** beside it, then a theme:
+it's on whenever that side is, also when System switches. Picking no longer changes day or night, and each side only lists the Catppuccin
+flavours made for it. Your changes stay on both. Turning it off keeps the theme of the side chosen there.
+
 - **Your changes** (accent, fonts and, under **More**, tabs, corners, greys and code fonts) stay on top of any theme.
   The arrow beside one goes back to the theme's own. Greys only colour a theme without page colours of its own.
   With **Keep my changes when I pick a theme** off, a theme arrives as its author made it and your CSS is turned off, not deleted.
@@ -502,7 +506,8 @@ Use Up/Down to focus a side tab and Alt+Up/Down to reorder. Left/Right still wor
 
 In the code: `useThemeStudio` holds the themes and what a click does; `wear` (`shared/utils/appearance.ts`) puts your changes on a
 theme and `designPatch` writes the result. `advancedThemeConfig.own` lists what you changed by hand (older settings: whatever differs
-from the defaults). The preview is `Settings/Theme/Stage.vue`, coloured by `stageStyle`, never by the app's own variables.
+from the defaults). `advancedThemeConfig.night`, when set, is the night's theme and `preset` the day's; `resolveAppearance(…, dark)` gives
+one side's look, and whatever writes a change writes it to both. The preview is `Settings/Theme/Stage.vue`, coloured by `stageStyle`, never by the app's own variables.
 
 **Advanced → Edit preset** accepts [version 1 JSON](packages/vertex-plugin/docs/ui.md#theme-presets-v1).
 Apply validates the whole document. Unspecified values use the scope's colors, fonts, radius and Vertex

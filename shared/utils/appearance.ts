@@ -9,6 +9,9 @@ export type AppearancePatch = Partial<Record<AppSettingPath, unknown>>
 export type Design = {preset: ThemePreset, theme: AppThemeConfig}
 export type Appearance = Design & {
     own: OwnSetting[]
+    /** Day and night have a theme each, and this is one of them. */
+    paired: boolean
+    /** Its `preset` and `portableStyles` are this side's. */
     options: AppAdvancedThemeConfig
     css: string
     personalCss: string
@@ -100,15 +103,20 @@ function cssOf(options: AppAdvancedThemeConfig) {
     return [options.customCss, ...(options.snippets ?? []).filter(s => s.enabled).map(s => s.css)].filter(Boolean).join('\n')
 }
 
-export function resolveAppearance(user: AppearanceSettings, local?: DeepPartial<AppearanceSettings>, trusted = false): Appearance {
-    const options = local ? defaultAppAdvancedThemeConfig(trusted ? local.advancedThemeConfig : undefined) : user.advancedThemeConfig
+/** The look by day, or by night when `dark`. They only differ when each has a theme of its own. */
+export function resolveAppearance(user: AppearanceSettings, local?: DeepPartial<AppearanceSettings>, trusted = false, dark = false): Appearance {
+    const saved = local ? defaultAppAdvancedThemeConfig(trusted ? local.advancedThemeConfig : undefined) : user.advancedThemeConfig
+    const paired = !!saved.preset && !!saved.night
+    const options = paired && dark ? {...saved, portableStyles: undefined, ...saved.night} : saved
     const parsed = parsePreset(options.preset)
+    // Which side it is can't be up to the theme that's on because of it.
+    if (paired) parsed.preset = clearPresetFields(parsed.preset, ['colorMode'])
     if (!local) {
         const own = inUse(options.own ?? themeKeys.filter(key => user.themeConfig[key] !== stockDesign.theme[key]), parsed.preset)
         const personalCss = cssOf(options)
-        return {...parsed, theme: user.themeConfig, own, options, portableStyles: options.portableStyles, personalCss, css: options.stylesOff ? '' : personalCss}
+        return {...parsed, theme: user.themeConfig, own, paired, options, portableStyles: options.portableStyles, personalCss, css: options.stylesOff ? '' : personalCss}
     }
-    const parent = resolveAppearance(user)
+    const parent = resolveAppearance(user, undefined, false, dark)
     const ownKeys = Object.keys(local.themeConfig ?? {}) as (keyof AppThemeConfig)[]
     const inherits = options.preset ? options.inherit ?? [] : themeParts
     const theme = ownKeys.length ? defaultAppThemeConfig({...parent.theme, ...local.themeConfig}) : parent.theme
@@ -125,14 +133,14 @@ export function resolveAppearance(user: AppearanceSettings, local?: DeepPartial<
     const base = parent.css && trusted && typeof local.advancedThemeConfig?.customCss === 'string'
         ? cssOf({...parent.options, customCss: ''}) : parent.css
     const personalCss = [base, cssOf(options)].filter(Boolean).join('\n')
-    return {theme, preset, error: parsed.error ?? (!options.preset ? parent.error : undefined), options, own,
+    return {theme, preset, error: parsed.error ?? (!options.preset ? parent.error : undefined), options, own, paired: options.preset ? paired : parent.paired,
         portableStyles: options.preset ? options.portableStyles : parent.portableStyles,
         personalCss, css: options.stylesOff ? '' : personalCss}
 }
 
-/** What putting a design on writes. In a workspace, a setting it doesn't change itself keeps following User's. */
-export function designPatch({preset, theme}: Design, own: readonly OwnSetting[], workspace?: {local: Partial<AppThemeConfig>, user: AppThemeConfig}): AppearancePatch {
-    const patch: AppearancePatch = {'advancedThemeConfig.preset': JSON.stringify(preset), 'advancedThemeConfig.own': own, 'advancedThemeConfig.inherit': null}
+/** What putting a design on writes, by day only when there's one for the `night`. In a workspace, a setting it doesn't change itself keeps following User's. */
+export function designPatch({preset, theme}: Design, own: readonly OwnSetting[], workspace?: {local: Partial<AppThemeConfig>, user: AppThemeConfig}, night?: AppAdvancedThemeConfig['night']): AppearancePatch {
+    const patch: AppearancePatch = {'advancedThemeConfig.preset': JSON.stringify(preset), 'advancedThemeConfig.night': night ?? null, 'advancedThemeConfig.own': own, 'advancedThemeConfig.inherit': null}
     for (const key of themeKeys) {
         const follows = workspace && workspace.local[key] === undefined && workspace.user[key] === theme[key]
         patch[`themeConfig.${key}`] = follows ? null : theme[key]
@@ -144,7 +152,7 @@ export function designPatch({preset, theme}: Design, own: readonly OwnSetting[],
 export function snapshotAppearance(raw: DeepPartial<AppearanceSettings>): AppearancePatch {
     const result: AppearancePatch = {}
     for (const key of themeKeys) result[`themeConfig.${key}`] = raw.themeConfig?.[key] ?? null
-    for (const key of ['preset', 'own', 'inherit', 'stylesOff', 'snippets', 'customCss', 'policy', 'portableStyles'] as const) {
+    for (const key of ['preset', 'night', 'own', 'inherit', 'stylesOff', 'snippets', 'customCss', 'policy', 'portableStyles'] as const) {
         result[`advancedThemeConfig.${key}`] = raw.advancedThemeConfig?.[key] ?? null
     }
     return result
@@ -155,8 +163,8 @@ export function previousAppearance(source?: string) {
     try {
         const saved = JSON.parse(source)
         const patch = snapshotAppearance({})
-        // Older versions saved neither of these two.
-        const later = ['advancedThemeConfig.portableStyles', 'advancedThemeConfig.own']
+        // Older versions saved none of these.
+        const later = ['advancedThemeConfig.portableStyles', 'advancedThemeConfig.own', 'advancedThemeConfig.night']
         if (!saved || !Object.keys(patch).every(key => later.includes(key) || Object.hasOwn(saved, key))) return
         for (const key of Object.keys(patch) as AppSettingPath[]) patch[key] = saved[key] ?? null
         return patch

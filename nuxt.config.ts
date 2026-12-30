@@ -54,7 +54,11 @@ export default defineNuxtConfig({
             {name: 'SF Mono', provider: 'local'},
             {name: 'Inter', provider: 'local'},
             {name: 'Inter Variable', provider: 'local'},
-            {name: 'Inter Display', provider: 'local'},
+            // `global`: only named in themes and settings, where the module can't see that it's used.
+            {name: 'Inter Display', provider: 'local', global: true},
+            {name: 'IBM Plex Sans', provider: 'local', global: true},
+            {name: 'IBM Plex Serif', provider: 'local', global: true},
+            {name: 'IBM Plex Mono', provider: 'local', global: true},
             {name: 'Geist', provider: 'local'},
             {name: 'Geist Mono', provider: 'local'},
         ]

@@ -97,6 +97,8 @@ export interface AppAdvancedThemeConfig {
     customCss: string,
     /** One complete JSON document. Never recursively merge a workspace layout with a user layout. */
     preset: string,
+    /** Another theme by night; `preset` and `portableStyles` are then the day's. */
+    night?: {preset: string, portableStyles?: {name: string, css: string}[]}
     /** Absent in older versions: whatever differs from the defaults. */
     own?: OwnSetting[]
     /** A workspace's: the parts of `preset` that follow User's. */

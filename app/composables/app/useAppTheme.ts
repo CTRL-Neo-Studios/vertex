@@ -21,8 +21,11 @@ export const BUNDLED_FONTS: FontFamily[] = [
     {name: 'Inter', monospace: false},
     {name: 'Inter Display', monospace: false},
     {name: 'SF Pro', monospace: false},
+    {name: 'IBM Plex Sans', monospace: false},
+    {name: 'IBM Plex Serif', monospace: false},
     {name: 'Geist Mono', monospace: true},
     {name: 'SF Mono', monospace: true},
+    {name: 'IBM Plex Mono', monospace: true},
 ]
 
 export interface FontFamily {
@@ -60,8 +63,10 @@ export function useAppTheme() {
     const defaults = defaultAppThemeConfig()
     const {active} = useThemeRecovery()
     const {config} = useAppSettings()
-    const saved = computed(() => config.value && resolveAppearance(config.value,
-        scope.root.value ? scope.local.value : undefined, scope.trusted.value))
+    /** What's saved, as it is by day or by night. */
+    const resolve = (dark: boolean) => config.value && resolveAppearance(config.value,
+        scope.root.value ? scope.local.value : undefined, scope.trusted.value, dark)
+    const saved = computed(() => resolve(colorMode.value === 'dark'))
     const parsed = computed<Design & {error?: string}>(() => active.value ? stockDesign : saved.value ?? stockDesign)
     const portable = computed(() => {
         try {
@@ -85,5 +90,5 @@ export function useAppTheme() {
         applied.value = preset
     }
 
-    return {parsed, saved, apply}
+    return {parsed, resolve, apply}
 }
