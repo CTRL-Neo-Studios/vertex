@@ -3,6 +3,7 @@ import {useThrottleFn} from '@vueuse/core'
 import type {EditorState} from '@codemirror/state'
 import {EditorView, ViewPlugin} from '@codemirror/view'
 import {headingAt, headingsField, type Heading} from '@type32/codemirror-rich-obsidian-editor/kit'
+import {glideTo} from '#shared/plugin/editorMotion'
 
 export interface Outline {
     headings: Heading[]
@@ -36,6 +37,6 @@ export const tracker = [headingsField, ViewPlugin.define((view) => {
 
 /** Puts the cursor on the heading at `from`, scrolled to the top of the editor, and focuses it. */
 export function jumpTo(view: EditorView, from: number) {
-    view.dispatch({selection: {anchor: from}, effects: EditorView.scrollIntoView(from, {y: 'start', yMargin: 70})})
+    glideTo(view, {selection: {anchor: from}, effects: EditorView.scrollIntoView(from, {y: 'start', yMargin: 70})})
     view.focus()
 }

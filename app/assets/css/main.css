@@ -251,6 +251,26 @@
 /* Among several selected rows, the open file still has to show whether it's one of them. */
 [data-part=files][data-several] [aria-current=page][aria-selected=true]::before { background: color-mix(in oklab, var(--ui-primary) 32%, transparent); }
 
+/* What's chosen among others (a tab, a panel button): its mark is drawn here, behind it, and slides over from the one
+   chosen before (`slideMark`). Its look goes on the element's own `::before`. */
+.sliding-mark {
+    position: relative;
+    isolation: isolate;
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        transform-origin: 0 0;
+        pointer-events: none;
+    }
+}
+
+/* The window fading over to other colours (`fadeOver`). Clicks go to what's under it. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--vertex-pane-enter); }
+
 /* Menus, dialogs, tooltips, switches and the like move as Nuxt UI has them. */
 :root { --default-transition-duration: var(--vertex-feedback); }
 

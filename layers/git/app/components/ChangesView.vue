@@ -455,6 +455,7 @@ const mergeActions = computed(() => [
                         <UContextMenu v-if="file" :items="fileMenu(section, file)" size="sm">
                             <div
                                 :data-git-file="file.path"
+                                :data-flow-id="file.path"
                                 :data-git-section="section.id"
                                 class="group flex items-center gap-1.5 ps-1.5 pe-0.5 h-7 rounded-md text-sm cursor-pointer hover:bg-elevated/60 focus-within:bg-elevated/60 data-[state=open]:bg-elevated/60 outline-none"
                                 tabindex="0"

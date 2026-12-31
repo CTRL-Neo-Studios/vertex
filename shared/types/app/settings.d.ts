@@ -123,6 +123,8 @@ export interface AppViewConfig {
         selectionToolbar: boolean,
         slashMenu: boolean,
         blockHandle: boolean,
+        /** When the arrows that fold headings, lists and code show: beside the `block` under the pointer, all while it's over the `editor`, or only beside what's `folded`. */
+        foldArrows: 'always' | 'block' | 'editor' | 'folded' | 'never',
         /** Where the header shows undo/redo and the formatting buttons; `hidden` turns them off. */
         headerHistory: HeaderToolsPosition,
         headerFormatting: HeaderToolsPosition,

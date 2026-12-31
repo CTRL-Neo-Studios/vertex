@@ -314,8 +314,45 @@ export default async function look(helpers) {
 
     await controls(helpers)
 
-    // The crowded workspace, scrolled everywhere, by night and day.
+    // The fold arrows show when Settings → View says, and the text stays where it is.
     await tabs.open(ferry)
+    await until(() => tabs.active() === ferry && all('.cm-foldGutter .cm-fold-arrow').length > 1, 'fold arrows')
+    paper().scrollTop = 0
+    const arrows = () => all('.cm-foldGutter .cm-gutterElement').filter(el => shown(el) && el.querySelector('.cm-fold-arrow') && getComputedStyle(el.querySelector('.cm-fold-arrow')).opacity === '1').length
+    const textAt = () => editor().contentDOM.getBoundingClientRect().left
+    const point = to => {
+        const at = editor().coordsAtPos(editor().state.doc.toString().indexOf(to))
+        editor().contentDOM.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: at.left + 5, clientY: (at.top + at.bottom) / 2}))
+    }
+    const every = arrows(), left = textAt(), seen = {}
+    check(every > 1, `fold arrows by default: ${every}`)
+    for (const [when, over] of [['folded'], ['editor'], ['block', 'The crossing'], ['never', 'The crossing'], ['always']]) {
+        await update(settings => { settings.viewConfig.editorPanel.foldArrows = when })
+        await until(() => (editor().dom.dataset.foldArrows ?? 'none') === (['always', 'never'].includes(when) ? 'none' : when), when)
+        await pause(200)
+        const before = arrows()
+        if (over) point(over)
+        if (when === 'block') await until(() => arrows() === 1, 'the arrow of the block pointed at')
+        else await pause(200)
+        seen[when] = [before, arrows(), Math.round(textAt() - left)]
+        await shot(`look-fold-${when}`)
+    }
+    await report({foldArrows: {every, ...seen}})
+    check(seen.block.join() === '0,1,0' && seen.folded.join() === '0,0,0' && seen.never.join() === '0,0,0' && seen.always.join() === `${every},${every},0`, `fold arrows: ${JSON.stringify(seen)}`)
+
+    // A code file has the same choice.
+    await vault.create('Atlas/bell.ts', 'export function bell() {\n    return "ring"\n}\n')
+    await until(() => byPath('Atlas/bell.ts'), 'code file')
+    await tabs.open(byPath('Atlas/bell.ts').uuid)
+    await until(() => arrows() === 1, 'arrow of the function')
+    await update(settings => { settings.viewConfig.editorPanel.foldArrows = 'folded' })
+    await until(() => find('[data-part=paper] .cm-editor')?.dataset.foldArrows === 'folded' && !arrows(), 'no arrow on what isn\'t folded')
+    await update(settings => { settings.viewConfig.editorPanel.foldArrows = 'always' })
+    await until(() => arrows() === 1, 'arrow of the function again')
+    await tabs.close(byPath('Atlas/bell.ts').uuid)
+    await tabs.open(ferry)
+
+    // The crowded workspace, scrolled everywhere, by night and day.
     await pause(300)
     for (const colorMode of ['dark', 'light']) {
         await update(settings => { settings.themeConfig.colorMode = colorMode })

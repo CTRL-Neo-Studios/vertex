@@ -42,7 +42,7 @@ export default defineNuxtPlugin({
         }
 
         // Re-apply the theme whenever it changes: any window saving it, the workspace's overrides, trusting it.
-        watchEffect($theme.apply)
+        $theme.follow()
 
         // UI language: setting (or OS language when `system`), applied in every window and on every change.
         const i18n = nuxtApp.$i18n

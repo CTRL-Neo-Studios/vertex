@@ -2,11 +2,9 @@ import type {PaletteAnswer, PaletteGroupDef, PaletteItem, PluginMenuItem, Regist
 import {isPlainTextFile} from '#shared/plugin/files'
 import {bestMatches, nameMatcher, type BestMatches, type Mark} from '#shared/plugin/text'
 import {writeText} from '@tauri-apps/plugin-clipboard-manager'
-import {until} from '@vueuse/core'
-import type {Ref} from 'vue'
 import {paletteContext} from '../plugin'
 import {jumpTo} from './jump'
-import {open} from './open'
+import {firstTab, open} from './open'
 import {lineNow, passageOf, passagesIn, type Passage} from './passages'
 
 /** Something the palette can run: a result, or a widget's card (with its `answer`). */
@@ -92,8 +90,8 @@ const FIRST = ['view.toggleLeftPanel', 'view.toggleRightPanel', 'app.settings', 
 
 const NOTHING: BestMatches<never> = {found: [], total: 0, loose: false}
 
-/** The palette's state for one session window: what's typed, where it looks, what it found and which row is selected. `root` is its element. */
-export function usePalette(session: SessionContext, root: Readonly<Ref<HTMLElement | null>>) {
+/** The palette's state for one session window: what's typed, where it looks, what it found and which row is selected. */
+export function usePalette(session: SessionContext) {
     const {t} = useI18n()
     const toast = useToast()
     const documents = useDocumentUtils()
@@ -492,11 +490,22 @@ export function usePalette(session: SessionContext, root: Readonly<Ref<HTMLEleme
         if (rows.length) place.value.row = rows[(rows.indexOf(selected.value!) + step + rows.length) % rows.length]!.key
     }
 
+    /** What had the focus before the palette. */
+    let before: HTMLElement | undefined
     watch(open, shown => {
         if (!shown) return
+        const {activeElement} = document
+        // Opened again while it's still leaving, it's the palette's own field.
+        if (!activeElement?.closest('[data-part=palette]')) before = activeElement instanceof HTMLElement ? activeElement : undefined
         trail.value = []
-        go({query: '', tab: 'all'})
+        go({query: '', tab: firstTab()})
     }, {flush: 'sync'})
+    // The focus goes back as it closes, not once it has left the screen: what you type next is the note's, and a dialog
+    // opened from here returns it there.
+    watch(open, shown => {
+        const {activeElement} = document
+        if (!shown && before?.isConnected && (activeElement === document.body || activeElement?.closest('[data-part=palette]'))) before.focus({preventScroll: true})
+    }, {flush: 'post'})
 
     /** Closes the palette and does it, if the row is still there; else looks again. */
     async function run(row: Row, action: () => unknown = () => row.run()) {
@@ -508,9 +517,7 @@ export function usePalette(session: SessionContext, root: Readonly<Ref<HTMLEleme
             return
         }
         open.value = false
-        // The focus goes back where it was a moment after the palette has gone; a dialog this opens then returns it there.
-        await until(root).toBeNull()
-        await new Promise(resolve => setTimeout(resolve))
+        await nextTick()
         await action()
     }
 

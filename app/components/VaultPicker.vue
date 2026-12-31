@@ -94,6 +94,7 @@ const items = computed<TreeItem[]>(() => {
             size="sm" :virtualize class="max-h-72 overscroll-contain"
             :aria-label="t('app.editor.ui.vaultPicker.choose')"
         >
+            <template #item-label="{item: i}"><span :data-flow-id="i.path">{{ i.label }}</span></template>
             <template #item-trailing="{item: i}">
                 <UIcon v-if="model.includes(i.path)" name="i-lucide-check" class="size-4 shrink-0 text-primary"/>
             </template>

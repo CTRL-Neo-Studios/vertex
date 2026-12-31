@@ -102,7 +102,7 @@ const firstLabel = computed(() => {
         </template>
         <template #default>
             <!-- Sizes are kept per side and set of panes (`localStorage`), shared by every window like the widths. -->
-            <SplitterGroup direction="vertical" :auto-save-id="`vertex-panes-${side}`" class="flex-1 min-h-0">
+            <SplitterGroup direction="vertical" :auto-save-id="`vertex-panes-${side}`" class="flex-1 min-h-0" data-flow>
                 <template v-for="(pane, index) in state.panes" :key="index">
                     <PanelDivider
                         v-if="index > 0"

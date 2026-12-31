@@ -7,6 +7,7 @@ import type {SessionMode} from "#shared/constants/app";
 import {fileNameFromPath, freeName, getFileExtensionFromPath} from "#shared/utils/fs/filenames";
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
+import {useTabEntrance} from "~/composables/active/useTabEntrance";
 import {useActiveEditorContent} from "~/composables/active/editor/useActiveEditorContent";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import {useActiveWorkspaceTools} from "~/composables/active/useActiveWorkspaceTools";
@@ -105,6 +106,8 @@ watch(content, text => {
     if (!failure.value) void saveSoon()
 }, {flush: 'sync'})
 
+const shownIn = useTemplateRef<HTMLElement>('shownIn')
+const enter = useTabEntrance(session)
 onMounted(async () => {
     if (!isTabOpened(tabId)) return goToTab()
     // Reopening a tab with a failed or outstanding write must not replace its buffer with the older disk copy.
@@ -121,6 +124,8 @@ onMounted(async () => {
         blocked: busy,
     })
     isContentLoaded.value = true
+    await nextTick()
+    if (shownIn.value) enter(shownIn.value, tabId)
 })
 
 async function reload(text: string) {
@@ -231,7 +236,7 @@ async function onRename(oldValue: string) {
 </script>
 
 <template>
-    <div class="w-full h-full flex flex-col" @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
+    <div class="w-full h-full flex flex-col" data-flow @compositionstart.capture="composing = true" @compositionend.capture="composing = false">
         <div
             v-if="failure"
             data-part="save-status"
@@ -246,8 +251,9 @@ async function onRename(oldValue: string) {
             <UButton size="xs" color="neutral" variant="ghost" :disabled="copying || failure.retrying" :label="t('app.editor.ui.saveCopy')" @click="saveCopy"/>
             <UButton v-if="file" data-part="save-retry" size="xs" color="neutral" variant="outline" :disabled="copying || failure.retrying" :label="t('app.editor.ui.retrySave')" @click="retry"/>
         </div>
-        <div class="relative flex-1 min-h-0">
-            <div v-if="!isContentLoaded || !pluginSession()" class="h-full max-h-svh w-full flex items-center justify-center">
+        <div ref="shownIn" class="relative flex-1 min-h-0" data-flow="off">
+            <!-- Only a slow one shows that it's loading. -->
+            <div v-if="!isContentLoaded || !pluginSession()" class="h-full max-h-svh w-full flex items-center justify-center animate-[fade-in_200ms_ease-out_150ms_both]">
                 <UIcon name="i-lucide-loader-circle" class="text-muted animate-spin size-6"/>
             </div>
             <textarea v-else-if="!file && failure" readonly class="h-full w-full p-3" :value="content" :aria-label="t('app.editor.ui.saveConflict')"/>

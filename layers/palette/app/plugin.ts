@@ -1,7 +1,8 @@
 import type {PluginContext} from '#shared/plugin/api'
 import {definePlugin} from '#shared/plugin/api'
+import type {PaletteApi} from './api'
 import {calculate} from './lib/calculate'
-import {open} from './lib/open'
+import {open, openOn} from './lib/open'
 
 export interface PaletteConfig {
     /** The widgets turned off: their id, and the name they had, for one that isn't registered in the Settings window. */
@@ -16,6 +17,7 @@ export default definePlugin<PaletteConfig>({
     setup(context) {
         ctx = context
         const {t, locale} = useNuxtApp().$i18n
+        context.provide({openGroup: id => openOn(`group:${id}`)} satisfies PaletteApi)
         // Notes, their text, commands, settings and plugins' groups, on ⌘P.
         context.views.overlay({id: 'palette', when: c => c.isWorkspace, component: () => import('./components/Palette.vue')})
         context.onSession(({session}) => {

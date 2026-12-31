@@ -3,7 +3,8 @@ import type {TreeItem, TreeProps} from '@nuxt/ui';
 import {platform} from "@tauri-apps/plugin-os"
 import type {SessionContext, UITreeNode} from "#shared/plugin/api";
 import {useScrollFade} from "~/plugin/ui";
-import {useTreeMotion} from "../lib/useTreeMotion";
+import {glide} from "#shared/plugin/motion";
+import {useRowMotion} from "#shared/plugin/rows";
 import {filesContext} from "../plugin";
 
 // Keep only the user's place, not the mounted tree or any observers.
@@ -124,12 +125,13 @@ function select(id: string, e: MouseEvent | KeyboardEvent) {
 }
 
 const treeRef = useTemplateRef<{ $el: HTMLElement }>('treeRef')
-const folding = useTreeMotion(() => treeRef.value?.$el)
-/** You open or close folders. What a new tab or a drop opens is there at once. */
-function setExpanded(ids: string[]) {
-    folding(ids.filter(id => !expandedFolders.value.includes(id)))
-    expandedFolders.value = ids
-}
+const moving = useRowMotion(() => treeRef.value?.$el, () => [...treeRef.value?.$el.querySelectorAll<HTMLElement>('li[data-index]') ?? []].flatMap(el => {
+    const id = el.querySelector<HTMLElement>('[data-id]')?.dataset.id
+    return id ? [[id, el] as const] : []
+}))
+/** Rows just dropped, and where on screen: they come from there. */
+let dropped: {ids: readonly string[], y: number} | undefined
+watch([formattedTreeData, expandedFolders], () => moving(dropped && new Map(dropped.ids.map(id => [id, dropped!.y]))))
 watch(expandedFolders, (next, old) => {
     if (wanted.value.size && old.some(id => !next.includes(id))) wanted.value = selected.value
 })
@@ -257,7 +259,7 @@ function showRow(id?: string, focus = false) {
     const show = () => {
         const item = row()
         if (!item) return
-        item.scrollIntoView({block: 'nearest', inline: 'nearest'})
+        glide(root, () => item.scrollIntoView({block: 'nearest', inline: 'nearest'}))
         if (focus && document.activeElement === document.body) item.focus({preventScroll: true})
     }
     if (row()) return show()
@@ -267,7 +269,7 @@ function showRow(id?: string, focus = false) {
         if (row()) return show()
         const index = shownIds().indexOf(id), height = root.querySelector('li')?.getBoundingClientRect().height
         if (index < 0 || !height || !frames--) return
-        root.scrollTop = index * height - root.clientHeight / 2
+        glide(root, () => { root.scrollTop = index * height - root.clientHeight / 2 })
         requestAnimationFrame(seek)
     }
     seek()
@@ -466,7 +468,7 @@ function openLater(id: string | undefined) {
     clearTimeout(opening?.timer)
     opening = undefined
     if (!id || !byUuid(id)?.isFolder || expandedFolders.value.includes(id)) return
-    opening = {id, timer: setTimeout(() => setExpanded([...expandedFolders.value, id]), 600)}
+    opening = {id, timer: setTimeout(() => { expandedFolders.value = [...expandedFolders.value, id] }, 600)}
 }
 
 function onDragStart(event: DragEvent) {
@@ -511,8 +513,12 @@ async function onDrop(event: DragEvent) {
     if (!drop) return
     event.preventDefault()
     if (drop.mode === 'none') return
-    const made = await files.importDrop(event.dataTransfer!, drop.dest, {copy: drop.mode === 'copy'})
-    reveal(made)
+    dropped = {ids: [...selected.value], y: event.clientY}
+    try {
+        reveal(await files.importDrop(event.dataTransfer!, drop.dest, {copy: drop.mode === 'copy'}))
+    } finally {
+        dropped = undefined
+    }
 }
 </script>
 
@@ -521,6 +527,7 @@ async function onDrop(event: DragEvent) {
         <UTree
             ref="treeRef"
             data-part="files"
+            data-flow="off"
             :data-drop="target?.mode"
             :data-several="selected.size > 1 ? '' : undefined"
             :items="formattedTreeData"
@@ -536,7 +543,7 @@ async function onDrop(event: DragEvent) {
             :ui="TREE_UI"
             size="sm"
             @pointerdown="onBoxStart"
-            @update:expanded="setExpanded"
+            @update:expanded="(ids: string[]) => { expandedFolders = ids }"
             @contextmenu.capture="onContextMenu"
             @click="onBlankClick"
             @keydown="onKeydown"

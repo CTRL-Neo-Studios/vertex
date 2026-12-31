@@ -135,8 +135,11 @@ export default async function controls({find, all, part, until, pause, check, re
     const silent = all('button').filter(el => el.checkVisibility({opacityProperty: true}) && !el.innerText.trim() && !el.closest('.cm-editor')
         && !el.hasAttribute('data-grace-area-trigger') && !el.ariaLabel)
     const reading = find('[data-part=reading]')
-    reading.dispatchEvent(new PointerEvent('pointerover', {bubbles: true, pointerType: 'mouse'}))
-    await until(() => find('[role=tooltip]')?.innerText.includes(reading.ariaLabel), 'shared tooltip')
+    // Again and again: the real pointer, if it rests on this window, points at something else in between.
+    await until(() => {
+        reading.dispatchEvent(new PointerEvent('pointerover', {bubbles: true, pointerType: 'mouse'}))
+        return find('[role=tooltip]')?.innerText.includes(reading.ariaLabel)
+    }, 'shared tooltip')
     await pause(250)
     await shot('controls-tooltip')
     reading.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerType: 'mouse', button: 2}))

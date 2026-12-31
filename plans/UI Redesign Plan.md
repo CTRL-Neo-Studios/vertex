@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. Now: [UX16, motion](#7-ux16-motion). Its smooth base (UX16.0) is [built](#17-ux160-results-30-dec-2026) and waits for you to try it. UX9 waits for UX16.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026) and waits for your eye. Next: UX9.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -131,7 +131,7 @@ To design as its own plan: what a writer wants to see about a text (repetition, 
 
 ## 7. UX16: Motion
 
-Written 30 Dec 2026. Status: agreed; [UX16.0 is built](#17-ux160-results-30-dec-2026), for you to try before the rest. Replaces UX15, whose rule "at once, unless it opens" was wrong.
+Written 30 Dec 2026. Status: agreed and [built](#17-ux160-results-30-dec-2026); [what stays without motion](#ux161-to-ux166-everything-else-31-dec-2026). Replaces UX15, whose rule "at once, unless it opens" was wrong.
 
 **Whatever you do in Vertex moves: quickly, smoothly, both ways. Nothing just appears, disappears or jumps.**
 
@@ -556,9 +556,45 @@ Built app, 1240 × 800, three rounds, on this Mac's 120 Hz screen. The developme
 - **Folders, folded sections and Properties** open in 220 ms, and the cursor now goes along with its line. Closing them is still at once.
 - **Reduce Motion** is taken out of every stylesheet, Nuxt UI's and the packages' included.
 
-**Still at once, for UX16.1 to UX16.5:** changing tabs and views, closing folders, folds and Properties, the formatting tools, scrolling to a heading, and everything else in section 7's tables.
-**Limits:** with more tabs than fit, the strip still jumps to the open tab when a side opens or closes (UX16.2). A picture in a reply takes Nuxt UI's own half second to enlarge (UX16.5). While the right side slides in, its buttons pass under the one that opened it.
+**Still at once, for UX16.1 to UX16.5:** closing folders, folds and Properties, the formatting tools, scrolling to a heading, and everything else in section 7's tables.
+**Limits:** a picture in a reply takes Nuxt UI's own half second to enlarge (UX16.5). While the right side slides in, its buttons pass under the one that opened it.
 **Not checked:** real clicks, Windows and Linux (the frame rate is only lifted on macOS), and battery use at 120 frames a second.
+
+### UX16.2, tabs and views (30 Dec 2026)
+
+You tried UX16.0 and missed tab switching, so this came before UX16.1.
+
+- **Going to a tab:** the highlight slides over from the last tab, also when you're faster than it is. The note fades in from the side its tab is on, or from above or below with tabs along the side. The highlight starts at once, while the note is still being read and drawn (about 60 ms).
+- **Opening, closing, reordering and dropping a tab:** the others make room or close up. A dropped tab goes to its place from where you let go.
+- **More tabs than fit:** the strip glides to the open one.
+- **The dot and the tick** grow in. The close button fades in, and a long name gives way to it instead of being cut at once.
+- **Ctrl+Tab's list** fades in and out, and its highlight slides.
+- **Views in the sidebars and the bottom panel:** the outline or fill slides to the new button and the view comes in from that side.
+- **Search beside Chats** opened a search window from before the new palette. It now opens the palette, on Chats.
+- **Opening or closing a side in a narrow window** changes how wide the tabs are; they slide to their new places too.
+- Fixed on the way, all from UX16.0: the palette waited for its own closing (200 ms) before it did what you chose, and what you typed right after closing it was lost. A cursor below a section that opens could end up beside the wrong line when you went to another window at that moment.
+
+### UX16.1 to UX16.6, everything else (31 Dec 2026)
+
+**One engine instead of hundreds of small animations.** About 430 places in Vertex show or hide something. Instead of changing each, the window now watches what's drawn: whatever comes, goes or changes place in a marked area moves by itself, dialogs, popovers and plugins included. New screens get it for free.
+
+| Part | What moves now |
+| --- | --- |
+| UX16.1 Finding the rest | `--silent` presses every control on every screen and lists what changed without motion. It named dozens of places at first; what's left is below |
+| UX16.2 Window | A second pane in a side; panel buttons make room in another side too, instead of a line; a chat or view opened elsewhere comes in |
+| UX16.3 Notes | Closing folds, callouts and Properties; a property added, removed or moved; the formatting tools; reading mode; gliding to a heading, a search result or a line |
+| UX16.4 Files and lists | Folders both ways; files made, moved, renamed and deleted; gliding to the open file; folder pickers; Git, where a staged file travels to the other group; Chats, Links and the comparison |
+| UX16.5 The rest | Chat messages, chips and questions; Settings' pages, bars and menu mark; Bases' rows, groups, columns, cards and menus; the palette; Home; colours fade over |
+| UX16.6 Plugins | A plugin's view in a side, dialog or Settings page needs nothing. For tabs there is `data-flow` (SDK docs, Motion). Navigator and Tasks have it, not yet released |
+
+A movement started again halfway turns around. Nothing moves while you type or scroll, or in a window that isn't seen. While lines of a note move, the cursor waits hidden for its line instead of passing over others.
+
+**Still at once:** cards coming and going in a canvas (its package), the 12 pixels an advanced filter's field grows by, and the workspace opening from Home, which is a window of its own.
+**Still longer than 300 ms:** enlarging a picture in a reply, Nuxt UI's own half second.
+
+### Fold arrows (30 Dec 2026)
+
+You asked for a choice of when they show. **Settings → View → Fold Arrows** has it, for notes, cards and code files (editor 0.5.5): Always Shown (as before), On Block Hover, On Note Hover, Only When Folded, Always Hidden. What's folded keeps its arrow in all but the last. The text stays where it is with each.
 
 Repeat with `node scripts/ux1/run.mjs --record --motion`.
 

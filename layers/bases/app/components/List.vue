@@ -25,7 +25,7 @@ const rest = (row: RowScope) => order.value.slice(1).filter(id => row.property(i
 </script>
 
 <template>
-    <div class="flex-1 min-h-0 overflow-auto fade-edges px-4 py-3 text-sm">
+    <div class="flex-1 min-h-0 overflow-auto fade-edges px-4 py-3 text-sm" data-flow>
         <template v-for="(group, g) in ctx.result.value.groups" :key="g">
             <BasesGroupHeading v-if="view.groupBy" :group="group" :folded="folds.isFolded(group)" class="-ms-2" @toggle="folds.toggle(group)"/>
             <ul v-if="!view.groupBy || !folds.isFolded(group)" :class="{'pb-5': view.groupBy}">

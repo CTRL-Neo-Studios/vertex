@@ -143,8 +143,9 @@ async function allowSite(part: ToolPart, id: string) {
 	</div>
 	<template v-for="(part, index) in message.parts" :key="`${message.id}-${index}`">
 		<UChatReasoning v-if="part.type === 'reasoning'" :text="part.text"
-		                :streaming="part.state === 'streaming'"/>
-		<ChatMarkdown v-else-if="part.type === 'text'" :value="part.text" :streaming/>
+		                :streaming="part.state === 'streaming'" data-flow="off"/>
+		<!-- A reply being written only grows. -->
+		<ChatMarkdown v-else-if="part.type === 'text'" :value="part.text" :streaming data-flow="off"/>
 		<template v-else-if="isToolUIPart(part)">
 			<ChatQuestions v-if="isQuestion(part)" :part :disabled="busy"
 			               @answer="output => answerQuestion(part, output)"/>

@@ -109,7 +109,7 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
 
 <template>
     <DefineHeaderRow>
-        <div data-part="tools" class="group/header w-full h-full flex items-center p-2 relative">
+        <div data-part="tools" class="group/header w-full h-full flex items-center p-2 relative" data-flow>
             <slot name="header-left"/>
             <div class="grow" v-if="!markdown || !showBreadcrumbs"/>
             <!-- The filename stays in the tools, not a second title above the note's own heading. -->

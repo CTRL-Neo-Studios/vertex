@@ -12,21 +12,6 @@ const SLOT = '[data-panel-slot]'
 const indexOf = (slot: HTMLElement) => Number(slot.dataset.panelSlot!.split(':')[1])
 const slotsOf = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>(SLOT)]
 
-/** A gap between cells belongs to the next cell. A row break, including a short row, belongs to the previous row's end. */
-function gapTarget(list: HTMLElement, x: number, y: number) {
-    const variant = list.dataset.panelVariant
-    let previous: HTMLElement | undefined
-    for (const slot of slotsOf(list)) {
-        const box = slot.getBoundingClientRect()
-        if (variant !== 'pills' && y < box.top) return previous ?? slot
-        const inRow = variant === 'pills' || y <= box.bottom
-        const inColumn = variant === 'list' || variant === 'strip' || x <= box.right
-        if (inRow && inColumn) return slot
-        previous = slot
-    }
-    return previous
-}
-
 /** WebKit says a drag has left an element also when it goes on to something inside it. */
 export function stillOver({clientX: x, clientY: y, relatedTarget}: DragEvent, el: HTMLElement) {
     const {left, right, top, bottom} = el.getBoundingClientRect()
@@ -45,13 +30,13 @@ function before(list: HTMLElement, slot: HTMLElement, x: number, y: number) {
 
 /**
  * One drag per window. In the list it started in, the others part where it would go (their CSS `order`: moving the dragged
- * element itself would end the drag). In another list a line shows where; it belongs to the actual target, not every
- * pane sharing the same layout list.
+ * element itself would end the drag). In another list an empty place stands where it would go; what makes room for that
+ * moves by itself (`data-flow`).
  */
 export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unknown): PanelDrag {
     let from: PanelSlotRef | undefined
     let to: PanelSlotRef | undefined
-    let marker: HTMLElement | undefined
+    let place: HTMLElement | undefined
     let source: HTMLElement | undefined, home: HTMLElement | undefined
 
     /** Puts slots in `order` and moves each from where it's drawn. */
@@ -89,8 +74,8 @@ export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unk
     }
 
     function clearTarget() {
-        if (marker) delete marker.dataset.panelDrop
-        marker = undefined
+        place?.remove()
+        place = undefined
         to = undefined
     }
 
@@ -101,8 +86,23 @@ export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unk
         const next = others[at]
         // Past the last visible slot, keep any unseen entries before this pane's boundary.
         to = {list: list.dataset.panelList as PanelList, index: next ? indexOf(next) : Number(list.dataset.panelEnd)}
+        if (list !== home) return makeRoom(list, next)
         others.splice(at, 0, source!)
         if (others.some((slot, i) => slot !== order[i])) arrange(list, others)
+    }
+
+    /** An empty place as big as a button of this list. */
+    function makeRoom(list: HTMLElement, next: HTMLElement | undefined) {
+        if (place?.parentElement !== list) {
+            place?.remove()
+            const button = list.querySelector('.panel-button')
+            place = button ? button.cloneNode() as HTMLElement : document.createElement('div')
+            for (const name of ['id', 'data-panel-slot', 'data-part', 'aria-pressed', 'draggable']) place.removeAttribute(name)
+            if (!button) place.className = 'size-7'
+            place.inert = true
+            place.style.visibility = 'hidden'
+        } else if (next ? place.nextElementSibling === next : !place.nextElementSibling) return
+        list.insertBefore(place, next ?? null)
     }
 
     function onDragover(event: DragEvent) {
@@ -111,31 +111,9 @@ export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unk
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
         const list = event.currentTarget as HTMLElement
         const {clientX: x, clientY: y} = event
-        if (list === home && source?.isConnected) {
-            clearTarget()
-            return part(list, x, y)
-        }
-        restore()
-        const direct = (event.target as Element).closest<HTMLElement>(SLOT)
-        const slot = direct ?? gapTarget(list, x, y)
-        let index = Number(list.dataset.panelEnd)
-        let edge = 'top'
-        if (slot) {
-            const box = slot.getBoundingClientRect()
-            const grid = list.dataset.panelVariant === 'grid'
-            const sideways = list.dataset.panelVariant === 'pills' || (grid && box.width < list.clientWidth / 2)
-            let after = sideways ? x > box.left + box.width / 2 : y > box.top + box.height / 2
-            if (grid && (y < box.top || y > box.bottom)) after = y > box.bottom
-            edge = sideways ? (after ? 'right' : 'left') : (after ? 'bottom' : 'top')
-            // Past the last visible slot, keep any unseen entries before this pane's boundary.
-            if (direct || !after || slot.nextElementSibling) index = indexOf(slot) + Number(after)
-        }
-        const target = slot ?? list
-        if (marker === target && marker.dataset.panelDrop === edge && to?.index === index) return
-        clearTarget()
-        marker = target
-        marker.dataset.panelDrop = edge
-        to = {list: list.dataset.panelList as PanelList, index}
+        if (list === home && source?.isConnected) clearTarget()
+        else restore()
+        part(list, x, y)
     }
 
     function onDragleave(event: DragEvent) {
@@ -144,31 +122,36 @@ export function usePanelDrag(drop: (from: PanelSlotRef, to: PanelSlotRef) => unk
         if (list === home) {
             to = undefined
             restore()
-        } else if (marker && list.contains(marker)) clearTarget()
+        } else if (place?.parentElement === list) clearTarget()
     }
 
     function onDragend() {
-        clearTarget()
+        // Dropped, its place stands until the button is there.
+        if (from) clearTarget()
         restore()
         delete source?.dataset.lifted
         from = source = home = undefined
     }
 
     function onDrop(event: DragEvent) {
-        const origin = from, destination = to, list = home
+        const origin = from, destination = to, list = home, last = place
         if (!origin || !destination) return onDragend()
         event.preventDefault()
-        clearTarget()
         delete source?.dataset.lifted
-        from = source = home = undefined
+        from = to = source = home = undefined
         void drop(origin, destination)
         // Nothing drawn again by then: it was put back where it was, or it couldn't be saved.
-        if (list) setTimeout(() => settle(list), 1000)
+        setTimeout(() => {
+            if (list) settle(list)
+            if (last && last === place && !from) clearTarget()
+        }, 1000)
     }
 
     function settle(list: HTMLElement) {
         // Still in the air: something else drew the list again.
         if (source && list === home) return
+        // The button itself stands there now.
+        if (!from && place?.parentElement === list) clearTarget()
         for (const slot of slotsOf(list)) slot.style.order = ''
     }
 

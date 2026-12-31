@@ -34,6 +34,13 @@ const filePaths = ['fileConfig.updateLinks' as const, 'fileConfig.deletedFiles' 
 /** A folder path as typed: no leading or trailing slashes; empty means the top level. */
 const folderPath = (event: Event) => (event.target as HTMLInputElement).value.trim().replace(/^\/+|\/+$/g, '')
 const editorToggles = ['selectionToolbar', 'slashMenu', 'blockHandle'] as const
+const foldArrowsItems = computed<SelectItem[]>(() => [
+    {label: t('app.settings.view.foldArrowsAlways'), value: 'always'},
+    {label: t('app.settings.view.foldArrowsBlock'), value: 'block'},
+    {label: t('app.settings.view.foldArrowsEditor'), value: 'editor'},
+    {label: t('app.settings.view.foldArrowsFolded'), value: 'folded'},
+    {label: t('app.settings.view.foldArrowsNever'), value: 'never'},
+])
 const headerTools = ['headerHistory', 'headerFormatting'] as const
 const headerToolsItems = computed<SelectItem[]>(() => [
     {label: t('app.settings.view.headerToolsLeft'), value: 'left'},
@@ -42,6 +49,7 @@ const headerToolsItems = computed<SelectItem[]>(() => [
 ])
 const editorPanelPaths = [
     'viewConfig.editorPanel.showStatusBar' as const,
+    'viewConfig.editorPanel.foldArrows' as const,
     ...[...editorToggles, ...headerTools].map(k => `viewConfig.editorPanel.${k}` as const),
 ]
 
@@ -123,6 +131,15 @@ const setLayout = (next: PanelLayout) => scope.set({[layoutPaths[0]]: next.left,
                         :model-value="scope.value(`viewConfig.editorPanel.${key}`)"
                         :aria-label="t(`app.settings.view.${key}`)"
                         @update:model-value="scope.set({[`viewConfig.editorPanel.${key}`]: $event})"
+                    />
+                </SettingsRow>
+                <SettingsRow setting="viewConfig.editorPanel.foldArrows" :label="t('app.settings.view.foldArrows')" :description="t('app.settings.view.foldArrowsDescription')">
+                    <USelect
+                        :model-value="scope.value('viewConfig.editorPanel.foldArrows')"
+                        :aria-label="t('app.settings.view.foldArrows')"
+                        :items="foldArrowsItems"
+                        class="w-52"
+                        @update:model-value="scope.set({'viewConfig.editorPanel.foldArrows': $event})"
                     />
                 </SettingsRow>
                 <SettingsRow

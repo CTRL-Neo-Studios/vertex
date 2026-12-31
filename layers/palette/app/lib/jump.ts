@@ -1,5 +1,6 @@
 import {EditorView} from '@codemirror/view'
 import type {SessionContext} from '#shared/plugin/api'
+import {glideTo} from '#shared/plugin/editorMotion'
 import {lightUp} from '#shared/plugin/motion'
 import {lineNow, type Passage} from './passages'
 
@@ -23,7 +24,7 @@ export async function jumpTo(session: SessionContext, uuid: string, passage: Pas
     const line = doc.line(lineNow(doc.toString().split('\n'), passage) ?? Math.min(passage.line, doc.lines))
     const at = line.from + (passage.level ? 0 : Math.max(0, line.text.toLowerCase().indexOf(query.toLowerCase())))
     const show = () => EditorView.scrollIntoView(at, passage.level ? {y: 'start', yMargin: 70} : {y: 'center'})
-    view.dispatch({selection: {anchor: at}, effects: show()})
+    glideTo(view, {selection: {anchor: at}, effects: show()})
     view.focus()
     // An editor just drawn guesses the height of what's above, so the first scroll can land beside it.
     await new Promise(resolve => setTimeout(resolve, 150))

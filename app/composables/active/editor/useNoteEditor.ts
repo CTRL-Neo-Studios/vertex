@@ -10,6 +10,7 @@ import {codeBlocks, editorExtensions, markdownSyntax, slashItems, toolbarItems} 
 import {sourceBlock, sourceEditor} from "~/utils/sourceBlock";
 import {pluginSession} from "~/utils/plugins/runtime";
 import {useActiveEditorExtensions} from "~/composables/active/editor/useActiveEditorExtensions";
+import {useFoldArrows} from "~/composables/active/editor/useFoldArrows";
 import {useInternalLinkList} from "~/composables/active/editor/useInternalLinkList";
 
 /**
@@ -97,5 +98,5 @@ export function useNoteEditor(session: ActiveSession | undefined, notePath: Mayb
         ]
     })
 
-    return {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions}
+    return {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions, foldArrows: useFoldArrows()}
 }

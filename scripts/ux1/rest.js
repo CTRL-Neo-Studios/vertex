@@ -36,7 +36,8 @@ const chat = {version: 1, id: crypto.randomUUID(), title: 'The bell on the pier'
     ]}}]},
 ]}
 
-export default async function rest(helpers) {
+/** `probe(at)` instead: something else to do at every view and dialog (silent.js). */
+export default async function rest(helpers, probe) {
     const {win, root, find, all, part, until, pause, shot, report, size, check, pluginSession, update, key} = helpers
     if (win.label === 'main') {
         const recent = () => find('button[data-part=recent][title$="/Estuary"]')
@@ -49,6 +50,7 @@ export default async function rest(helpers) {
     const problems = [], kept = {}
     const see = async (at, wait = 500) => {
         await pause(wait)
+        if (probe) return probe(at)
         const {cuts, bars} = edges(), found = lines()
         await report({audit: at, cuts, bars, lines: found})
         await shot(`rest-${at}`)
@@ -93,7 +95,7 @@ export default async function rest(helpers) {
     if (thread) thread.scrollTop = 0
     await see('chat-top')
     const latest = find('[data-slot=autoScroll]')?.getBoundingClientRect()
-    check(latest && document.elementFromPoint(latest.x + latest.width / 2, latest.y + latest.height / 2)?.closest('[data-slot=autoScroll]'), 'jump to latest is behind the prompt')
+    check(probe || latest && document.elementFromPoint(latest.x + latest.width / 2, latest.y + latest.height / 2)?.closest('[data-slot=autoScroll]'), 'jump to latest is behind the prompt')
     await tabs.open(chatChangeTabId({chatId: chat.id, messageId: 'b', path: 'Drafts/The night ferry.md'}), 'chat-change')
     await until(() => find('[data-diff-layout]'), 'chat change')
     await see('chat-change')
@@ -112,12 +114,14 @@ export default async function rest(helpers) {
         await until(() => find('[data-reka-popper-content-wrapper]'), `${menu} menu`)
         await see(`base-menu-${name}`, 350)
         key('Escape')
-        await until(() => !find('[data-reka-popper-content-wrapper]'), `${menu} closed`)
+        // The real pointer can rest on something with a tooltip.
+        await until(() => !find('[data-reka-popper-content-wrapper]:not(:has([role=tooltip]))'), `${menu} closed`)
     }
     for (const view of ['By state', 'Cards', 'List', 'Board']) {
-        button(view === 'By state' ? 'Register' : ['By state', 'Cards', 'List'][['Cards', 'List', 'Board'].indexOf(view)], page).click()
-        await until(() => find('[data-reka-popper-content-wrapper]'), 'views menu')
-        const name = [...find('[data-reka-popper-content-wrapper]').querySelectorAll('span')].find(el => el.innerText.trim() === view)
+        ;['Register', 'By state', 'Cards', 'List', 'Board'].map(name => button(name, page)).find(el => el).click()
+        const menu = () => find('[data-reka-popper-content-wrapper]:not(:has([role=tooltip]))')
+        await until(menu, 'views menu')
+        const name = [...menu().querySelectorAll('span')].find(el => el.innerText.trim() === view)
         check(name, `${view} in the views menu`)
         name.click()
         await pause(200)
@@ -203,6 +207,7 @@ export default async function rest(helpers) {
     key('Escape')
     await until(() => !find('[role=menu]'), 'file menu closed')
 
+    if (probe) return
     // By day: the ones with most drawn in them.
     await update(settings => { settings.themeConfig.colorMode = 'light' })
     await until(() => !root.classList.contains('dark'), 'day')

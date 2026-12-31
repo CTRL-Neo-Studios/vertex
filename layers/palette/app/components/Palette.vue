@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {DropdownMenuItem} from "@nuxt/ui";
 import type {OverlayProps, PluginMenuItem} from "#shared/plugin/api";
+import {comeIn} from "#shared/plugin/motion";
 import {PluginMount, useScrollFade} from "~/plugin/ui";
 import {open} from "../lib/open";
 import {usePalette, type Row} from "../lib/usePalette";
@@ -12,7 +13,7 @@ import {usePalette, type Row} from "../lib/usePalette";
 const props = defineProps<OverlayProps>()
 const {t} = useI18n()
 const {macOS, getKbdKey} = useKbd()
-const {place, query, tabs, sections, cards, results, selected, drawn, searching, scope, openNote, type, show, nextTab, move, select, run, lookInside, back, leave} = usePalette(props.session, useTemplateRef<HTMLElement>('root'))
+const {place, query, tabs, sections, cards, results, selected, drawn, searching, scope, openNote, type, show, nextTab, move, select, run, lookInside, back, leave} = usePalette(props.session)
 
 const id = useId()
 const input = useTemplateRef('input')
@@ -26,6 +27,10 @@ const typed = computed({get: () => place.value.query, set: type})
 const waited = refDebounced(searching, 250)
 const idOf = (row: Row) => `${id}-${row.key}`
 
+// Opened again while it's still leaving: it never went away, so the dialog doesn't give the field the focus. Otherwise
+// there's no field yet, and the dialog first has to see where the focus was.
+watch(open, shown => { if (shown) input.value?.focus() })
+
 // Not for every change of the list: rows that come late leave it where it was scrolled to.
 watch([() => selected.value?.key, query, () => place.value.tab, scope], async () => {
     await nextTick()
@@ -37,6 +42,11 @@ watch(() => place.value.tab, async tab => {
     await nextTick()
     document.getElementById(`${id}-tab-${tab}`)?.scrollIntoView({block: 'nearest', inline: 'nearest'})
 })
+// Another kind's results come in from its side; what's inside a note, from the right.
+watch([() => place.value.tab, scope], ([tab, inside], [last, outside]) => {
+    const at = (tab: string) => tabs.value.findIndex(({id}) => id === tab)
+    if (open.value && list.value) comeIn(list.value, inside === outside ? Math.sign(at(tab) - at(last)) : inside ? 1 : -1)
+}, {flush: 'post'})
 
 /** A row's name in pieces, the ones that match marked. */
 function pieces({label, marks = []}: Row) {
@@ -133,7 +143,7 @@ const status = computed(() => {
         }"
     >
         <template #content>
-            <div ref="root" data-part="palette" class="palette" @keydown="onKeydown" @mousedown="$event.target === input || $event.preventDefault()">
+            <div data-part="palette" class="palette" @keydown="onKeydown" @mousedown="$event.target === input || $event.preventDefault()">
                 <div class="flex h-14 items-center gap-3 px-4.5">
                     <UIcon
                         :name="searching && waited ? 'i-lucide-loader-circle' : 'i-lucide-search'"
@@ -168,21 +178,21 @@ const status = computed(() => {
                     </UDropdownMenu>
                 </div>
 
-                <div ref="kinds" role="tablist" :aria-label="t('plugins.palette.kinds')" :class="['no-scrollbar flex gap-0.75 overflow-x-auto px-3 pb-2', kindsFade]">
+                <div ref="kinds" role="tablist" :aria-label="t('plugins.palette.kinds')" :class="['no-scrollbar flex gap-0.75 overflow-x-auto px-3 pb-2', kindsFade]" data-marks>
                     <button
                         v-for="tab in tabs" :id="`${id}-tab-${tab.id}`" :key="tab.id"
-                        type="button" role="tab" tabindex="-1" class="kind"
+                        type="button" role="tab" tabindex="-1" class="kind sliding-mark"
                         :aria-selected="tab.id === place.tab"
                         :aria-controls="`${id}-list`"
                         @click="show(tab.id)"
                     >{{ tab.label }}</button>
                 </div>
 
-                <div :id="`${id}-list`" ref="list" role="listbox" :aria-label="t('plugins.palette.results')" :class="['found', fade]">
+                <div :id="`${id}-list`" ref="list" role="listbox" :aria-label="t('plugins.palette.results')" :class="['found', fade]" data-flow="off" data-marks>
                     <div v-for="row in cards" :key="row.key" role="group" :aria-labelledby="`${idOf(row)}-label`">
                         <div :id="`${idOf(row)}-label`" class="label">{{ row.label }}</div>
                         <div
-                            :id="idOf(row)" role="option" class="card" data-palette-card
+                            :id="idOf(row)" role="option" class="card sliding-mark" data-palette-card
                             :aria-selected="row === selected"
                             :data-alone="cards.length === 1 && !results.length"
                             @click="run(row)"
@@ -205,7 +215,7 @@ const status = computed(() => {
                         </div>
                         <div
                             v-for="row in section.rows" :id="idOf(row)" :key="row.key"
-                            role="option" class="row"
+                            role="option" class="row sliding-mark"
                             :aria-selected="row === selected"
                             :aria-disabled="row.disabled || undefined"
                             @click="run(row)"
@@ -274,7 +284,8 @@ const status = computed(() => {
     transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
 }
 .kind:hover { color: var(--ui-text-highlighted); background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent); }
-.kind[aria-selected=true] { color: var(--ui-text-highlighted); background: color-mix(in oklab, var(--ui-text-highlighted) 9%, transparent); }
+.kind[aria-selected=true] { color: var(--ui-text-highlighted); background: none; }
+.kind[aria-selected=true]::before { background: color-mix(in oklab, var(--ui-text-highlighted) 9%, transparent); }
 
 /* The last row clears the bar that lies over the list's end. */
 .found {
@@ -298,7 +309,8 @@ const status = computed(() => {
     cursor: default;
 }
 .row:hover { background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent); }
-.row[aria-selected=true] { color: var(--ui-text-highlighted); background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
+.row[aria-selected=true] { color: var(--ui-text-highlighted); background: none; }
+.row[aria-selected=true]::before { background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
 .row[aria-disabled=true] > * { opacity: .5; }
 .name { flex: 1; min-width: 0; overflow: hidden; white-space: pre; mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
 .mark { font-weight: 650; color: var(--ui-text-highlighted); }
@@ -318,7 +330,7 @@ const status = computed(() => {
     cursor: default;
 }
 /* The only thing there is needs no mark. */
-.card[aria-selected=true][data-alone=false] { background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
+.card[aria-selected=true][data-alone=false]::before { background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
 .card > div { min-width: 0; }
 .card strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.4375rem; font-weight: 600; letter-spacing: -.02em; }
 .card small { font-size: .6875rem; color: var(--ui-text-muted); }

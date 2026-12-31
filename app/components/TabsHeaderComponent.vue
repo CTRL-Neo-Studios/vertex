@@ -102,16 +102,16 @@ const dropdown = computed(() => [items.value, [{
     disabled: !tabs.value.length, onSelect: () => requestClose(saves),
 }]])
 const activeIndex = computed(() => items.value.findIndex(item => item.id === activeTabUuid.value))
-const motion = useTabMotion(list, () => items.value.map(item => item.id), () => vertical.value)
+const motion = useTabMotion(list, () => items.value.map(item => item.id), () => activeTabUuid.value ?? undefined, () => vertical.value)
 /** The open tab is wider than it was, so its place is only known once it's drawn and measured: a few frames later. */
 let target = -1, frames = 0
 const settle = useRafFn(() => {
-    list.value?.querySelector(`[data-index="${target}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+    motion.glide(() => list.value?.querySelector(`[data-index="${target}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'}))
     if (!--frames) settle.pause()
 }, {immediate: false})
 function reveal(index: number) {
     if (index < 0) return
-    scrollAreas.value?.[0]?.virtualizer?.scrollToIndex(index, {align: 'auto'})
+    motion.glide(() => scrollAreas.value?.[0]?.virtualizer?.scrollToIndex(index, {align: 'auto'}))
     target = index
     frames = 3
     settle.resume()
@@ -150,10 +150,14 @@ async function close(id: string) {
 
 // Never reorder the strip on hover: that would draw the dragged tab again and end its drag. The others only move aside.
 let source: string | undefined, to = -1
+/** Where in the tab it's held, so it's let go of where its picture is. */
+let grab = {x: 0, y: 0}
 const lifted = ref<string>()
 function start(event: DragEvent, id: string) {
     if (!event.dataTransfer) return
     source = id
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    grab = {x: event.clientX - box.left, y: event.clientY - box.top}
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData(TAB_DRAG, id)
     // Drawing the places to drop it in the same task would end the drag it just started.
@@ -185,7 +189,7 @@ function finish(event: DragEvent) {
     event.preventDefault()
     const from = items.value.findIndex(item => item.id === source), destination = to
     if (from >= 0 && from !== destination) {
-        motion.drop()
+        motion.drop(source, event.clientX - grab.x, event.clientY - grab.y)
         moveShown(from, destination)
     }
     cancel()
@@ -259,7 +263,7 @@ function navigate(event: KeyboardEvent, index: number) {
                         :data-failed="!!item.status"
                         :data-saved="saves.saved.has(item.id)"
                         :data-lifted="lifted === item.id"
-                        class="relative grid items-center group"
+                        class="sliding-mark grid items-center group"
                         @keydown="navigate($event, index)"
                     >
                         <UTooltip :content="{side: vertical ? 'right' : 'bottom', align: 'start'}" :ui="{content: 'h-auto max-w-none rounded-lg p-3'}">

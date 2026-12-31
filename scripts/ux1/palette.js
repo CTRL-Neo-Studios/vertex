@@ -194,8 +194,26 @@ export default async function palette(helpers) {
     type('zzqx')
     await until(() => status() === 'Nothing in Text matches “zzqx”.', 'no match')
     press('Escape')
+    await frame()
+    check(document.activeElement === writing, `the focus went back only once the palette had left: ${document.activeElement.outerHTML.slice(0, 160)}, ${box()?.closest('[role=dialog]')?.dataset.state}, tooltips: ${all('[role=tooltip]').map(el => el.innerText)}, ${document.hasFocus()}`)
     await closed('Escape')
-    await until(() => document.activeElement === writing, 'focus back in the note')
+    check(document.activeElement === writing, 'focus back in the note')
+
+    // Search beside the Chats view: the same palette, on its chats. The next time it opens on everything again.
+    find('[data-panel-list=left] [aria-label=Chats]').click()
+    await pause(300)
+    find('[data-panel-list=left] [aria-label=Search]').click()
+    await until(field, 'the palette from Chats')
+    check(kind() === 'Chats' && names('group:chats').length && all('[role=dialog]').length === 1, `Search beside Chats: ${kind()}`)
+    await shot('palette-from-chats')
+    press('Escape')
+    await closed('Chats')
+    await open()
+    check(kind() === 'All', `opens on ${kind()}`)
+    press('Escape')
+    await closed('all kinds')
+    find('[data-panel-list=left] [aria-label=Files]').click()
+    editor().focus()
 
     // A passage lands on its line, in a note that isn't open.
     await open()

@@ -13,7 +13,7 @@ const cardSize = computed(() => (typeof view.value.cardSize === 'number' ? view.
 </script>
 
 <template>
-    <div class="flex-1 min-h-0 overflow-auto fade-edges p-3 text-sm">
+    <div class="flex-1 min-h-0 overflow-auto fade-edges p-3 text-sm" data-flow>
         <template v-for="(group, i) in ctx.result.value.groups" :key="i">
             <BasesGroupHeading v-if="view.groupBy" :group="group" :folded="folds.isFolded(group)" class="-ms-2" @toggle="folds.toggle(group)"/>
             <div

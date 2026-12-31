@@ -9,6 +9,7 @@ import type {PanelViewAction, PanelViewProps} from "#shared/plugin/api";
 import {PANEL_ACTIONS, panelViews} from "~/utils/panelViews";
 import {pluginSession} from "~/utils/plugins/runtime";
 import {paneRules} from "~/utils/views";
+import {comeIn} from "#shared/plugin/motion";
 
 /**
  * One pane of a panel: its view buttons, a row with the view's name and header actions, and the view. On a side: a
@@ -63,6 +64,14 @@ const rule = computed(() => {
     return def && session && {def, props: {area: props.area, session}}
 })
 
+// Another view comes in from the side its button is on, or from above or below where the buttons are under each other.
+const box = useTemplateRef<HTMLElement>('box')
+watch(() => props.pane.active, (now, was) => {
+    const at = (id: string) => props.pane.slots.findIndex(({slot}) => slot === id)
+    const side = at(was) < 0 ? 0 : Math.sign(at(now) - at(was))
+    if (box.value) comeIn(box.value, side, strip.value || (props.area === 'left' && panels.navigation.value === 'list'))
+}, {flush: 'post'})
+
 const scrollAreaRef = useTemplateRef<{ $el: HTMLElement }>('scrollAreaRef')
 const fade = useScrollFade(() => scrollAreaRef.value?.$el)
 </script>
@@ -70,7 +79,7 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
 <template>
     <!-- On a side, the panel's padding is here, where a list can put its scrollbar in it (`panel-scroll`). -->
     <div :class="['h-full min-h-0 flex flex-col', area !== 'bottom' && 'pe-2 [--panel-gutter:-6px]']" data-tauri-drag-region>
-        <div v-if="area === 'bottom'" data-part="bottom-row" class="flex items-center gap-1 h-8 shrink-0" data-tauri-drag-region>
+        <div v-if="area === 'bottom'" data-part="bottom-row" class="flex items-center gap-1 h-8 shrink-0" data-flow data-tauri-drag-region>
             <PanelButtons
                 v-if="!strip"
                 list="bottom"
@@ -128,7 +137,7 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
                 />
             </div>
         </template>
-        <div v-if="area !== 'bottom' && showBar" class="flex items-center gap-0.5 px-1 pb-1 min-h-7" data-tauri-drag-region>
+        <div v-if="area !== 'bottom' && showBar" class="flex items-center gap-0.5 px-1 pb-1 min-h-7" data-flow data-tauri-drag-region>
             <span v-if="barLabel" class="text-[13px] font-medium text-default truncate select-none" data-tauri-drag-region>{{ barLabel }}</span>
             <UTooltip v-for="action in actions" :key="action.id" :text="action.label" :content="{ side: 'bottom' }">
                 <UButton color="neutral" variant="ghost" size="xs" class="text-default" :icon="action.icon" :aria-label="action.label" :disabled="action.disabled" :data-panel-action="action.id" @click="action.onSelect()"/>
@@ -141,7 +150,7 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
             </UTooltip>
         </div>
         <!-- The view's box: views size themselves to it (`h-full`, `flex-1`). -->
-        <div class="relative flex-1 min-h-0 flex flex-col">
+        <div ref="box" class="relative flex-1 min-h-0 flex flex-col" data-flow>
             <UScrollArea
                 v-if="view?.scroll"
                 ref="scrollAreaRef"

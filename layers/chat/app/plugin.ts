@@ -4,7 +4,7 @@ import {definePlugin} from '#shared/plugin/api'
 import {bestMatches} from '#shared/plugin/text'
 import type {ChatConfig, ChatHit, ChatSummary} from '../shared/types'
 import type {ChatApi} from './api'
-import {chatSummaryOf, stateKey, useChats} from './lib/chats'
+import {chatSummaryOf, useChats} from './lib/chats'
 import {useChatActions} from './lib/actions'
 import {chatChangeOf} from './lib/changes'
 import {registerTool} from './lib/tools'
@@ -39,10 +39,8 @@ export default definePlugin<ChatConfig>({
         context.views.panel({
             id: 'chats', label: 'plugins.chat.chats', icon: 'i-lucide-messages-square', defaultArea: 'left',
             when: chatViewOn,
-            // Search beside the Chats view searches chats.
-            search: ({session}) => {
-                if (session) useState<boolean>(stateKey('search-open', session.uuid), () => false).value = true
-            },
+            // Search beside the Chats view searches chats, in the palette (whose button it is).
+            search: () => context.use('palette')?.openGroup('chats'),
             component: () => import('./components/ListPanel.vue'),
         })
         context.views.panel({

@@ -149,6 +149,7 @@ export function defaultAppViewConfig(data?: DeepPartial<AppViewConfig>): AppView
             selectionToolbar: data?.editorPanel?.selectionToolbar ?? true,
             slashMenu: data?.editorPanel?.slashMenu ?? true,
             blockHandle: data?.editorPanel?.blockHandle ?? true,
+            foldArrows: data?.editorPanel?.foldArrows || 'always',
             headerHistory: headerToolsPosition(data?.editorPanel?.headerHistory, 'left'),
             headerFormatting: headerToolsPosition(data?.editorPanel?.headerFormatting, 'right'),
         },

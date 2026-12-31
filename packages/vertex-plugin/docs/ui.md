@@ -147,6 +147,23 @@ A plugin's view fits in when it does the same:
   bar sits at the panel's edge and its rows keep their width when there's nothing to scroll. The panel pads the sides, so the
   list needs none. `tw:no-scrollbar` hides the bar where a wheel is enough.
 
+### Motion
+
+Whatever the user does moves, both ways. What you render in a side panel, on a settings page, in a dialog or a popover
+does so by itself: a row that comes is uncovered, one that goes is covered, the others make room. Write `v-if`, `v-for`
+and `v-show`, and no transitions. On your own elements, and in what you show in a tab:
+
+| | Attribute |
+| --- | --- |
+| Everything inside moves | `data-flow` |
+| Not in here: what's dragged or drawn by its own rules, text that streams in | `data-flow="off"` |
+| What replaces something fades in from a side | `data-flow-from` on their parent: `left`, `right`, `up` or `down` |
+| A row travels from one list to another, or a virtual list draws it again under another element | the same `data-flow-id` |
+| The mark of what's chosen slides to the next | `data-marks` on the group and the class `sliding-mark` on each, with `aria-selected`, `aria-current`, `aria-pressed` or `aria-checked`. Give the mark's look to `::before`: `tw:aria-selected:before:bg-elevated` |
+
+Rows need a stable `:key`. What changes while the user types or scrolls doesn't move. For hover colours use
+`tw:transition-colors`; its time is the theme's.
+
 A section holds rows and nothing else: a row is what pads, so every page lines up. A settings page, all three Settings
 components together:
 
@@ -404,6 +421,7 @@ redraw a canvas on changes **and reversions**. CSS consumers normally use the se
 - States: `workspace` has `data-rail="left|right"` only in rail mode. `tabs` has `data-orientation` horizontal
   or vertical. `tab` exposes `data-active`, `data-dirty`, `data-failed` as `"true"` or `"false"`.
   Panel buttons use `aria-pressed`. `metadata` uses `aria-expanded`.
+  The fill or outline of the open `tab` and of a pressed `panel-button` is its `::before`, which slides to the next one.
   Interactive parts support `:focus-visible` and `:hover`; don't remove focus cues.
 
 If personal CSS hides the app, **View → Use Stock Appearance** bypasses it and the saved theme across

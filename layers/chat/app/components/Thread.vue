@@ -2,7 +2,7 @@
 import type {Chat} from "@ai-sdk/vue";
 import type {VertexChatMessage} from "../../shared/types";
 import {writeText} from "@tauri-apps/plugin-clipboard-manager";
-import {tickOff} from "#shared/plugin/motion";
+import {glide, tickOff} from "#shared/plugin/motion";
 import {ask} from "@tauri-apps/plugin-dialog";
 import {chatContext, chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
@@ -69,8 +69,8 @@ watch(scrollRequest, async (request) => {
 	await nextTick()
 	setTimeout(() => {
 		const go = () => messagesRef.value?.scrollToMessage(request.messageId, false)
-		go()
-		if (!root.value) return
+		if (!root.value) return go()
+		glide(root.value.parentElement!, go)
 		const observer = new ResizeObserver(go)
 		observer.observe(root.value)
 		setTimeout(() => observer.disconnect(), 1000)
@@ -146,7 +146,7 @@ async function rewind(message: VertexChatMessage) {
 </script>
 
 <template>
-	<div ref="root" :class="['mx-auto w-full py-4', inSidePanel ? 'px-2' : 'px-4 max-w-3xl']">
+	<div ref="root" :class="['mx-auto w-full py-4', inSidePanel ? 'px-2' : 'px-4 max-w-3xl']" data-flow>
 		<div v-if="from > 0" class="flex justify-center pb-4">
 			<UButton size="xs" color="neutral" variant="soft" icon="i-lucide-chevrons-up"
 			         :label="$t('plugins.chat.showEarlier', { count: Math.min(WINDOW, from) })" data-chat-earlier

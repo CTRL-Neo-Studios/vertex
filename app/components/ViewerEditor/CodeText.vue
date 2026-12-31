@@ -3,6 +3,7 @@ import {StateEffect} from "@codemirror/state";
 import type {EditorView} from "@codemirror/view";
 import {foldMotion} from "#shared/plugin/editorMotion";
 import {getFileExtensionFromPath} from "#shared/utils/fs/filenames";
+import {useFoldArrows} from "~/composables/active/editor/useFoldArrows";
 import {useThemePreset} from '~/composables/app/useAppTheme'
 import {codeTheme} from '~/utils/codeTheme'
 
@@ -11,6 +12,7 @@ const content = defineModel<string>({ default: '' })
 const contentSaved = defineModel<boolean>('contentSaved', {default: false})
 const $cm = useColorMode()
 const preset = useThemePreset()
+const foldArrows = useFoldArrows()
 const lightTheme = computed(() => codeTheme(preset.value.editor?.code?.light, false))
 const darkTheme = computed(() => codeTheme(preset.value.editor?.code?.dark, true))
 
@@ -45,6 +47,7 @@ watch(() => unref(code.value?.view), view => view?.dispatch({effects: StateEffec
                 ref="code"
                 :disabled="disabled || renaming"
                 :colorMode="$cm.value"
+                :fold-gutter="foldArrows"
                 :light-theme="lightTheme"
                 :dark-theme="darkTheme"
                 v-model="content"

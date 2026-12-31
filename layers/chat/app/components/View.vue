@@ -397,7 +397,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 			</div>
 
 			<!-- Messages end above the prompt: solid behind it, and a fade over the last of them. -->
-			<div ref="promptArea"
+			<div ref="promptArea" data-flow
 				:style="{ background: 'linear-gradient(to top, var(--under) calc(100% - 1.5rem), transparent)' }"
 				:class="['absolute inset-x-0 bottom-0 z-10 mx-auto w-full flex flex-col gap-2 pt-6 pb-3', inSidePanel ? 'px-2 [--under:var(--vertex-ground)]' : 'px-4 max-w-3xl [--under:var(--ui-bg)]']">
 				<UAlert

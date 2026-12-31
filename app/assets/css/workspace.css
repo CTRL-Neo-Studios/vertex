@@ -236,9 +236,11 @@
             /* Placed from the tab's end, whatever its column. */
             & [data-part=tab-close] { position: absolute; grid-column: 1 / -1; inset-inline-end: 3px; margin: 0; }
             /* The name gives way under the button. */
-            &:not([data-active=true]):is(:hover, :focus-within) [data-part=tab-title] {
-                mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent calc(100% - 8px));
+            &:not([data-active=true]) [data-part=tab-title] {
+                mask-image: linear-gradient(to right, #000 calc(100% - var(--fade-right)), transparent calc(100% - var(--fade-right) * .28));
+                transition: --fade-right var(--vertex-feedback);
             }
+            &:not([data-active=true]):is(:hover, :focus-within) [data-part=tab-title] { --fade-right: 28px; }
         }
         & [data-part=tab] { max-width: min(100cqw, clamp(8.5rem, 60cqw, 16rem)); }
     }
@@ -262,12 +264,20 @@
             color: var(--vertex-hint);
             transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
         }
-        & [data-part=tab-close] { grid-row: 1; grid-column: var(--tab-close); width: 24px; height: 24px; margin-inline: 4px; }
-        &[data-active=true] > button:first-child {
-            color: var(--ui-text-highlighted);
-            font-weight: 600;
-            background: color-mix(in oklab, var(--ui-primary) 11%, transparent);
+        & [data-part=tab-close] {
+            grid-row: 1;
+            grid-column: var(--tab-close);
+            width: 24px;
+            height: 24px;
+            margin-inline: 4px;
+            transition: opacity var(--vertex-feedback), background-color var(--vertex-feedback), color var(--vertex-feedback);
         }
+        border-radius: var(--radius-lg);
+        &[data-active=true]::before { background: color-mix(in oklab, var(--ui-primary) 11%, transparent); }
+        &[data-active=true] > button:first-child { color: var(--ui-text-highlighted); font-weight: 600; }
+        /* The dot and the tick grow in. */
+        &:is([data-dirty=true], [data-failed=true]) [data-part=tab-status] { animation: vertex-grow-dot var(--vertex-pane-enter) var(--vertex-pane-ease); }
+        &[data-saved=true]:not([data-dirty=true], [data-failed=true]) [data-part=tab-status] { animation: vertex-grow-tick var(--vertex-pane-enter) var(--vertex-pane-ease); }
         /* While it's dragged its place stays free: the picture of it is under the pointer. */
         &[data-lifted=true] { opacity: 0; }
         &[data-saved=true]:not([data-dirty=true], [data-failed=true]) [data-part=tab-status] {
@@ -293,6 +303,9 @@
         }
     }
 }
+
+@keyframes vertex-grow-dot { from { scale: 0; } }
+@keyframes vertex-grow-tick { from { scale: 0; } }
 
 /* Where a dragged tab can go instead: over a side panel, or along the window's edge while it's closed. */
 [data-tab-dock] {

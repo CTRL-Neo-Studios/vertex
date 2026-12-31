@@ -12,7 +12,8 @@
   "requires": [
     "ai",
     "workflows?",
-    "mermaid?"
+    "mermaid?",
+    "palette?"
   ],
   "permissions": [
     "network"

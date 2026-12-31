@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type {CommandPaletteGroup, NavigationMenuChildItem, NavigationMenuItem} from "@nuxt/ui";
+import type {NavigationMenuChildItem, NavigationMenuItem} from "@nuxt/ui";
 import type {PanelViewProps} from "#shared/plugin/api";
 import {useScrollFade} from "~/plugin/ui";
-import type {ChatHit, ChatSummary} from "../../shared/types";
+import type {ChatSummary} from "../../shared/types";
 import {stateKey, useChats} from "../lib/chats";
 import {useChatActions} from "../lib/actions";
 
@@ -10,11 +10,11 @@ const props = defineProps<PanelViewProps>()
 
 /**
  * The left sidebar's Chats view, after the Nuxt UI chat template: New chat and New folder in the panel's header, the
- * list (folders first, then loose chats grouped by date) with a hover menu per item, and the chat search.
+ * list (folders first, then loose chats grouped by date) with a hover menu per item.
  */
 const {t, locale} = useI18n()
 const activeTabUuid = computed(() => props.session.tabs.active())
-const {storage, vault, index, error, refresh, search, moveChat, showInSidePanel, openInTab} = useChats(props.session)
+const {storage, vault, index, error, refresh, moveChat, showInSidePanel, openInTab} = useChats(props.session)
 const {run, chatTitle, newChat, newFolder, moveFolderTo, panelMenu, chatActions, folderActions} = useChatActions(props.session)
 
 watch(storage, () => refresh(), {immediate: true})
@@ -210,45 +210,6 @@ function onDrop(event: DragEvent) {
     else moveFolderTo(source.slice('folder:'.length), dest)
 }
 
-// Shared: the panels' Search opens it while this view is showing.
-const searchOpen = useState<boolean>(stateKey('search-open', props.session.session.uuid), () => false)
-const searchTerm = ref('')
-const hits = shallowRef<ChatHit[]>([])
-let searchRun = 0
-// Titles are filtered by the palette; message text is searched in Rust (it holds the decrypted chats).
-watchDebounced(searchTerm, async term => {
-    const run = ++searchRun
-    const found = term.trim().length < 2 ? [] : await search(term).catch(() => [])
-    if (run === searchRun) hits.value = found
-}, {debounce: 250})
-watch(searchOpen, open => { if (!open) searchTerm.value = '' })
-
-function openFromSearch(id: string) {
-    searchOpen.value = false
-    run(() => openInTab(id))
-}
-
-const searchGroups = computed<CommandPaletteGroup[]>(() => {
-    const chats = index.value?.chats ?? []
-    const byId = new Map(chats.map(c => [c.id, c]))
-    return [
-        {
-            id: 'chats',
-            label: t('plugins.chat.searchTitles'),
-            items: chats.map(chat => ({label: chatTitle(chat), suffix: chat.folder, icon: 'i-lucide-message-square', onSelect: () => openFromSearch(chat.id)})),
-        },
-        {
-            id: 'messages',
-            label: t('plugins.chat.searchMessages'),
-            ignoreFilter: true,
-            items: hits.value.flatMap(hit => {
-                const chat = byId.get(hit.id)
-                return chat ? [{label: chatTitle(chat), description: hit.snippet, icon: 'i-lucide-text-search', onSelect: () => openFromSearch(hit.id)}] : []
-            }),
-        },
-    ]
-})
-
 </script>
 
 <template>
@@ -302,11 +263,5 @@ const searchGroups = computed<CommandPaletteGroup[]>(() => {
                 </UScrollArea>
             </UContextMenu>
         </template>
-
-        <UModal v-model:open="searchOpen">
-            <template #content>
-                <UCommandPalette v-model:search-term="searchTerm" :groups="searchGroups" :placeholder="$t('plugins.chat.searchChats')" close @update:open="searchOpen = $event"/>
-            </template>
-        </UModal>
     </div>
 </template>

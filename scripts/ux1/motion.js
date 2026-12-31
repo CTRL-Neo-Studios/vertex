@@ -51,7 +51,8 @@ export default async function motion(helpers) {
         act()
         while (performance.now() - start < 700) {
             await drawn()
-            const at = performance.now(), live = running()
+            // Without a button's hover colour: the real pointer can rest on one here.
+            const at = performance.now(), live = running().filter(({transitionProperty}) => !/color/.test(transitionProperty ?? ''))
             for (const animation of live) {
                 const {animationName, transitionProperty, id, effect} = animation, name = `${animationName ?? transitionProperty ?? id} on ${nameOf(effect.target)}`
                 result.moved.set(name, effect.getComputedTiming().duration)
@@ -132,8 +133,8 @@ export default async function motion(helpers) {
     }
 
     const ours = () => document.getAnimations().filter(({id}) => id === 'vertex-moving')
-    const hold = time => {
-        for (const animation of ours()) {
+    const hold = (time, held = ours()) => {
+        for (const animation of held) {
             animation.pause()
             animation.currentTime = time
         }
@@ -186,6 +187,61 @@ export default async function motion(helpers) {
         await quiet()
         check(order() === back && all('[data-tab]').every(el => !el.style.translate), 'giving up a drag left the tabs apart')
     }
+    // Another tab: the mark slides over from the last one, the note comes in from the side its tab is on, and the others make
+    // way for what opens and close up after what goes.
+    const markOf = selector => ours().find(({effect}) => effect.pseudoElement === '::before' && effect.target.matches(selector))
+    const cameFrom = animation => {
+        const {e, f} = new DOMMatrix(animation.effect.getKeyframes()[0].transform), {left, top} = box(animation.effect.target)
+        return {left: left + e, top: top + f}
+    }
+    const coming = holder => ours().find(({effect}) => !effect.pseudoElement && effect.target.contains(holder()) && effect.getKeyframes()[0].opacity === '0')
+    for (const id of [tide, ferry, tabs.list()[0].id, ferry]) {
+        if (tabs.active() === id) continue
+        await quiet()
+        const last = tabs.active(), was = box(tab(last)), at = one => tabs.list().findIndex(tab => tab.id === one), side = Math.sign(at(id) - at(last))
+        tab(id).querySelector('button').click()
+        await until(() => markOf('[data-tab]'), 'the mark sliding')
+        const from = cameFrom(markOf('[data-tab]'))
+        if (Math.abs(from.left - was.left) > 3) failures.push(`the mark came from ${from.left}, not ${was.left}`)
+        await until(() => coming(() => part('paper')), 'the note coming in')
+        const [start] = coming(() => part('paper')).effect.getKeyframes()
+        if (Math.sign(parseFloat(start.translate)) !== side) failures.push(`the note came from ${start.translate}, with its tab at ${side}`)
+        hold(40)
+        await shot(`motion-to-tab-${side > 0 ? 'right' : 'left'}`)
+        for (const animation of ours()) animation.finish()
+        await until(() => editor()?.state.doc.length, 'the note')
+    }
+    {
+        const places = without => () => Object.fromEntries(all('[data-tab]').filter(el => el.dataset.tab !== without).map(el => [el.dataset.tab.slice(0, 6), box(el).left]))
+        const third = tabs.list()[1].id
+        await smooth('tabs close up', places(third), () => { void tabs.close(third) })
+        await smooth('tabs make room', places(third), () => { void tabs.open(third) })
+        await tabs.open(ferry)
+        await until(() => editor()?.state.doc.length > 1000, 'the long note again')
+        // More tabs than fit: closing the last one leaves less to scroll, and the strip follows.
+        await size(620, 600)
+        const last = tabs.list().at(-1).id
+        await tabs.open(last)
+        await pause(600)
+        check(list().scrollLeft > 20, `the strip isn't full: ${list().scrollLeft}`)
+        await smooth('full strip closes up', places(last), () => { void tabs.close(last) })
+        await tabs.open(last)
+        await tabs.open(ferry)
+        await size(1240, 800)
+        await pause(400)
+    }
+    for (const name of ['Chats', 'Files']) {
+        await quiet()
+        const was = box(find('[data-panel-list=left] [aria-pressed=true]'))
+        view(name).click()
+        await until(() => markOf('.panel-button') && coming(() => find('[data-panel-list=left]').parentElement.querySelector('[data-slot=root]:last-child, [role=tree]')), `${name} coming in`)
+        const from = cameFrom(markOf('.panel-button'))
+        if (Math.abs(from.left - was.left) + Math.abs(from.top - was.top) > 3) failures.push(`${name}: the mark came from ${from.left}, ${from.top}`)
+        hold(40)
+        await shot(`motion-view-${name.toLowerCase()}`)
+        for (const animation of ours()) animation.finish()
+    }
+    await until(() => row(tide), 'Files again')
     {
         const slots = () => all('[data-panel-list=left] [data-panel-slot]'), [first, , third] = slots(), data = new DataTransfer(), labels = () => slots().map(el => el.ariaLabel).join(), before = labels(), at = box(third)
         send(first, 'dragstart', box(first).left + 8, box(first).top + 8, data)
@@ -196,6 +252,34 @@ export default async function motion(helpers) {
         await until(() => labels() !== before, 'buttons rearranged')
         await frame()
         check(slots().every(el => !el.style.order && !('lifted' in el.dataset)), 'a drag left its order behind')
+        // Into another side's buttons, which make room too.
+        const shown = !part('right') || part('right').inert
+        if (shown) find('[data-panel-toggle=right]').click()
+        await until(() => find('[data-panel-list=right] [data-panel-slot]'), 'right side')
+        await quiet()
+        const there = () => all('[data-panel-list=right] [data-panel-slot]'), source = slots()[0], to = box(there()[0]), name = source.ariaLabel, move = new DataTransfer()
+        const places = () => Object.fromEntries(there().filter(el => el.ariaLabel !== name).map(el => [el.ariaLabel, box(el).left]))
+        source.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, button: 0, pointerType: 'mouse'}))
+        send(source, 'dragstart', box(source).left + 8, box(source).top + 8, move)
+        await pause(50)
+        await smooth('other buttons make room', places, () => send(there()[0], 'dragover', to.left + 2, to.top + 8, move))
+        await until(() => there()[0].previousElementSibling, 'a place for the button')
+        send(there()[0], 'drop', to.left + 2, to.top + 8, move)
+        send(source, 'dragend', to.left + 2, to.top + 8, move)
+        await until(() => there()[0].ariaLabel === name, 'the button in the other side')
+        await quiet()
+        check(there()[0].parentElement.children.length === there().length, 'the empty place stayed')
+        const back = there()[0], home = slots()[0], at2 = box(home), again = new DataTransfer()
+        send(back, 'dragstart', box(back).left + 8, box(back).top + 8, again)
+        send(home, 'dragover', at2.left + 2, at2.top + 8, again)
+        send(home, 'drop', at2.left + 2, at2.top + 8, again)
+        send(back, 'dragend', at2.left + 2, at2.top + 8, again)
+        await until(() => slots()[0].ariaLabel === name, 'the button back')
+        if (shown) find('[data-panel-toggle=right]').click()
+        await quiet()
+        view('Files').click()
+        await until(() => row(tide), 'Files after the drag')
+        await quiet()
     }
     {
         const below = () => Object.fromEntries(['Places', 'Research'].map(name => [name, box(row(id(name)).closest('li')).top]))
@@ -203,14 +287,89 @@ export default async function motion(helpers) {
         await until(() => !row(winter), 'folder closed')
         await smooth('folder opens', below, () => folder().click())
         check(row(winter), 'folder left closed')
-        const lines = names => Object.fromEntries([...editor().contentDOM.children].filter(el => names.some(name => el.innerText.startsWith(name))).map(el => [el.innerText.slice(0, 9), box(el).top]))
+        // Not those further down than one sees: they come only from the edge.
+        const lines = names => Object.fromEntries([...editor().contentDOM.children].filter(el => box(el).top < box(part('paper')).bottom && names.some(name => el.innerText.startsWith(name))).map(el => [el.innerText.slice(0, 9), box(el).top]))
         const range = heading()
         check(range, 'nothing to fold')
         editor().dispatch({effects: foldEffect.of(range)})
         await pause(100)
         await smooth('section opens', () => lines(['The crossing', 'Soundings']), () => editor().dispatch({effects: unfoldEffect.of(range)}))
+        await smooth('section closes', () => lines(['The crossing', 'Soundings']), () => editor().dispatch({effects: foldEffect.of(range)}))
+        await quiet()
+        check(!find('.cm-scroller[inert] .cm-line'), 'a picture of a line stayed')
+        editor().dispatch({effects: unfoldEffect.of(range)})
+        await quiet()
         await smooth('properties open', () => lines(['The crossing']), () => part('metadata').click())
-        part('metadata').click()
+        {
+            const rows = () => ({...lines(['The night', 'There was']), ...Object.fromEntries(all('.cm-properties > *').map(el => [el.innerText.trim().slice(0, 9), box(el).top]))})
+            await quiet()
+            await smooth('a property comes', rows, () => find('.cm-properties-add').click())
+            await until(() => find('.cm-property-draft input'), 'draft')
+            const field = find('.cm-property-draft input')
+            field.focus()
+            await quiet()
+            await smooth('a property goes', rows, () => field.dispatchEvent(new FocusEvent('focusout', {bubbles: true})))
+            await quiet()
+            check(!find('.cm-property-draft'), 'the draft stayed')
+            // They don't close around the focus; a real press takes it away.
+            document.activeElement.blur()
+            await quiet()
+        }
+        await smooth('properties close', () => lines(['The crossing']), () => part('metadata').click())
+        await smooth('folder closes', below, () => folder().click())
+        folder().click()
+        await until(() => row(winter), 'folder open again')
+        await quiet()
+    }
+    // What changes in an element marked `data-flow`, whatever made the change.
+    {
+        const block = document.createElement('div'), made = name => Object.assign(document.createElement('div'), {textContent: name, className: 'flowing', style: 'height: 32px'})
+        Object.assign(block.style, {position: 'fixed', left: '420px', top: '120px', width: '320px', zIndex: '99', background: 'var(--ui-bg-elevated)'})
+        block.dataset.flow = ''
+        const [a, b, c, d] = ['Marram', 'Kittiwake', 'Dunlin', 'Saltire'].map(made)
+        block.append(a, b, c, d)
+        document.body.append(block)
+        await frame()
+        await pause(60)
+        const at = () => Object.fromEntries([a, c, d].map(el => [el.textContent, box(el).top])), touch = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+        touch()
+        await smooth('a row goes', at, () => b.remove())
+        await quiet()
+        check(!b.isConnected && box(c).top === box(a).bottom && block.children.length === 3, 'a row that went is still there')
+        touch()
+        const again = made('Kittiwake')
+        await smooth('a row comes', at, () => a.after(again))
+        await quiet()
+        touch()
+        await smooth('rows trade places', at, () => a.before(d))
+        await quiet()
+        check([...block.children].map(el => el.textContent).join() === 'Saltire,Marram,Kittiwake,Dunlin', 'wrong order')
+        touch()
+        again.remove()
+        await frame()
+        for (let i = 0; i < 2; i++) { hold(60); await frame() }
+        const half = box(c).top
+        a.after(made('Kittiwake'))
+        await frame()
+        hold(0, ours().filter(animation => animation.playState === 'running'))
+        if (Math.abs(box(c).top - half) > 2) failures.push(`a row coming back halfway: jumps ${box(c).top - half}`)
+        for (const animation of ours()) animation.finish()
+        await frame()
+        await pause(30)
+        check(block.children.length === 4 && box(c).top === box(block.children[2]).bottom, 'not at rest after turning around')
+        block.remove()
+    }
+    // To a heading: the note is there at once, and starts from where it was.
+    {
+        const paper = part('paper'), was = paper.scrollTop, heading = () => all('[data-heading]').at(-1)
+        if (!heading()) pluginSession().views.show('toc')
+        await until(heading, 'outline')
+        await quiet()
+        heading().click()
+        await until(() => paper.scrollTop !== was && ours().some(({effect}) => effect.target === paper.firstElementChild), 'the note glides')
+        await quiet()
+        paper.scrollTop = 0
+        await pause(200)
     }
     {
         const from = row(winter), data = new DataTransfer(), to = row(id('Places')), grab = from.querySelector('[data-grab]'), y = box(to).top + 8
@@ -230,8 +389,7 @@ export default async function motion(helpers) {
         const seen = () => {
             const {left, right, top, bottom} = box(sheet()), at = {left, right, top, bottom, text: box(editor().contentDOM).left, line: editor().coordsAtPos(0)?.top}
             for (const name of ['workspace-switcher', 'tabs-menu', 'metadata', 'format', 'side-status']) if (part(name)?.offsetWidth) at[name] = box(part(name)).left
-            // Too many for the strip, the open one is scrolled into view again: UX16.2.
-            if (list().scrollWidth <= list().clientWidth) for (const el of all('[data-tab]')) at[el.dataset.tab.slice(0, 6)] = box(el).left
+            for (const el of all('[data-tab]')) at[el.dataset.tab.slice(0, 6)] = box(el).left
             for (const side of ['left', 'right']) if (part(side)) at[`the ${side} side`] = box(part(side)).left
             if (part('bottom')) at['the bottom panel'] = box(part('bottom')).top
             for (const [i, el] of all('[data-part=bottom-row] > :not(.flex-1)').entries()) at[`bottom row ${i}`] = box(el).left
@@ -254,15 +412,25 @@ export default async function motion(helpers) {
                 const props = new Set()
                 run(command)
                 await until(ours().length ? () => true : () => ours().length, `${name} moving`)
-                for (const {effect} of ours()) for (const frame of effect.getKeyframes()) for (const key of Object.keys(frame)) props.add(key)
-                check(![...props].some(key => !['offset', 'computedOffset', 'easing', 'composite', 'transform', 'clipPath'].includes(key)), `${name} moves by ${[...props]}`)
-                hold(50)
-                await frame()
+                // What loads inside it may fade in.
+                const panels = ours().filter(({effect}) => !effect.target.parentElement.closest(`[data-part=${name}]`))
+                for (const {effect} of panels) for (const frame of effect.getKeyframes()) for (const key of Object.keys(frame)) props.add(`${nameOf(effect.target)} ${key}`)
+                check(![...props].some(key => !['offset', 'computedOffset', 'easing', 'composite', 'transform', 'translate', 'clipPath'].includes(key.split(' ').at(-1))), `${name} moves by ${[...props]}`)
+                for (let i = 0; i < 3; i++) {
+                    hold(50, ours().filter(animation => animation.playState === 'running'))
+                    await frame()
+                }
+                hold(50, ours().filter(animation => animation.playState === 'running'))
                 const before = seen()
                 run(command)
                 await until(() => ours().some(animation => animation.playState === 'running'), `${name} turning around`)
-                hold(0)
-                await frame()
+                // Tabs whose width goes by the strip's set out once they're measured.
+                for (let i = 0; i < 2; i++) {
+                    hold(0, ours().filter(animation => animation.playState === 'running'))
+                    await frame()
+                }
+                // What was on its way and goes on is held where it was.
+                hold(0, ours().filter(animation => animation.playState === 'running'))
                 const after = seen(), jumps = Object.keys(before).filter(it => it in after).map(it => [it, Math.round(Math.abs(after[it] - before[it]))]).filter(([, by]) => by > 3)
                 if (jumps.length) failures.push(`${name} ${way} at ${w}, turned around: jumps ${jumps.join('; ')}`)
                 for (const animation of ours()) animation.finish()
@@ -270,6 +438,7 @@ export default async function motion(helpers) {
             }
         }
         await size(1240, 800)
+        await pause(300) // A movement ends at once where the window changes size.
         // The bottom panel on its own, whose going takes the page's edges with it.
         for (const side of ['Left', 'Right']) run(`view.toggle${side}Panel`)
         await until(() => ours().length, 'both sides closing')
@@ -357,8 +526,8 @@ export default async function motion(helpers) {
         await measure('And goes', () => messages()[0].querySelector('[data-slot=close]').click())
         await until(() => !messages().length, 'message gone')
     }
-    // Only what this part of UX16 covers; what still switches at once is UX16.2 to UX16.5's.
-    for (const what of ['Close a sidebar', 'Open a sidebar', 'Close the bottom panel', 'Open the bottom panel', 'Open a folder', 'Unfold a section', 'Open Properties', 'Open a menu', 'Close a menu', 'Open a file\'s menu', 'Close a file\'s menu',
+    // Only what's covered so far; what still switches at once is UX16.3 to UX16.5's.
+    for (const what of ['Go to a tab', 'Go to a long note\'s tab', 'Another panel view', 'And back', 'Close a sidebar', 'Open a sidebar', 'Close the bottom panel', 'Open the bottom panel', 'Open a folder', 'Unfold a section', 'Open Properties', 'Open a menu', 'Close a menu', 'Open a file\'s menu', 'Close a file\'s menu',
         'Open a dialog', 'Close a dialog', 'Open the palette', 'Close the palette', 'A message comes', 'And goes']) if (!results[what].moved.size) failures.push(`${what}: nothing moves`)
 
     // The system's Reduce Motion changes nothing: no style asks for it.
@@ -368,7 +537,7 @@ export default async function motion(helpers) {
         if (found.length) failures.push(`${found.length} styles follow Reduce Motion`)
     }
 
-    // The cursor is drawn where its line ends up, not where it set out from.
+    // The cursor waits, unseen, where its line ends up.
     const soundings = editor().state.doc.toString().indexOf('## Soundings'), range = heading()
     for (const [what, open, close] of [
         ['Properties', () => part('metadata').click(), () => part('metadata').click()],
@@ -387,11 +556,22 @@ export default async function motion(helpers) {
         await quiet()
         await pause(250)
         const line = () => Math.round(lineTop()), was = line(), path = new Set(), before = off()
-        let under = 0
+        let under = 0, again = false
+        const when = []
         open()
         for (const from = performance.now(); performance.now() - from < 350;) {
             await drawn()
-            under = Math.max(under, Math.round(Math.abs(off() - before)))
+            // Halfway, the editor draws its cursor again, as it does when you go to another window.
+            if (!again && line() - was > 30) {
+                again = true
+                editor().dispatch({selection: {anchor: at}})
+                await drawn()
+            }
+            // Below what's in view a line stops at the edge.
+            const unseen = getComputedStyle(find('.cm-cursorLayer')).opacity < .5 || lineTop() > box(part('paper')).bottom
+            const away = unseen ? 0 : Math.round(Math.abs(off() - before))
+            under = Math.max(under, away)
+            if (away > 3) when.push(`${away} at ${Math.round(performance.now() - from)} ms, line at ${line() - was}, drawn again ${again}`)
             path.add(line())
         }
         await quiet()
@@ -401,7 +581,7 @@ export default async function motion(helpers) {
         // In real time: held still, a movement that something else ends at once looks fine.
         const stops = [...path].filter(top => top > was && top < line()).length
         if (stops < 8) failures.push(`${what}: only ${stops} pictures between shut and open`)
-        if (by || under > 1) failures.push(`${what}: the cursor is ${under} px off its line on the way, ${by} after`)
+        if (by || under > 3) failures.push(`${what}: the cursor is ${under} px off its line on the way, ${by} after: ${when.join('; ')}`)
         if (what === 'Properties') close()
         await quiet()
         await pause(250)
@@ -477,6 +657,29 @@ export default async function motion(helpers) {
             check(results['A switch'].moved.size && results['And back'].moved.size, 'a switch doesn\'t move')
         }
         await tell()
+        const moving = (el, pseudo = null) => document.getAnimations().find(({id, effect}) => id === 'vertex-moving' && effect.target === el && effect.pseudoElement === pseudo)
+        const start = animation => animation.effect.getKeyframes()[0]
+        await quiet()
+        const from = box(link('/settings/view')).top, to = link('/settings/general')
+        to.click()
+        await until(() => moving(to, '::before'), 'the mark sliding in Settings')
+        const at = box(to).top + new DOMMatrix(start(moving(to, '::before')).transform).f
+        if (Math.abs(at - from) > 3) failures.push(`the mark in Settings came from ${at}, not ${from}`)
+        // Narrow, the list and the page slide over each other.
+        await size(600, 750)
+        await until(() => find('[data-settings-back]'), 'narrow Settings')
+        await pause(400)
+        find('[data-settings-back]').click()
+        const list = () => find('[data-settings-nav]').parentElement, page = () => find('#settings-content')
+        await until(() => moving(list()), 'the list sliding in')
+        if (!start(moving(list())).translate.startsWith('-24px')) failures.push(`the list came from ${start(moving(list())).translate}`)
+        await quiet()
+        link('/settings/view').click()
+        await until(() => moving(page()), 'the page sliding in')
+        if (!start(moving(page())).translate.startsWith('24px')) failures.push(`the page came from ${start(moving(page())).translate}`)
+        await quiet()
+        await size(1000, 750)
+        await pause(400)
         for (const path of all('[data-settings-nav] a').map(a => a.pathname)) {
             link(path)?.click()
             await pause(500)

@@ -8,6 +8,7 @@ import {portableCss} from '#shared/utils/themePackage'
 import {resolveAppearance, stockDesign, type Design} from '#shared/utils/appearance'
 import {useAppSettings} from './useAppSettings'
 import {themeStyle} from '~/utils/themeStyle'
+import {fadeOver} from '#shared/plugin/motion'
 
 /** Tailwind's gray ramps; only these may be the neutral, and none of them the primary. */
 export const NEUTRAL_COLORS = ['slate', 'gray', 'zinc', 'neutral', 'stone', 'taupe', 'mauve', 'mist', 'olive']
@@ -75,18 +76,40 @@ export function useAppTheme() {
         }
     })
 
-    function apply() {
+    /** What of it is drawn, and which of that is colour. */
+    const look = computed(() => {
         const {theme: t, preset} = parsed.value
-        appConfig.ui.colors.primary = PRIMARY_COLORS.includes(t.primaryColor) ? t.primaryColor : defaults.primaryColor
-        appConfig.ui.colors.neutral = NEUTRAL_COLORS.includes(t.neutralColor) ? t.neutralColor : defaults.neutralColor
-        colorMode.preference = preset.palette?.mode ?? t.colorMode
+        const primary = PRIMARY_COLORS.includes(t.primaryColor) ? t.primaryColor : defaults.primaryColor
+        const neutral = NEUTRAL_COLORS.includes(t.neutralColor) ? t.neutralColor : defaults.neutralColor
+        const mode = preset.palette?.mode ?? t.colorMode
+        return {
+            preset, primary, neutral, mode, colors: JSON.stringify([primary, neutral, mode, preset.palette]),
+            style: themeStyle(t, preset),
+            portable: active.value ? '' : portable.value,
+            custom: active.value || saved.value?.options.stylesOff ? '' : saved.value?.personalCss ?? '',
+        }
+    })
+    function draw({preset, primary, neutral, mode, style, portable, custom}: typeof look.value) {
+        appConfig.ui.colors.primary = primary
+        appConfig.ui.colors.neutral = neutral
+        colorMode.preference = mode
         document.documentElement.dataset.vertexTheme = String(preset.version)
-        sheet('vertex-preset', themeStyle(t, preset))
-        sheet('vertex-portable-css', active.value ? '' : portable.value)
-        const stylesOff = active.value || saved.value?.options.stylesOff
-        sheet('vertex-custom-css', stylesOff ? '' : saved.value?.personalCss ?? '')
+        sheet('vertex-preset', style)
+        sheet('vertex-portable-css', portable)
+        sheet('vertex-custom-css', custom)
         applied.value = preset
     }
 
-    return {parsed, resolve, apply}
+    /** Draws the theme now and whenever it changes; the window fades over to other colours, unless they follow the pointer. */
+    function follow() {
+        let last = 0
+        watch(look, (now, was) => {
+            const at = performance.now(), changed = !!was && now.colors !== was.colors
+            if (changed && at - last > 400) fadeOver(() => draw(look.value))
+            else draw(now)
+            if (changed) last = at
+        }, {immediate: true, flush: 'sync'})
+    }
+
+    return {parsed, resolve, follow}
 }

@@ -4,6 +4,7 @@ import {platform} from "@tauri-apps/plugin-os";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useTabLabel} from "~/composables/active/useTabLabel";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
+import {slideMark} from "#shared/plugin/motion";
 
 /**
  * Ctrl+Tab through the window's tabs, as the OS app switchers do. The tabs come in most-recently-shown order, so a
@@ -103,15 +104,20 @@ useEventListener(window, 'keyup', (event: KeyboardEvent) => {
 useEventListener(window, 'blur', stop)
 
 const listRef = useTemplateRef<HTMLElement>('listRef')
+let marked: Element | undefined
 watch([at, shown], async () => {
     await nextTick()
-    listRef.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({block: 'nearest'})
+    const chosen = shown.value ? listRef.value?.querySelector('[aria-selected="true"]') ?? undefined : undefined
+    chosen?.scrollIntoView({block: 'nearest'})
+    if (chosen && chosen !== marked) slideMark(marked, chosen)
+    marked = chosen
 })
 </script>
 
 <template>
     <Teleport to="body">
         <!-- The window behind the list is lightly blurred and dimmed while switching. -->
+        <Transition enter-active-class="transition-opacity" leave-active-class="transition-opacity" enter-from-class="opacity-0" leave-to-class="opacity-0">
         <div v-if="shown" data-tab-switcher class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none bg-default/20 backdrop-blur-xs">
             <div
                 ref="listRef"
@@ -124,7 +130,7 @@ watch([at, shown], async () => {
                     :key="row.id"
                     role="option"
                     :aria-selected="index === at"
-                    :class="['flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm cursor-default select-none', index === at ? 'bg-elevated text-highlighted' : 'text-default']"
+                    :class="['sliding-mark flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm cursor-default select-none', index === at ? 'before:bg-elevated text-highlighted' : 'text-default']"
                     @mousemove="at = index"
                     @mousedown.left.prevent="at = index; finish()"
                 >
@@ -134,5 +140,6 @@ watch([at, shown], async () => {
                 </div>
             </div>
         </div>
+        </Transition>
     </Teleport>
 </template>

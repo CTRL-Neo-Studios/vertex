@@ -15,6 +15,7 @@ import {useNoteEditor} from "~/composables/active/editor/useNoteEditor";
 import {usePropertiesOptions} from "~/composables/active/editor/usePropertiesOptions";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 import {foldPart} from "#shared/plugin/editorMotion";
+import {play} from "#shared/plugin/motion";
 import {noteMenuItems} from "~/utils/editor";
 
 /**
@@ -48,7 +49,7 @@ const session = useActiveSessions().getSession(props.sessionId)
 const reading = ref(false)
 const composing = ref(false)
 const readOnly = computed(() => reading.value || props.disabled || props.renaming)
-const {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions} = useNoteEditor(session, () => props.filePath, readOnly, () => props.fileId)
+const {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions, foldArrows} = useNoteEditor(session, () => props.filePath, readOnly, () => props.fileId)
 
 // Header tools: the editor's latest state drives their enabled/active looks; each group sits where settings say.
 const {effective} = useSettingsScope()
@@ -78,10 +79,10 @@ function propertyDraft() {
 function toggleProperties() {
     const input = propertiesOpen.value && propertyDraft()
     if (input) return input.focus()
-    const view = editorView.value, panel = view?.dom.querySelector<HTMLElement>('.cm-properties-widget')
-    if (view && panel) foldPart(view, panel, !propertiesOpen.value)
     propertiesOpen.value = !propertiesOpen.value
 }
+// Before it's drawn.
+watch(propertiesOpen, () => { if (editorView.value) foldPart(editorView.value) })
 
 async function toggleReading() {
     const draft = !reading.value && propertyDraft()
@@ -90,6 +91,8 @@ async function toggleReading() {
     if (!reading.value) editorView.value?.dispatch({effects: closeLinkSuggest.of(null)})
     reading.value = !reading.value
     await nextTick()
+    // The marks go or come, and with them the lines' breaks.
+    if (editorView.value) play(editorView.value.contentDOM, {opacity: [.2, 1]})
     if (!reading.value) editorView.value?.focus()
 }
 
@@ -259,7 +262,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                     :extensions="editorExtensions"
                     ref="editorInstance"
                     v-model="content"
-                    class="markdown-editor w-full"
+                    :class="`markdown-editor w-full ${foldArrows ? '' : 'ps-4' /* The arrows' room: the text stays below Properties. */}`"
                     data-part="editor"
                     :data-properties-open="propertiesOpen"
                     :data-composing="composing"
@@ -269,6 +272,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                     @click.capture="onPropertyAdd"
                     :special-code-block-map="codeBlockMap"
                     :internal-link-map="links"
+                    :fold-gutter="foldArrows"
                     :markdown="markdown"
                     :properties="properties"
                     context-menu-size="sm"

@@ -5,6 +5,7 @@ import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {SplitterGroup, SplitterPanel, SplitterResizeHandle} from "reka-ui";
 import {Routes} from "#shared/constants/app";
 import {fileNameFromPath} from "#shared/utils/fs/filenames";
+import {comeIn} from "#shared/plugin/motion";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {SETTINGS_READY_EVENT, SETTINGS_ROUTE_EVENT, SETTINGS_SCOPE_EVENT} from "~/composables/app/useAppSettings";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
@@ -81,6 +82,14 @@ const searchInput = () => list.value?.querySelector<HTMLInputElement>('[data-set
 const inputProps = computed(() => ({size: 'sm', variant: 'outline', 'aria-label': t('app.settings.search.placeholder')} as const))
 const heading = () => document.querySelector<HTMLElement>('[data-settings-heading]')
 
+/** Another page comes in from where its link is, seen from the last one's; a page inside another, from the side. */
+const from = ref('down')
+watch(() => $route.path, (now, was) => {
+    const paths = links.value.flat().flatMap(({to}) => typeof to === 'string' ? [to] : [])
+    const at = (path: string) => paths.findLastIndex(to => path === to || (to !== Routes.settings && path.startsWith(`${to}/`)))
+    from.value = at(now) !== at(was) ? at(now) < at(was) ? 'up' : 'down' : now.length < was.length ? 'left' : 'right'
+})
+
 /** Keep the same list, including the palette's query and highlighted result, behind a narrow detail. */
 let origin: {link: HTMLAnchorElement, viewport: HTMLElement, top: number} | undefined
 watch(narrow, compact => {
@@ -100,6 +109,12 @@ function openLink(event: MouseEvent) {
     settingsListVisible.value = false
     nextTick(() => heading()?.focus({preventScroll: true}))
 }
+
+// One slides over the other.
+watch(settingsListVisible, shown => {
+    const el = narrow.value && (shown ? list.value : document.getElementById('settings-content'))
+    if (el) comeIn(el, shown ? -1 : 1)
+}, {flush: 'post'})
 
 async function showList(search = false) {
     settingsListVisible.value = narrow.value
@@ -252,11 +267,11 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
                             <p class="py-3 text-xs text-muted text-center">{{ t('app.settings.search.noResults') }}</p>
                         </template>
                     </UCommandPalette>
-                    <div ref="nav" v-show="!searching" :class="['panel-scroll [--panel-gutter:-10px] flex-1 min-h-0 overflow-y-auto pb-8', navFade]" data-settings-nav>
+                    <div ref="nav" v-show="!searching" :class="['panel-scroll [--panel-gutter:-10px] flex-1 min-h-0 overflow-y-auto pb-8', navFade]" data-settings-nav data-marks>
                         <UNavigationMenu
                             :items="links"
                             :aria-label="t('app.settings.title')"
-                            :ui="{label: 'text-muted font-medium', linkLabel: 'whitespace-normal wrap-anywhere', link: 'py-2', separator: 'bg-transparent'}"
+                            :ui="{label: 'text-muted font-medium', linkLabel: 'whitespace-normal wrap-anywhere', link: 'py-2 rounded-md sliding-mark', separator: 'bg-transparent'}"
                             orientation="vertical"
                             tooltip
                             popover
@@ -274,6 +289,7 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
             <SplitterPanel
                 id="settings-content" v-show="!settingsListVisible" :order="1" :min-size="40"
                 class="min-h-0 min-w-0" :class="narrow && 'flex-1!'"
+                data-flow :data-flow-from="from"
                 :inert="!scope.loaded.value"
             >
                 <slot/>

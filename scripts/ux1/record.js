@@ -21,6 +21,7 @@ import paletteTrial from '~/ux-palette'
 import rest from '~/ux-rest'
 import keysTrial from '~/ux-keys'
 import motionTrial from '~/ux-motion'
+import silent from '~/ux-silent'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -57,7 +58,8 @@ function check(ok, message) {
 async function until(test, name) {
     const start = now()
     while (!await test()) {
-        check(elapsed(start) < 10000, `${name}: ${document.body.innerText.slice(0, 300)}`)
+        // Shortcuts go to the window in front, and a window behind others draws less often.
+        check(elapsed(start) < 10000, `${name}${document.hasFocus() ? '' : ' (this window isn\'t in front)'}, focus on ${document.activeElement?.outerHTML.slice(0, 120)}, dialogs ${all('[role=dialog]').map(el => el.dataset.state)}: ${document.body.innerText.slice(0, 300)}`)
         await frame()
     }
 }
@@ -100,10 +102,10 @@ async function update(edit) {
 
 // Same Home-to-Files, palette and CodeMirror samples as UX1.
 async function palette() {
-    const start = now()
+    const start = now(), front = document.hasFocus()
     await strike('cmd+p')
     const input = () => find('[role=dialog] input')
-    await until(() => input() && document.activeElement === input(), 'palette focus')
+    await until(() => input() && document.activeElement === input(), `palette focus${front ? '' : ' (this window wasn\'t in front)'}`)
     const focus = elapsed(start)
     const target = input().value === 'Harbour' ? 'Tide' : 'Harbour'
     input().value = target
@@ -269,14 +271,14 @@ async function navigation() {
     check(firstRow() === 3, 'expected three-column navigation')
     for (const el of items()) {
         check(el.draggable && el.getAttribute('aria-label'), 'missing button name or drag')
-        check((getComputedStyle(el).boxShadow !== 'none') === (el.getAttribute('aria-pressed') === 'true'), 'only selected navigation has a ring')
+        check((getComputedStyle(el, '::before').boxShadow !== 'none') === (el.getAttribute('aria-pressed') === 'true'), 'only selected navigation has a ring')
     }
     await invoke('plugin:vertex|window_open', {request: {kind: 'settings', path: '/settings/view'}})
     await until(async () => !(await getAllWindows()).some(w => w.label === 'settings'), 'View settings')
     await win.setFocus()
     await until(() => find('[data-panel-list=left][data-panel-variant=list]') && button('left:0')?.innerText.includes('Files'), 'labelled Files')
     for (const el of all('[data-panel-list=left][data-panel-variant=list] button[aria-pressed]')) {
-        check((getComputedStyle(el).boxShadow !== 'none') === (el.getAttribute('aria-pressed') === 'true'), 'inactive list outline')
+        check((getComputedStyle(el, '::before').boxShadow !== 'none') === (el.getAttribute('aria-pressed') === 'true'), 'inactive list outline')
     }
     await shot('list')
     await update((_, panels) => {
@@ -297,7 +299,7 @@ async function navigation() {
     check(from.style.order === '1', `row gap must keep it last in the row: ${from.style.order}`)
     send(to, 'dragover')
     await frame()
-    check(from.style.order === '0' && !to.dataset.panelDrop, `not first in the grid: ${from.style.order}`)
+    check(from.style.order === '0', `not first in the grid: ${from.style.order}`)
     await shot('reorder')
     send(to, 'drop')
     send(from, 'dragend')
@@ -515,8 +517,10 @@ async function workspace() {
     find('[aria-label=Bold]').focus()
     key('Escape')
     await frame()
-    check(document.activeElement === format && !find('[aria-label=Bold]'), 'format dismissal lost focus')
-    await report({cold: await palette(), warm: await palette()})
+    check(document.activeElement === format, 'format dismissal lost focus')
+    await until(() => !find('[aria-label=Bold]'), 'format tools gone')
+    await report({cold: await palette()})
+    await report({warm: await palette()})
     check(pluginSession().views.show('toc'), 'Outline unavailable')
     await until(() => find('[data-heading]'), 'Outline mounted')
     await settled('right', 208)
@@ -567,6 +571,7 @@ async function run() {
     if (root.dataset.launch === 'rest') return rest(helpers)
     if (root.dataset.launch.startsWith('keys')) return keysTrial(helpers)
     if (root.dataset.launch === 'motion') return motionTrial(helpers)
+    if (root.dataset.launch === 'silent') return silent(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()

@@ -19,7 +19,8 @@ async function studio(helpers) {
     const stage = () => find('[data-theme-stage]')
     const shown = name => stage().style.getPropertyValue(name).trim()
     const note = () => find('[data-theme-note]')?.innerText ?? ''
-    const card = id => find(`[data-theme-card=${id}]`)
+    // Not one on its way out.
+    const card = id => find(`[data-theme-card=${id}]:not([inert], [inert] *)`)
     const scope = '[data-settings-scope][role=combobox]'
     const option = (label) => all('[role=option]').find(el => !el.closest('[data-settings-search]') && el.textContent.trim() === label)
     async function focus(selector) {
@@ -53,10 +54,13 @@ async function studio(helpers) {
     const pick = async (id, name) => {
         await click(`[data-theme-select=${id}]`)
         await until(() => card(id)?.dataset.on === 'true' && note().includes(name), `pick ${id}`)
+        // The window fades over to its colours a frame later.
+        await pause(100)
     }
     const undo = async name => {
         await click('[data-theme-undo]')
         await until(() => note().includes(`Back to ${name}`), `undo to ${name}`)
+        await pause(100)
     }
     const point = (el, type) => el.dispatchEvent(new PointerEvent(type, {pointerType: 'mouse'}))
     const advanced = async () => {
@@ -95,6 +99,8 @@ async function studio(helpers) {
     await until(font, 'font list')
     font().click()
     await until(async () => (await read()).themeConfig.editorFont === 'Inter', 'font saved')
+    // It gives the focus back, which scrolls there.
+    await until(() => !font() && document.activeElement.closest('[data-settings-label="Reading font"]'), 'font list closed')
     await pick('manuscript', 'Manuscript is on, in every window.')
     const kept = await read(), preset = JSON.parse(kept.advancedThemeConfig.preset)
     check(note().includes('Your accent and fonts were kept.'), `line: ${note()}`)
@@ -336,7 +342,8 @@ async function studio(helpers) {
     await until(() => token('--ux-snippet') === '2' && !find('[data-save-snippets]'), 'enabled snippets')
     await click('[data-snippet] [data-down]')
     await click('[data-save-snippets]')
-    await until(() => token('--ux-snippet') === '1' && !find('[data-save-snippets]'), 'ordered snippets')
+    // While they're being saved, they can't be changed.
+    await until(() => token('--ux-snippet') === '1' && !find('[data-save-snippets]') && find('[data-theme-snippets] fieldset:enabled'), 'ordered snippets')
     await click('[data-snippet="1"] [role=switch]')
     await click('[data-save-snippets]')
     await until(() => token('--ux-snippet') === '2' && !find('[data-save-snippets]'), 'disabled snippet')

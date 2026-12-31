@@ -67,7 +67,7 @@ const FILLS = {select: fill, selectMenu: fill, inputMenu: fill, inputNumber: fil
                 <slot name="header-leading"/>
                 <h1 class="font-semibold text-highlighted select-none truncate focus:outline-none" tabindex="-1" data-settings-heading>{{ shownTitle }}</h1>
             </div>
-            <div class="flex items-center flex-wrap gap-2 min-h-8">
+            <div class="flex items-center flex-wrap gap-2 min-h-8" data-flow>
                 <span class="contents" :data-settings-header="`${id}-trailing`"/>
                 <slot name="header-trailing"/>
             </div>
@@ -75,7 +75,7 @@ const FILLS = {select: fill, selectMenu: fill, inputMenu: fill, inputNumber: fil
 
         <div class="relative min-h-0 flex-1">
         <UScrollArea ref="area" class="size-full" orientation="vertical">
-            <div class="mx-auto w-full min-w-0 max-w-3xl px-5 pt-1 pb-16">
+            <div class="mx-auto w-full min-w-0 max-w-3xl px-5 pt-1 pb-16" data-flow>
                 <UAlert
                     v-if="locked"
                     class="mb-4"

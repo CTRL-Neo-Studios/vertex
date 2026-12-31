@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
 import {setColumnSize, toDisplay} from "@type32/obsidian-bases-parser";
+import {useRowMotion} from "#shared/plugin/rows";
 import type {BaseViewProps} from "../api";
 import {bareId, fullId, useBaseContext} from "../lib/useBaseContext";
 import {useGroupFolds} from "../lib/useGroupFolds";
@@ -39,6 +40,9 @@ const layout = computed(() => layoutItems(ctx.result.value.groups, {
 // fits an unsized column (40–300px): its values', and for file and note properties also its header's (icon and label);
 // a formula's header doesn't count (observed: `num` stays 40px).
 const scroller = useTemplateRef<HTMLDivElement>('scroller')
+const moving = useRowMotion(() => scroller.value ?? undefined, () =>
+    [...scroller.value?.querySelectorAll<HTMLElement>('[data-row]') ?? []].map(el => [el.dataset.row!, el] as const))
+watch(layout, () => moving())
 const live = ref<{ id: string, width: number } | null>(null)
 let canvas: CanvasRenderingContext2D | null = null
 function measure(texts: string[]) {
@@ -255,7 +259,7 @@ function onKeydown(event: KeyboardEvent) {
     >
         <div :style="{width: `${totalWidth}px`, minWidth: '100%'}">
             <!-- As wide as the columns, so its line ends with them. -->
-            <div class="sticky top-0 z-20 flex w-fit bg-default border-b border-default" :style="{height: `${LINE_HEIGHT}px`}">
+            <div class="sticky top-0 z-20 flex w-fit bg-default border-b border-default" :style="{height: `${LINE_HEIGHT}px`}" data-flow>
                 <BasesTableHeader
                     v-for="id in columns"
                     :key="id"
@@ -270,6 +274,8 @@ function onKeydown(event: KeyboardEvent) {
                 <div
                     v-for="{item, top} in shown"
                     :key="item.kind === 'row' ? `r${item.index}:${layout.rows[item.index]!.path}` : `${item.kind}${item.groupIndex}`"
+                    :data-row="`${item.groupIndex} ${item.kind === 'row' ? layout.rows[item.index]!.path : item.kind}`"
+                    data-flow
                     class="absolute left-0 flex"
                     :style="{top: `${top}px`, height: `${item.kind === 'row' ? rowHeight : LINE_HEIGHT}px`, width: `${totalWidth}px`}"
                 >

@@ -5,6 +5,7 @@ import type {PanelList} from "#shared/utils/panelLayout";
 import type {PanelDrag} from "~/composables/utility/usePanelDrag";
 import {useScrollFade} from "~/composables/utility/useScrollFade";
 import {panelViews} from "~/utils/panelViews";
+import {slideMark} from "#shared/plugin/motion";
 
 /**
  * One list of panel view buttons: `grid` or `list` on the left, `list` in Settings, `pills` in a right or bottom
@@ -55,6 +56,15 @@ const tooltipSide = computed(() => props.variant === 'strip' ? (props.list === '
 const fullWidth = computed(() => props.variant === 'grid' || props.variant === 'list')
 
 const buttons = useTemplateRef<HTMLElement>('buttons')
+// One pane shows another view: its mark goes from that button to this. In a strip every pane has one.
+let marked: Element[] = []
+const pressed = () => [...buttons.value?.querySelectorAll('[aria-pressed=true]') ?? []]
+onMounted(() => { marked = pressed() })
+watch([() => props.active?.join(), () => props.open], () => {
+    const now = pressed(), fresh = now.filter(button => !marked.includes(button)), gone = marked.filter(button => !now.includes(button))
+    if (fresh.length === 1) slideMark(gone.length === 1 ? gone[0] : undefined, fresh[0]!)
+    marked = now
+}, {flush: 'post'})
 // Drawn again in the new order: the places the drag gave them are theirs now.
 onUpdated(() => { if (buttons.value) props.drag.settle(buttons.value) })
 const fade = useScrollFade(() => props.variant === 'pills' ? buttons.value : null, {axis: 'x'})
@@ -89,6 +99,7 @@ function scrollPills(event: WheelEvent) {
             @keydown.shift.f10.stop.prevent="openMenu"
             @keydown.context-menu.stop.prevent="openMenu"
             v-on="drag.listeners"
+            data-flow
             data-tauri-drag-region
         >
             <template v-for="s in slots" :key="s.index">
@@ -128,7 +139,7 @@ function scrollPills(event: WheelEvent) {
                         :aria-haspopup="!active ? 'menu' : undefined"
                         :block="fullWidth"
                         :ui="fullWidth ? { leadingIcon: 'size-4' } : undefined"
-                        :class="['panel-button shrink-0 select-none cursor-grab active:cursor-grabbing', {
+                        :class="['panel-button sliding-mark shrink-0 select-none cursor-grab active:cursor-grabbing', {
                             grid: 'min-w-0 h-(--vertex-control-height) p-0 rounded-lg',
                             list: 'group min-w-0 h-(--vertex-control-height) text-[0.8125rem] justify-start',
                             pills: 'size-7 justify-center',
@@ -158,16 +169,16 @@ function scrollPills(event: WheelEvent) {
 
 .panel-button {
     color: var(--vertex-hint);
-    transition: background-color var(--vertex-feedback), color var(--vertex-feedback), box-shadow var(--vertex-feedback);
+    transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
 }
 
 .panel-button[aria-pressed=true] {
     color: var(--ui-text-highlighted);
-    background-color: color-mix(in oklab, var(--ui-text-highlighted) 10%, transparent);
+    &::before { background-color: color-mix(in oklab, var(--ui-text-highlighted) 10%, transparent); }
 }
 
 /* The left side's main buttons are outlined when selected, by the user's choice; elsewhere a fill says it. */
-:is([data-panel-variant=grid], [data-panel-variant=list]) .panel-button[aria-pressed=true] {
+:is([data-panel-variant=grid], [data-panel-variant=list]) .panel-button[aria-pressed=true]::before {
     background-color: var(--ui-bg);
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 48%, var(--vertex-edge));
 }
@@ -179,18 +190,4 @@ function scrollPills(event: WheelEvent) {
     outline: 2px solid var(--ui-primary);
     outline-offset: -2px;
 }
-
-/* Paint the drop edge inside the target; adding a grid item would move the target under the pointer. */
-[data-panel-drop] { position: relative; }
-[data-panel-drop]::after {
-    content: '';
-    position: absolute;
-    pointer-events: none;
-    background: var(--ui-primary);
-    border-radius: 2px;
-}
-[data-panel-drop=left]::after { inset: 0 auto 0 0; width: 3px; }
-[data-panel-drop=right]::after { inset: 0 0 0 auto; width: 3px; }
-[data-panel-drop=top]::after { inset: 0 0 auto; height: 3px; }
-[data-panel-drop=bottom]::after { inset: auto 0 0; height: 3px; }
 </style>

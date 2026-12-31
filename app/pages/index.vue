@@ -82,7 +82,7 @@ function label(entry: RecentEntry) {
         </div>
         <!-- As in a workspace: what you open is a sheet on the ground. -->
         <div data-part="home-recents" class="m-(--vertex-inset) ms-0 flex min-h-0 flex-col rounded-(--vertex-sheet-radius) bg-default shadow-(--vertex-elevation)" data-tauri-drag-region>
-            <div ref="recents" :class="['flex min-h-0 flex-1 flex-col overflow-auto px-3 py-4', recentsFade]" data-tauri-drag-region>
+            <div ref="recents" :class="['flex min-h-0 flex-1 flex-col overflow-auto px-3 py-4', recentsFade]" data-flow data-tauri-drag-region>
                 <UAlert
                     v-if="sessionsError" role="alert" color="error" variant="soft"
                     :title="t('app.home.recentsFailed')" :description="sessionsError"

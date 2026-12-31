@@ -59,7 +59,7 @@
     "@lezer/markdown": "^1.8.3",
     "@nuxt/ui": "^4.13.3",
     "@tailwindcss/vite": "^4.3.5",
-    "@type32/codemirror-rich-obsidian-editor": "^0.5.4",
+    "@type32/codemirror-rich-obsidian-editor": "^0.5.5",
     "@type32/obsidian-bases-parser": "^0.5.1",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.48"

@@ -5,7 +5,6 @@
       "chats": "Chats",
       "chat": "Chat",
       "untitled": "Untitled",
-      "searchChats": "Search chat titles and messages…",
       "copy": "Copy",
       "copied": "Copied to the clipboard.",
       "thinking": "Thinking…",
@@ -64,8 +63,6 @@
       "actions": "Chat actions",
       "saveFailed": "This chat couldn't be saved",
       "retrySave": "Retry",
-      "searchTitles": "Chats",
-      "searchMessages": "In messages",
       "changePassword": "Change password…",
       "toolsUnsupported": {
         "title": "This model can't use tools",
