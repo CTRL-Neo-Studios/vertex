@@ -127,7 +127,6 @@ const status = computed(() => {
     <UModal
         v-model:open="open"
         :title="t('plugins.palette.search')"
-        :transition="false"
         :ui="{
             overlay: 'bg-black/18',
             content: 'top-[min(92px,12dvh)] sm:max-h-none translate-y-0 max-w-[620px] rounded-none bg-transparent shadow-none ring-0 divide-y-0 overflow-visible',
@@ -138,7 +137,7 @@ const status = computed(() => {
                 <div class="flex h-14 items-center gap-3 px-4.5">
                     <UIcon
                         :name="searching && waited ? 'i-lucide-loader-circle' : 'i-lucide-search'"
-                        :class="['size-4 shrink-0 text-muted', searching && waited && 'motion-safe:animate-spin']"
+                        :class="['size-4 shrink-0 text-muted', searching && waited && 'animate-spin']"
                     />
                     <input
                         ref="input"

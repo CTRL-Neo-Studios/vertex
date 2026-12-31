@@ -86,7 +86,8 @@ export async function themes({all, part, find, until, editor, check, update, rep
     const rail = side => workspace.dataset.rail === side && part('tabs')?.dataset.orientation === 'vertical'
     const row = () => !workspace.hasAttribute('data-rail') && part('tabs')?.dataset.orientation === 'horizontal'
     const apply = data => update(settings => { settings.advancedThemeConfig.preset = JSON.stringify(data) })
-    function intact() {
+    async function intact() {
+        await until(() => !workspace.hasAttribute('data-moving'), 'panels at rest')
         check(editor() === view && tabs.active() === note && JSON.stringify(tabs.list()) === order, 'theme replaced document or reordered tabs')
         check(find('[data-witness]') === witness && canvas.isConnected && globalThis.ux2Activity.peak === 1, 'theme remounted plugin')
         for (const name of ['tabs', 'tab-list', 'tabs-menu', 'workspace-switcher', 'editor']) {
@@ -96,7 +97,7 @@ export async function themes({all, part, find, until, editor, check, update, rep
     }
     await size(1440, 900)
     await until(() => row() && reachable(active()), 'stock tabs')
-    intact()
+    await intact()
     const at = original.toString().indexOf('watching')
     view.focus()
     view.dispatch({changes: {from: at, insert: 'still '}, userEvent: 'input.type', selection: {anchor: at, head: at + 5},
@@ -112,7 +113,7 @@ export async function themes({all, part, find, until, editor, check, update, rep
     }
     await apply(dark)
     await until(() => rail('left') && reachable(active()) && root.classList.contains('dark') && pixel() === '82,220,182,255', 'dark rail and canvas')
-    intact()
+    await intact()
     const tab = active().closest('[data-part=tab]')
     check(tab.dataset.dirty === 'true' && tab.querySelector('[data-part=tab-status]')?.offsetWidth && tab.querySelector('[data-part=tab-parent]')?.textContent === 'Drafts', 'pending two-line tab')
     check(view.state.doc.eq(doc) && view.state.selection.eq(selection) && document.activeElement === view.contentDOM, 'lost selection or focus on rail switch')
@@ -153,7 +154,7 @@ export async function themes({all, part, find, until, editor, check, update, rep
     await until(() => JSON.stringify(tabs.list()) === order, 'restore rail drag order')
     await apply({...dark, palette: {...dark.palette, mode: 'light'}, layout: {...dark.layout, navigation: {...dark.layout.navigation, side: 'right'}}})
     await until(() => rail('right') && pixel() === '19,118,84,255' && reachable(active()), 'light right rail')
-    intact()
+    await intact()
     await until(() => !find('.cm-selection-toolbar'), 'toolbar dismissed before rail navigation')
     await shot('rail-light')
     await size(720, 480)
@@ -161,23 +162,23 @@ export async function themes({all, part, find, until, editor, check, update, rep
     await until(() => row() && document.activeElement.ariaLabel === 'North Harbour.md' && reachable(document.activeElement), 'compact keyboard focus')
     key('Home')
     await until(() => document.activeElement === active() && reachable(active()), 'compact active tab')
-    intact()
+    await intact()
     await shot('rail-compact')
     await size(1440, 900)
     await until(() => rail('right') && document.activeElement === active() && reachable(active()), 'rail after resize')
     await size(720, 480)
     await until(() => row() && reachable(active()), 'compact fallback')
-    intact()
+    await intact()
     await size(1440, 900)
     await until(() => rail('right') && reachable(active()), 'return to rail')
     await apply(stockPreset)
     await until(() => row() && pixel() === initial && token('--ui-primary') === accent && reachable(active()), 'plugin appearance restored')
-    intact()
+    await intact()
     check(!getComputedStyle(view.contentDOM).fontFamily.includes('Georgia') && token('--code-keyword') !== '#ecab74' && token('--vertex-inset') === '9px', 'stale theme values')
     await openSettings(invoke)
     await until(finished, 'verified Theme settings')
     await until(() => rail('left') && reachable(active()) && token('--vertex-sheet-radius') === '8px', 'rail via Settings')
-    intact()
+    await intact()
     await shot('rail')
     const saved = await stateClient.getSettings()
     const {previous, preset, own, ...untouched} = saved.advancedThemeConfig
@@ -185,7 +186,7 @@ export async function themes({all, part, find, until, editor, check, update, rep
     check(JSON.stringify({...untouched, preset:settings.advancedThemeConfig.preset}) === JSON.stringify(settings.advancedThemeConfig), 'switch changed other appearance settings')
     await update(next => { next.advancedThemeConfig = settings.advancedThemeConfig })
     await until(() => row() && reachable(active()), 'return to personal theme')
-    intact()
+    await intact()
     const after = await stateClient.getSettings()
     check(JSON.stringify(after) === JSON.stringify(settings), 'switch altered personal configuration')
     check(part('left').offsetWidth === 192 && part('right').offsetWidth === 272, 'rail changed sidebar widths')

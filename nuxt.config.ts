@@ -13,6 +13,22 @@ const EDITOR = '@type32/codemirror-rich-obsidian-editor'
  */
 const NUXT_UI_COMPOSABLES = '@nuxt/ui/composables'
 
+/**
+ * The system's Reduce Motion is ignored, on the user's request, in every stylesheet: Vertex's, Nuxt UI's (whose
+ * keyframes and `motion-reduce:` classes follow it) and the packages'.
+ */
+const alwaysMoves = {
+    postcssPlugin: 'vertex-always-moves',
+    AtRule: {
+        media(rule: {params: string}) {
+            if (!rule.params.includes('prefers-reduced-motion')) return
+            rule.params = rule.params
+                .replace(/\(prefers-reduced-motion:\s*reduce\)/g, '(width < 0px)')
+                .replace(/\(prefers-reduced-motion:\s*no-preference\)/g, '(width >= 0px)')
+        },
+    },
+}
+
 export default defineNuxtConfig({
     devtools: {enabled: true},
     $production: {devtools: {enabled: false}},
@@ -98,6 +114,7 @@ export default defineNuxtConfig({
         // Additional environment variables can be found at
         // https://v2.tauri.app/reference/environment-variables/
         envPrefix: ["VITE_", "TAURI_"],
+        css: {postcss: {plugins: [alwaysMoves]}},
         server: {
             // Tauri requires a consistent port
             strictPort: true,

@@ -71,12 +71,6 @@
     .theme-safety { font-size: 1rem; font-weight: 400; line-height: 1.5; }
 }
 
-/* Reduced motion goes straight to the result. `data-reduce` is the recorder's: it can't change the system's setting. */
-@media (prefers-reduced-motion: reduce) {
-    :root { --vertex-feedback: 0ms !important; --vertex-pane-enter: 0ms !important; --vertex-pane-exit: 0ms !important; }
-}
-:root[data-reduce] { --vertex-feedback: 0ms !important; --vertex-pane-enter: 0ms !important; --vertex-pane-exit: 0ms !important; }
-
 [data-part=workspace] {
     --strip: 0px;
     --lights: 0px;
@@ -87,6 +81,22 @@
     --desk-min: 240px;
     --side-limit: calc(100vw - 2 * var(--strip) - var(--desk-min));
     background: var(--ui-bg);
+
+    /* The ground around the page, over the window's own colour, so that it comes and goes by its opacity. A strip has
+       both: a side slides under it. */
+    &::before, & > [data-strip-side]::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: var(--vertex-ground);
+        opacity: 0;
+        transition: opacity var(--vertex-pane-exit) var(--vertex-pane-ease);
+    }
+    &:is([data-left=true], [data-right=true], [data-bottom=true]) {
+        &::before, & > [data-strip-side]::before { opacity: 1; transition-duration: var(--vertex-pane-enter); }
+    }
+    & > [data-strip-side] { position: relative; background: var(--ui-bg); }
 
     &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); --grip: 40px; }
     &[data-strip=true] { --strip: 2.75rem; --toggle: 0px; }
@@ -113,17 +123,17 @@
         outline-offset: -2px;
     }
 
-    /* Only the outer clip changes during a reveal. The plugin and its splitter keep their saved measure. */
+    /* Closed, one lies outside the window at its full width and takes no room, for as long as it still shows. */
     & > :is([data-part=left], [data-part=right]) {
         --side-width: min(var(--width), max(192px, var(--side-limit)));
         width: var(--side-width);
         min-width: 0;
         overflow: clip;
-        &[data-open=false] { width: 0; }
         & > [data-slot=body], & > [data-slot=header] > * { width: var(--side-width); flex-shrink: 0; }
     }
+    & > [data-part=left][data-open=false] { margin-left: calc(-1 * var(--side-width)); }
+    & > [data-part=right][data-open=false] { margin-right: calc(-1 * var(--side-width)); }
     & > [data-part=left] {
-        align-items: flex-end;
         & > [data-slot=header] > * { padding-left: var(--header-start); }
         & > [data-slot=header] > * > [data-slot=center] { container-type: inline-size; }
         & > [data-slot=header] button { padding-inline: 4px; gap: 5px; }
@@ -131,10 +141,7 @@
             & [data-workspace-name] { display: none; }
         }
     }
-    & > [data-part=right] {
-        align-items: flex-start;
-        & > [data-slot=header] > * { padding-right: calc(8px + var(--toggle)); }
-    }
+    & > [data-part=right] > [data-slot=header] > * { padding-right: calc(8px + var(--toggle)); }
     & [data-part=bottom][data-open=false] { max-height: 0; }
     & [role=separator][inert] { visibility: hidden; }
     & [data-part=desk] > [data-slot=body] { background: var(--ui-bg); }
@@ -144,13 +151,45 @@
         & [data-part=sheet] { background: var(--ui-bg); }
     }
     &:is([data-left=true], [data-right=true], [data-bottom=true]) {
-        background: var(--vertex-ground);
         & [data-part=desk] { padding: 0 var(--vertex-inset) var(--vertex-inset); }
         & [data-part=desk] > [data-slot=body], &[data-bottom] [data-part=sheet] {
             border-radius: var(--vertex-sheet-radius);
             box-shadow: var(--vertex-elevation);
         }
         &[data-bottom] [data-part=desk] > [data-slot=body] { box-shadow: none; }
+    }
+    /* While panels open or close (`usePanelMotion`, which names them). The page has its last size already and slides
+       there over `back`, which draws its surface and where it's cut off; the panels slide over both. */
+    & [data-part=back] {
+        display: none;
+        position: absolute;
+        inset: 0;
+        transform-origin: 0 0;
+        border-radius: var(--vertex-sheet-radius);
+        background: var(--ui-bg);
+        box-shadow: var(--vertex-elevation);
+    }
+    &[data-moving] {
+        & [data-part=back] { display: block; }
+        & [data-part=desk] > [data-slot=body], & [data-part=sheet] {
+            overflow: visible !important;
+            min-height: 0;
+            background: none !important;
+            box-shadow: none !important;
+        }
+        & > :is([data-part=left], [data-part=right]) { z-index: 1; overflow: visible; background: var(--vertex-ground); }
+    }
+    &[data-moving~=bottom] {
+        & [data-part=sheet] { flex: 1 0 100% !important; }
+        & [data-part=bottom] {
+            position: absolute;
+            z-index: 30;
+            inset: auto 0 0;
+            height: var(--reveal-height);
+            max-height: none;
+            background: var(--vertex-ground);
+            &[data-open=false] { transform: translateY(100%); }
+        }
     }
     /* Move navigation with tracks, not a second page or a reparented viewer. */
     & [data-part=desk] {

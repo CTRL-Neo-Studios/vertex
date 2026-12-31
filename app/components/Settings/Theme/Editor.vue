@@ -122,7 +122,7 @@ const numbers = computed(() => {
             </SettingsRow>
         </SettingsSection>
 
-        <SettingsSection :title="text('motion')" :description="text('reduced')" data-design-section="motion">
+        <SettingsSection :title="text('motion')" :description="text('still')" data-design-section="motion">
             <SettingsRow v-for="row in numbers.motion" :key="row.path" :label="text(row.key)">
                 <SettingsThemeNumber v-bind="row" :label="text(row.key)" @change="change(row.path, $event)"/>
             </SettingsRow>

@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). [UX15's replan](#7-ux15-motion-pass) is built too, [with its timings](#16-ux15-results-and-limits-30-dec-2026); you tried it and it feels much better. Now: UX9.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. Now: [UX16, motion](#7-ux16-motion). Its smooth base (UX16.0) is [built](#17-ux160-results-30-dec-2026) and waits for you to try it. UX9 waits for UX16.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -129,110 +129,146 @@ additions, from the palettes you showed on 29 Dec (ompi's and Raycast's), are in
 **Later, not scheduled: Writer's Tools.** It already is its own core plugin and supplies the word count, but its panel is a stub: "Analyze text" does nothing.
 To design as its own plan: what a writer wants to see about a text (repetition, sentence length, dialogue share, pace). Its word count is a good first widget.
 
-## 7. UX15: Motion pass
+## 7. UX16: Motion
 
-Replanned, agreed and built 30 Dec 2026. The [first study](assets/ux15/study.html) and both versions built from it are rejected: too slow, too noticeable.
+Written 30 Dec 2026. Status: agreed; [UX16.0 is built](#17-ux160-results-30-dec-2026), for you to try before the rest. Replaces UX15, whose rule "at once, unless it opens" was wrong.
 
-**What you do shows its result at once. Only what you open makes room, in 80 ms, and only what you hold moves with your hand.**
-
-**Your two rules, for Vertex and for every theme:**
-
-1. **Never at a constant speed.** What moves starts fast and slows down. Themes can't choose constant speed any more.
-2. **Never longer than 300 ms.** That's the most a theme can ask for; it was 400. Vertex's own stays at 80.
-
-Neither is about a spinner, which says that work goes on, or a tick that just stands there.
+**Whatever you do in Vertex moves: quickly, smoothly, both ways. Nothing just appears, disappears or jumps.**
 
 ### What was found
 
-Timed in the built app on this Mac (60 frames a second), from the click until nothing on screen changes any more. Median of 3 runs.
-"Replanned" is the same app with the times below set by hand, so it can be reached.
+| You saw | Cause |
+| --- | --- |
+| Nuxt UI's own animations are gone | My doing. One block in `main.css` sets `animation: none` on every menu, dialog, popover and tooltip, and stops every closing animation. Another line takes the time of switches, arrows, tabs and hover colours to 0. Both apply to plugins too |
+| Closing, tab switching and views just toggle | Also mine: closing takes 0 ms. Switching a tab or a view swaps one for the other, and never had motion |
+| It looks like 30 frames a second | Three causes. Your screen draws 120 a second, but WebKit keeps pages near 60 (its setting `PreferPageRenderingUpdatesNear60FPS`, on by default). Sidebars and the bottom panel change their width or height, so the page is laid out again for every frame. And 80 ms is only 5 frames at 60 |
+| Scrolling from the table of contents jumps | It was never animated |
+| I kept missing things | My test failed only on what moved too long. It couldn't see what doesn't move at all |
 
-| Action | Second version, ms | Replanned, ms |
+Low Power Mode is off and Reduce Motion isn't set on this Mac, so neither is the cause. Measuring found [two more causes](#17-ux160-results-30-dec-2026).
+
+### The rules
+
+1. **Everything you cause moves.** An exception needs a reason in the list below.
+2. **Both ways.** What opens with motion closes with it. Pressed again halfway, it turns around from where it is.
+3. **Never at constant speed, never over 300 ms.** Yours, unchanged.
+4. **Smooth.** Only position, size by scaling, and opacity change while something moves. Nothing is laid out for each frame.
+5. **Reduce Motion is ignored,** everywhere, Nuxt UI's parts and the Now Playing line included. A theme can still set every time to 0.
+6. **It never makes you wait.** Clicks and keys work while something moves, and typing moves nothing.
+
+| Kind | In, ms | Out, ms |
 | --- | --- | --- |
-| Settings: another page | 360 | 38 |
-| Go to a tab, long note | 312 | 85 |
-| Close a tab | 187 | 89 |
-| Open a file | 170 | 79 |
-| Day or night | 167 | 42 |
-| Go to a tab | 153 | 87 |
-| Reading mode | 136 | 65 |
-| Fold a section | 119 | 19 |
-| Open Properties | 116 | 102 |
-| Unfold a section | 101 | 86 |
-| Open a sidebar | 97 | 88 |
-| Open a folder | 94 | 78 |
-| Close a menu, a dialog, a sidebar or a folder | 85 | 19 |
-| Open a dialog | 85 | 33 |
-| Open a menu | 72 | 41 |
+| Colours: hover, pressed, selected | 120 | 120 |
+| Menus, tooltips, popovers (Nuxt UI's own) | 100 | 100 |
+| Dialogs, switches, arrows, accordions, messages (Nuxt UI's own) | 200 | 200 |
+| Sides, sections, folders, views, tabs, rows | 220 | 180 |
+| Scrolling to a place | up to 300 | |
 
-- **The app is already fast; the motion was the wait.** Without any, most actions are finished in 14 to 52 ms, 1 to 3 frames.
-- **Colours were the slowest, and I missed them twice.** Every button, link and row fades its colour for 150 ms: Tailwind's default. My shorter time was set,
-  but the editor package brings a second copy of Tailwind that sets 150 ms again after it. So it ignored the theme, and reduced motion too.
-- Where one such element lies in another, the fades run one after the other. That is probably why Settings and the long note take 300 ms and more.
-- Inside notes, the callout's arrow turns for 300 ms and the editor's small buttons fade for 200 ms. That's written in the editor package, where I hadn't looked.
-- I checked the times I had written, not the time you wait. And they started from a studio guideline of 140–240 ms: far too long for something you do all day.
+### Everything that gets motion
 
-### The test every movement has to pass
+**★ is what you pointed out.** The rest I found by going through the list of all components and what shows or hides in them. I haven't opened every one, so UX16.1 searches the running app for what's still missing.
 
-From the two guides you sent:
+**The window**
 
-| Principle | What it means here |
+| What | Motion |
 | --- | --- |
-| Motion must orient, confirm, or show what changed ([Figma](https://help.figma.com/hc/en-us/articles/41237382040983-Motion-design-fundamentals-Why-motion-matters)). It is behaviour, not ornament ([Toptal](https://www.toptal.com/designers/ux/motion-design-principles)) | If you'd understand the result without it, it goes |
-| After a click you have to pause and watch; under your hand the answer is immediate (Toptal: real-time or not) | Dragging moves. A click shows its result |
-| Working motion is quicker than expressive motion ([Figma](https://help.figma.com/hc/en-us/articles/41238756222615-Motion-design-fundamentals-Timing)) | One time for everything: 80 ms, 5 frames |
-| What arrives starts fast and slows down ([Figma](https://help.figma.com/hc/en-us/articles/41238219562007-Motion-design-fundamentals-Easing)) | The sidebar's curve stays: about two thirds of the way after the first frame |
+| ★ Left and right sidebar, showing and hiding | Slides, and the page makes room with it |
+| Bottom panel, showing and hiding | The same, from below |
+| ★ Views in the left sidebar, top row: Files, Chats, Git, Navigator | The outline slides to the new button. The view comes in from that side |
+| ★ Views in the right sidebar and the bottom panel | The same |
+| A second pane in a side, added or closed | Opens and closes like a section |
+| A chat dragged to a side; a view opened as a tab | Lands where it was dropped; comes in |
+| Panel buttons dragged to another side | Make room there too, instead of a line |
+| Narrow window: Settings' list and page | One slides over the other |
 
-Staggering, overshoot, zoom, parallax and depth are left out: they're for presenting something, not for working in it.
-Figma also wants motion to be noticed. You don't, and that wins.
+**Tabs**
 
-### What moves, and what doesn't
-
-| Surface | What happens |
+| What | Motion |
 | --- | --- |
-| Opening a sidebar, the bottom panel, a folder, a folded section or Properties | What's beside or below makes room, 80 ms. New things come from somewhere, so you keep your place |
-| Closing any of them | At once. There is nothing left to follow |
-| Dragging a tab or a panel button | The others part, 80 ms. Dropped, it's simply there |
-| Resizing | Follows your hand, as today |
-| Tabs: go to, open, close | At once |
-| Menus, dialogs, palette, tooltips, tab switcher | At once, both ways |
-| Colours: hover, pressed, selected, switches, arrows that turn | At once |
-| Reading mode, panel views, Settings pages, theme, day and night | At once |
-| Files dropped in a folder | At once. They are selected, which shows where they went |
-| Messages in the corner | Come in within 80 ms, leave at once. You didn't cause them, so they may catch your eye |
-| Loading | Keeps turning. It is the only thing that says work goes on |
-| Saved and copied | A still tick on the thing itself for about a second, no movement |
-| The line a search takes you to | Lit for half a second. The one thing meant to be noticed |
+| ★ Going to a tab, by click, keys or Ctrl+Tab | The highlight slides to it. The note comes in |
+| Opening, closing, reordering, dropping | The others make room or close up |
+| Unsaved dot, saved tick, close button | Fade and grow in |
+| Tab switcher (Ctrl+Tab) | Comes in and goes; its highlight slides |
 
-Interrupted halfway, closing wins at once. Reduced motion shows every result at once, colours included. Typing never moves anything by itself.
+**A note**
 
-### How
+| What | Motion |
+| --- | --- |
+| ★ Note properties | Unfold and fold |
+| A property added, removed or moved | The rows make room |
+| ★ Formatting tools behind T | Slide out of the button, and back |
+| ★ Table of contents, and the lines beside a note | The note scrolls there. The mark slides to the heading |
+| Folding headings, lists and code; callouts, also inside each other | Both ways |
+| Reading mode | The marks fade, the text stays in place |
+| Links, search results and "Go to line" | Scroll there, then light the line |
+| Slash menu, link list, selection toolbar | As menus |
+| Status bar and path shown on hover; a failed save's message | Slide in and out |
+
+**Files and lists**
+
+| What | Motion |
+| --- | --- |
+| ★ Folders, opening and closing | Both ways; the arrow turns |
+| Files created, deleted, renamed, moved, dropped | Rows make room or close up |
+| Going to the open file | The list scrolls there |
+| Folder trees when attaching or choosing a place | As Files |
+| Chats and their folders; Links' groups | As Files |
+| Git: staging a file, a commit's details, history | The row travels to the other group; details unfold |
+
+**Chat, Settings, Bases, palette, Home**
+
+| What | Motion |
+| --- | --- |
+| A message sent, a reply starting, scrolling to the latest | Come in from below; scroll |
+| Thinking, tool calls, question cards, attachments, editing a message | Unfold; chips come and go |
+| Pictures in replies | Zoom again, within 300 ms |
+| Settings: changing page, search results, the nine fold-out blocks | Page comes in; blocks unfold |
+| Settings: Reset, Undo, shortcut answers, unsaved bars | Unfold in the row |
+| Snippets and tab parts moved up or down; models and providers added or removed | Rows trade places |
+| Picking a theme, day and night | Colours fade over |
+| Bases: groups, filter rows, layout, search field, a menu's inner pages | Unfold; inner pages slide sideways |
+| Bases: cards, columns and filter rows being dragged | The others make room |
+| Palette: opening, closing, the kinds, the selected row, looking inside a note | Comes in; highlights slide; inside a note slides sideways |
+| Home: recent list, opening a workspace | Rows close up; the workspace comes in |
+
+**Nuxt UI, back as it was:** 31 dialogs, 20 popovers, 63 tooltips, 25 menus, 34 dropdown lists, 23 switches, checkboxes, radio buttons, buttons, accordions and corner messages. Also in plugins.
+
+**Without motion, on purpose:** text you type or a reply being written; the results that change with each letter you type; sorting or filtering more rows than fit the window (those on screen fade); resizing by hand, which follows you; panning and zooming in boards, workflows and maps, which belongs to those packages.
+
+### Parts
 
 | Part | What is done |
 | --- | --- |
-| UX15.1 At once | Tailwind's default becomes 0 where no second copy can undo it. Nuxt UI's own 200 ms parts, menus and dialogs too. Everything that made closing, tabs, dropped files and reversing move is deleted |
-| UX15.2 Opening and dragging | What remains takes 80 ms from the theme's `enter`. `feedback` and `exit` become 0 in Vertex, Manuscript and Technical. A theme can still set its own, up to 300 ms |
-| UX15.3 The editor package | Its arrow and buttons change at once, since 0.5.4. Vertex has [dropped its own copies](Package%20Issues.md) of the styles that moved there |
+| UX16.0 A smooth base | Measure frames while things move, in the development app too. Lift WebKit's 60 cap. Delete my block that switched Nuxt UI off. Ignore Reduce Motion. Sidebars and the bottom panel slide without laying out the page for each frame. **Then you try it, before I go on** |
+| UX16.1 Finding the rest | A test presses every control on every screen and lists each change that happened without motion. What it finds is added to the tables above |
+| UX16.2 Window and tabs | Views, tabs, panes, docking, the sliding highlight |
+| UX16.3 Notes | Properties, formatting tools, folds, reading mode, scrolling to a place |
+| UX16.4 Files and lists | Both ways, rows coming, going and moving, Git, Chats |
+| UX16.5 The other places | Chat, Settings, Bases, palette, Home |
+| UX16.6 Plugins | The same ready-made pieces for plugin authors. Navigator and Tasks use them, in their own projects |
+
+**How:** five shared pieces instead of one solution per place: something that unfolds, content that is swapped, rows in a list, a highlight that slides, and scrolling to a place. The unfolding both ways that I deleted comes back from `0f9d14e`.
 
 ### Decisions
 
 | ID | Proposed | The other way, and why not |
 | --- | --- | --- |
-| UX15.D1 | Opening moves for 80 ms | Nothing at all moves on a click, 14–52 ms. The calmest, but text and rows jump when a sidebar or folder opens. One number in the theme, so you can compare both in the app |
-| UX15.D2 | Closing is at once | Closing moves as well. Looks more even, but every closing takes 4 times as long for something you're done with |
-| UX15.D3 | Manuscript and Technical get the same times | They keep slower or quicker ones as part of their character. Then changing theme brings the slowness back |
-| UX15.D4 | I change the editor package, you publish it | Override it from Vertex. Works today, but has to be kept in step with the package's inner parts |
+| UX16.D1 | The times above | One time for everything. Simpler, but a tooltip at 220 ms feels slow and a sidebar at 100 ms looks like a jump |
+| UX16.D2 | Lift the 60 cap with WebKit's own private setting, on macOS only | Leave it at 60. Uses less battery while things move, but looks half as smooth on your screen. Apple can remove the setting; then it's 60 again and nothing breaks. Vertex already uses private macOS features |
+| UX16.D3 | When a tab or view changes, only the new one moves | Move both. Prettier, but both notes would have to be drawn at once, which makes switching slower |
+| UX16.D4 | Scrolling far: jump to just before the place, scroll the last bit | Scroll all the way. In a long note, 300 ms of that is a blur |
+| UX16.D5 | Reduce Motion is ignored, as you asked | Follow it. People who get dizzy from motion would then be spared; now they need a theme with times of 0 |
 
 ### Checks
 
-- **The wait is timed, not my own numbers.** `--motion` times each action above from click to still. It fails over 120 ms for what opens (80 and two frames; Properties is the closest) and, for the rest, if anything still runs in the next frame.
-- **Nothing hides.** On every screen, menu, dialog and Settings page, each element is asked how long it would take to change. Anything that isn't in the table above fails. This would have caught the 150 ms and the callout.
-- Whatever still moves must not do so at a constant speed.
-- Typing, scrolling and 10,000 rows keep their times.
-- **You try it in the app, not in a mockup.** The study looked fine and the app didn't.
+| Part | Done when |
+| --- | --- |
+| UX16.0 | Each sidebar movement shows its frames: how many, and the longest gap. No gap over 17 ms in the finished app; the development app's numbers stand beside it. Every kind of Nuxt UI part moves again. You say it's smooth |
+| UX16.1 to UX16.5 | The test that presses everything finds no change without motion, except those listed above. Each movement goes both ways, starts from where things were, turns around halfway, isn't linear and ends within 300 ms |
+| Always | Typing, scrolling and 10,000 files keep their times. The test runs with Reduce Motion set and finds the same motion |
 
-What remains without motion, up to about 90 ms when changing tabs, is the note being drawn, not motion.
-Making that faster belongs in the [Performance Plan](Performance%20Plan.md).
+**Risk:** these times are close to the first version you called too slow. That one also faded colours one after another, up to 360 ms, which I think is what felt slow. That's why you try UX16.0 first: all times sit in one place and can be changed in a minute.
+**Risk:** switching tabs takes 90 to 120 ms before the note is drawn. The highlight moves at once, so the click is answered while the note is being drawn.
 
 ## 8. Decisions
 
@@ -248,7 +284,7 @@ Making that faster belongs in the [Performance Plan](Performance%20Plan.md).
 
 ## 9. Order and checks
 
-UX11 → UX12 → UX13 → UX8 → UX14 → UX7 → UX15 → UX9 → UX10. Each phase ends with captures beside the original (`f40c043`), today's and the mockup, and **isn't done until you have looked at it.**
+UX11 → UX12 → UX13 → UX8 → UX14 → UX7 → UX16 → UX9 → UX10. Each phase ends with captures beside the original (`f40c043`), today's and the mockup, and **isn't done until you have looked at it.**
 They are taken in the condition you work in: night, violet, many tabs, a deep tree with long names, system scrollbars always on. Then day.
 
 | Phase | Done when |
@@ -257,7 +293,7 @@ They are taken in the condition you work in: night, violet, many tabs, a deep tr
 | UX12 | No line between regions with every arrangement in section 4. Typing, sidebar motion and opening 10,000 notes stay within 10% of UX3's figures. Text over both backgrounds has 4.5:1 contrast in the three official themes |
 | UX13 | Every settings page, including Navigator's, matches the mockup's parts at 1240, 900 and 600 px. UX5's and UX6's recorded flows still pass |
 | UX14 | A list of every remaining line in the app, each with the reason it stays. You strike out any you disagree with |
-| UX15 | From click to still takes at most 120 ms for what opens, and nothing else runs after the first frame. Nothing moves at a constant speed. No element on any screen has a time that isn't in section 7's table. Reduced motion shows the same result at once, and typing and scrolling keep their timings. You have tried it in the app |
+| UX16 | [Section 7's checks](#7-ux16-motion) pass and you have tried it in the app |
 
 **Risk:** a fade over the note could slow scrolling, or hide the caret at the edge. Scrolling a long note is timed with and
 without it, and the caret must stay clear of both ends while typing and searching. If the blur costs frames, the gradient stays and the blur goes.
@@ -462,6 +498,8 @@ A plugin you turn off runs until you restart Vertex, and so do its keys.
 
 ## 16. UX15: results and limits (30 Dec 2026)
 
+**Withdrawn.** It removed motion instead of making it quick. [UX16](#7-ux16-motion) replaces it. The timings below are what the app does until then.
+
 From the click until nothing on screen changes any more, in ms. Median of 3, at 60 frames a second, with scripted clicks.
 
 | Action | Second version | Now | Now, development build |
@@ -497,7 +535,34 @@ the kind you pick; that's in [its own package](Package%20Issues.md). The map kee
 
 [Smoke case 183](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --motion`. Its windows open on your desktop, at normal speed.
 
-## 17. Left out
+## 17. UX16.0: results (30 Dec 2026)
+
+**Two causes the plan didn't know,** both found by measuring:
+
+- **Movements were over before the first picture.** An animation's clock starts when it's made, but drawing a menu takes 40 to 80 ms. A menu's 100 ms movement was about half over in time, and nearly there in distance, when you first saw it. That was so for every Nuxt UI part and for the sidebars. Every movement now starts in the first picture there is.
+- **Opening Properties never moved.** It began, and one frame later my own code ended it, because the editor had measured its lines again. My test held the movement still to look at it, so it didn't notice. It now goes on, and the test watches it in real time.
+
+| Movement | Frames a second, before | Now | Longest frame, before | Now |
+| --- | --- | --- | --- | --- |
+| Left sidebar, closing and opening | 60 | 120 | 33 to 49 ms | 11 to 14 ms |
+| Right sidebar, closing and opening | 60 | 120 | 24 to 48 ms | 11 ms |
+| Bottom panel, closing and opening | 60 | 120 | 19 to 40 ms | 11 ms |
+
+Built app, 1240 × 800, three rounds, on this Mac's 120 Hz screen. The development app is the same but for its longest frame, 16 ms.
+
+- **Nuxt UI is back:** menus, right-click menus, dialogs, the palette, tooltips, dropdown lists, switches, messages with their countdown, and enlarging a picture in a chat's reply. Colours take 120 ms.
+- **Sidebars and the bottom panel** slide in 220 ms and out in 180, and turn around when pressed again halfway. The page, tabs, tools and the bottom panel's row each go along from their own place: no jump of a pixel, in wide and narrow windows, with strips and with tabs along the side.
+- **From click to first movement:** 30 to 65 ms for panels, 40 to 65 for menus. That is laying out and drawing.
+- **Folders, folded sections and Properties** open in 220 ms, and the cursor now goes along with its line. Closing them is still at once.
+- **Reduce Motion** is taken out of every stylesheet, Nuxt UI's and the packages' included.
+
+**Still at once, for UX16.1 to UX16.5:** changing tabs and views, closing folders, folds and Properties, the formatting tools, scrolling to a heading, and everything else in section 7's tables.
+**Limits:** with more tabs than fit, the strip still jumps to the open tab when a side opens or closes (UX16.2). A picture in a reply takes Nuxt UI's own half second to enlarge (UX16.5). While the right side slides in, its buttons pass under the one that opened it.
+**Not checked:** real clicks, Windows and Linux (the frame rate is only lifted on macOS), and battery use at 120 frames a second.
+
+Repeat with `node scripts/ux1/run.mjs --record --motion`.
+
+## 18. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

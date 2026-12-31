@@ -382,7 +382,7 @@ redraw a canvas on changes **and reversions**. CSS consumers normally use the se
 | `editor.font`, `editor.mono`, `editor.size` | `editor-font`, `editor-mono`, `editor-size` | Independent local families, defaults Geist and Geist Mono. Size 0.875–1.75 rem, default responsive 0.9375–1 rem. |
 | `editor.measure`, `editor.lineHeight` | `measure`, `leading` | Maximum width 28–80 rem (41), unitless line height 1.3–2.2 (1.7). |
 | `editor.code.light` / `editor.code.dark` | `code-` followed by token | Optional `#RRGGBB` for `background`, `normal`, `comment`, `keyword`, `string`, `function`, `important`, `operator`, `property`, `punctuation`, `tag`, `value`. Omitted tokens keep the editor's syntax palette. |
-| `motion.feedback`, `motion.enter`, `motion.exit` | `feedback`, `pane-enter`, `pane-exit` | Integer 0–300 ms (0, 80, 0). Zero is immediate; more than 300 is refused. `feedback`: colors, switches and arrows. `enter`: what opens in the window (panels, folders, folded sections, collapsibles), what parts around something dragged, and a message coming in. `exit`: a panel closing; everything else closes at once. System reduced motion wins. |
+| `motion.feedback`, `motion.enter`, `motion.exit` | `feedback`, `pane-enter`, `pane-exit` | Integer 0–300 ms (120, 220, 180). Zero is immediate; more than 300 is refused. `feedback`: colors, and any plain `tw:transition-*`. `enter`: what opens in the window (panels, folders, folded sections) and what parts around something dragged. `exit`: what closes there. Nuxt UI's parts keep their own times. The system's Reduce Motion is not followed. |
 | `motion.ease` | `pane-ease` | `standard` (default, cubic-bezier(.2,.78,.24,1)), `ease-out`, `ease-in-out`. |
 
 ### Layout and parts

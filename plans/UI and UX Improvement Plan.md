@@ -1,7 +1,7 @@
 # Vertex UI/UX Improvement Pass
 
 28 Dec 2026. **UX0–UX6 built. The look of UX3 and UX5 was not accepted (29 Dec):** it lost fades, added lines and marked
-the wrong file. The [redesign (UX11–UX15)](UI%20Redesign%20Plan.md) is under way and holds the order; UX7–UX10 follow. Physical input and other
+the wrong file. The [redesign (UX11–UX16)](UI%20Redesign%20Plan.md) is under way and holds the order; UX7–UX10 follow. Physical input and other
 desktop checks remain. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
@@ -629,7 +629,7 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
 
 ## Order and checks
 
-UX0–UX6 → [UX11–UX14](UI%20Redesign%20Plan.md#9-order-and-checks) → UX7 → UX8 → UX15 → UX9 → UX10. Start using the same named parts in
+UX0–UX6 → [UX11–UX14](UI%20Redesign%20Plan.md#9-order-and-checks) → UX7 → UX8 → UX16 → UX9 → UX10. Start using the same named parts in
 UX1–UX3; publish only what the two layouts prove. UX7 doesn't depend on theme distribution. Keep the default
 usable throughout. A phase closes on observed behavior **and** a look the user has accepted, not a compile or proposed test.
 

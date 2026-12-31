@@ -33,7 +33,7 @@ export default async function({find, part, editor, frame, pause, until, key, che
     paper.scrollTop = 0
     await until(() => !find('.cm-selection-toolbar') && find('.cm-heading-1') && reachable(metadata), 'note title')
     metadata.click()
-    await pause(150)
+    await pause(400)
     const heading = find('.cm-heading-1').closest('.cm-line'), body = view.coordsAtPos(start)
     check(heading.textContent.includes(title) && find('.cm-properties').offsetHeight &&
         find('.cm-properties').getBoundingClientRect().bottom <= heading.getBoundingClientRect().top &&

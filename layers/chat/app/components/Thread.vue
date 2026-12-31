@@ -54,12 +54,6 @@ async function showEarlier() {
 	setTimeout(() => observer.disconnect(), 1000)
 }
 
-// Nuxt UI glides to a message you send, and down to the last one. Here the thread is just there.
-onMounted(() => {
-	const scroller = root.value!.parentElement!
-	scroller.scrollTo = (to?: ScrollToOptions | number) => scroller.scroll({...to as ScrollToOptions, behavior: 'instant'})
-})
-
 const messagesRef = useTemplateRef<{ scrollToMessage(id: string, smooth?: boolean): void }>('messages')
 /**
  * Show in chat (the context view): the message mounted if it's before the window, then scrolled to the top, and held

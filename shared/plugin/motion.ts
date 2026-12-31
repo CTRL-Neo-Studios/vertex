@@ -1,20 +1,25 @@
 /**
- * How Vertex moves: only what opens, and what makes way for something you drag, quicker than you'd notice. All else is at
- * once. The time and the curve are the theme's (`--vertex-pane-enter`, `--vertex-pane-ease`), nought under reduced
- * motion. For the kernel and Vertex's own plugins; not part of the SDK.
+ * How Vertex moves: what you do shows as a quick movement from where things were. The times and the curve are the theme's
+ * (`--vertex-pane-enter`, `--vertex-pane-exit`, `--vertex-pane-ease`); the system's Reduce Motion is ignored, on the
+ * user's request. Move by `transform`, `translate`, `scale` or `opacity`: what changes the layout is slow. For the
+ * kernel and Vertex's own plugins; not part of the SDK.
  */
-let timing: {duration: number, easing: string} | undefined
+let timing: {enter: number, exit: number, easing: string} | undefined
 /** Read once per task: every animation started would have the next read recalculate the page's styles. */
 function theme() {
     if (timing) return timing
-    const style = getComputedStyle(document.documentElement), time = style.getPropertyValue('--vertex-pane-enter').trim()
-    timing = {duration: (parseFloat(time) || 0) * (time.endsWith('ms') ? 1 : 1000), easing: style.getPropertyValue('--vertex-pane-ease').trim() || 'ease-out'}
+    const style = getComputedStyle(document.documentElement)
+    const time = (name: string) => {
+        const value = style.getPropertyValue(name).trim()
+        return (parseFloat(value) || 0) * (value.endsWith('ms') ? 1 : 1000)
+    }
+    timing = {enter: time('--vertex-pane-enter'), exit: time('--vertex-pane-exit'), easing: style.getPropertyValue('--vertex-pane-ease').trim() || 'ease-out'}
     queueMicrotask(() => { timing = undefined })
     return timing
 }
 
-/** Whether anything moves now: not under reduced motion, nor in a theme without it. */
-export const moves = () => theme().duration > 0
+/** Whether anything moves: a theme can be without it. */
+export const moves = () => theme().enter > 0
 
 const id = 'vertex-moving'
 
@@ -23,14 +28,50 @@ export function stop(el: Element) {
     for (const animation of el.getAnimations()) if (animation.id === id) animation.cancel()
 }
 
-/** Runs `frames`, in place of what `el` was doing. Nothing when nothing moves. */
-export function play(el: Element, frames: PropertyIndexedKeyframes) {
+/**
+ * An animation's clock starts when it's made, but drawing what comes with it (a menu, a page laid out again) can take
+ * 50 ms and more: half of a short movement, and its fast half, would be over in the first picture there is. In that
+ * picture it starts again.
+ */
+function fromTheStart(animation: Animation) {
+    const {currentTime, playState, effect} = animation, start = effect?.getTiming().delay ?? 0
+    if (playState === 'running' && typeof currentTime === 'number' && currentTime > start) animation.currentTime = start
+}
+
+/** The same for every CSS animation and transition in the window, Nuxt UI's and plugins' too. */
+export function startWhenSeen() {
+    function begun(event: AnimationEvent | TransitionEvent) {
+        const name = 'animationName' in event ? event.animationName : event.propertyName
+        const {target, pseudoElement} = event
+        for (const animation of (target as Element).getAnimations({subtree: !!pseudoElement})) {
+            const {effect} = animation as Animation & {effect: KeyframeEffect}
+            const own = animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? animation.transitionProperty : undefined
+            if (own === name && effect.target === target && (effect.pseudoElement ?? '') === pseudoElement) fromTheStart(animation)
+        }
+    }
+    document.addEventListener('animationstart', begun, {capture: true, passive: true})
+    document.addEventListener('transitionrun', begun, {capture: true, passive: true})
+}
+
+/** Runs `frames`, in place of what `el` was doing; `leaves` for something that goes. Nothing when nothing moves. */
+export function play(el: Element, frames: PropertyIndexedKeyframes, leaves = false) {
     stop(el)
-    return moves() ? el.animate(frames, {...theme(), id}) : undefined
+    const {enter, exit, easing} = theme(), duration = leaves ? exit : enter
+    if (!(duration > 0)) return
+    const animation = el.animate(frames, {duration, easing, id})
+    requestAnimationFrame(() => fromTheStart(animation))
+    return animation
+}
+
+/** Where `play` is taking an element that slides: the `translate` it goes from and to. */
+export function pathOf(el: Element) {
+    const animation = el.getAnimations().find(animation => animation.id === id)
+    const path = (animation?.effect as KeyframeEffect | undefined)?.getKeyframes().flatMap(({translate}) => typeof translate === 'string' ? [translate] : [])
+    return path?.length ? path : undefined
 }
 
 /** How far along `animation` is, its curve included; `undefined` once it's over. */
-const along = (animation: Animation | undefined) => animation?.effect?.getComputedTiming().progress ?? undefined
+export const along = (animation: Animation | undefined) => animation?.effect?.getComputedTiming().progress ?? undefined
 
 /** Lights an element for half a second, to say "this". */
 export function lightUp(el: Element) {

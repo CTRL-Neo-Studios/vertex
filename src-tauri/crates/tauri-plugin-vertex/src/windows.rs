@@ -334,6 +334,38 @@ fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String
     Ok(())
 }
 
+/// Lets a page draw as often as the screen does (120 times a second on a MacBook Pro's): WebKit holds pages near 60
+/// unless this feature, private to it, is off. A WebKit without it keeps its own rate.
+#[cfg(target_os = "macos")]
+pub(crate) fn draw_every_frame<R: Runtime>(webview: &Webview<R>) {
+    let _ = webview.with_webview(|webview| {
+        use objc2::{class, msg_send, runtime::AnyObject, sel};
+        use objc2_foundation::NSString;
+        let cap = NSString::from_str("PreferPageRenderingUpdatesNear60FPSEnabled");
+        let class = class!(WKPreferences);
+        // SAFETY: on the main thread, with this window's live WKWebView; both private methods are looked for first.
+        unsafe {
+            let configuration: *mut AnyObject = msg_send![webview.inner().cast::<AnyObject>(), configuration];
+            let preferences: *mut AnyObject = msg_send![configuration, preferences];
+            let lists: bool = msg_send![class, respondsToSelector: sel!(_features)];
+            let sets: bool = msg_send![preferences, respondsToSelector: sel!(_setEnabled:forFeature:)];
+            if !lists || !sets {
+                return;
+            }
+            let features: *mut AnyObject = msg_send![class, _features];
+            let count: usize = msg_send![features, count];
+            for i in 0..count {
+                let feature: *mut AnyObject = msg_send![features, objectAtIndex: i];
+                let key: *mut AnyObject = msg_send![feature, key];
+                let found: bool = msg_send![key, isEqualToString: &*cap];
+                if found {
+                    let _: () = msg_send![preferences, _setEnabled: false, forFeature: feature];
+                }
+            }
+        }
+    });
+}
+
 /// Hides a window's close, minimize and zoom buttons (on the main thread, where AppKit wants it).
 #[cfg(target_os = "macos")]
 fn hide_window_buttons<R: Runtime>(window: &tauri::WebviewWindow<R>) {

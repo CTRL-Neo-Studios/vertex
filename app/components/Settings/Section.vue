@@ -13,7 +13,7 @@ const id = useId()
 </script>
 
 <template>
-    <section class="rounded-xl motion-safe:transition-shadow" :aria-labelledby="id" :data-settings-title="title" tabindex="-1">
+    <section class="rounded-xl transition-shadow" :aria-labelledby="id" :data-settings-title="title" tabindex="-1">
         <header class="flex min-h-9 flex-wrap items-center gap-2 px-1 pb-2">
             <div class="flex-1 basis-40 min-w-0">
                 <div class="flex items-center gap-1.5">

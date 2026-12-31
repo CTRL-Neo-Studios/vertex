@@ -116,7 +116,7 @@ const edges = useScrollEdges(() => viewport.value?.viewportElement)
             <div
                 v-if="showBreadcrumbs"
                 data-part="breadcrumbs"
-                class="flex items-center opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 motion-safe:transition-opacity"
+                class="flex items-center opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity"
                 :class="markdown ? 'flex-1 min-w-0 overflow-x-auto no-scrollbar justify-center-safe' : 'absolute inset-y-0 left-1/2 -translate-x-1/2 max-w-1/2 justify-center'"
             >
                 <EditorHeaderBreadcrumbs

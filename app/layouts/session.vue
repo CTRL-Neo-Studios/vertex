@@ -61,7 +61,7 @@ const layout = computed(() => {
 })
 const rail = computed(() => layout.value.navigation.kind === 'rail' ? layout.value.navigation : undefined)
 const dockWorkspace = computed(() => left.value.open && layout.value.navigation.kind === 'row' && layout.value.navigation.items[0] === 'workspace')
-const {present, settle, startResize} = usePanelMotion(panels.areas, () => rail.value?.width)
+const {present, settle} = usePanelMotion(panels.areas, () => rail.value?.width)
 watch(layout, async () => {
     const control = document.activeElement?.closest<HTMLElement>('[data-part=workspace-switcher], [data-part=tabs-menu]')
     if (!control) return
@@ -143,7 +143,7 @@ onBeforeUnmount(async () => {
             <SidebarCollapserButton v-if="right.panes.length" side="right"/>
         </template>
         <PanelStrip v-if="strip" side="left"/>
-        <DashboardSidePanel v-if="present.left" side="left" :dock-workspace @resize-start="startResize('left')"/>
+        <DashboardSidePanel v-if="present.left" side="left" :dock-workspace @resize-start="settle"/>
         <template v-if="pluginSession()">
             <PluginMount v-for="def in shownOverlays" :key="def.id" :ui="def" :props="{session: pluginSession()}"/>
         </template>
@@ -151,7 +151,7 @@ onBeforeUnmount(async () => {
         <DashboardCenterPanel :layout :dock-workspace :bottom-present="present.bottom" @resize-start="settle">
             <slot/>
         </DashboardCenterPanel>
-        <DashboardSidePanel v-if="present.right" side="right" @resize-start="startResize('right')"/>
+        <DashboardSidePanel v-if="present.right" side="right" @resize-start="settle"/>
         <PanelStrip v-if="strip" side="right"/>
         <TabDock v-if="isWorkspace"/>
     </UDashboardGroup>

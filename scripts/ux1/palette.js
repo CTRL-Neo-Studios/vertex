@@ -93,7 +93,7 @@ export default async function palette(helpers) {
         await until(field, 'palette')
         // The arrows, Tab and Enter are the field's, so it has to have the focus as it appears.
         check(document.activeElement === field() && !field().value, 'field not ready on the first frame')
-        await pause(200)
+        await pause(300)
     }
     const closed = name => until(() => !box(), `${name}: closed`)
     const pickRow = async (id, name) => {
@@ -311,7 +311,8 @@ export default async function palette(helpers) {
     await shot('palette-sum')
     press('Enter')
     await closed('sum')
-    await until(async () => await readText() === '84', 'copied')
+    // The clipboard can hold something else until then: an image isn't text.
+    await until(async () => await readText().catch(() => '') === '84', 'copied')
     await open()
     type('12*')
     await pause(200)
@@ -411,7 +412,7 @@ export default async function palette(helpers) {
         type(value)
         await pause(160)
     }
-    await until(() => box().querySelector('.animate-spin, .motion-safe\\:animate-spin'), 'a sign it\'s searching')
+    await until(() => box().querySelector('.animate-spin'), 'a sign it\'s searching')
     await until(() => names('text')[0]?.includes('brass bell'), 'last answer')
     check(most === 1 && asked.at(-1) === 'brass bell' && asked.length < 5, `searches: ${asked}, ${most} at once`)
     index.search = async () => { throw new Error('no disk (expected)') }

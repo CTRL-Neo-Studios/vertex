@@ -302,7 +302,7 @@
 				"feedback": "Buttons (ms)",
 				"enter": "Panels opening (ms)",
 				"exit": "Panels closing (ms)",
-				"reduced": "Zero switches at once. Reduced motion always takes priority.",
+				"still": "Zero switches at once. The system's Reduce Motion setting is ignored.",
 				"shortcuts": "The few settings this theme puts forward by name.",
 				"readingSpace": "Reading space",
 				"define": "Edit the options this theme offers",

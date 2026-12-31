@@ -70,7 +70,7 @@ const fade = useScrollFade(() => scrollAreaRef.value?.$el)
 <template>
     <!-- On a side, the panel's padding is here, where a list can put its scrollbar in it (`panel-scroll`). -->
     <div :class="['h-full min-h-0 flex flex-col', area !== 'bottom' && 'pe-2 [--panel-gutter:-6px]']" data-tauri-drag-region>
-        <div v-if="area === 'bottom'" class="flex items-center gap-1 h-8 shrink-0" data-tauri-drag-region>
+        <div v-if="area === 'bottom'" data-part="bottom-row" class="flex items-center gap-1 h-8 shrink-0" data-tauri-drag-region>
             <PanelButtons
                 v-if="!strip"
                 list="bottom"

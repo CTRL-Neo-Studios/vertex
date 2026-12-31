@@ -138,7 +138,8 @@
    variables (`@type32/vertex-plugin/tailwind.css`: `tw:font-sans` is `var(--font-sans)`; Tailwind's and Nuxt UI's
    values are written into their classes). */
 @theme static {
-    /* A plain `transition-*` takes as long as the theme's own: here for plugins' classes, on `:root` below for the rest. */
+    /* A plain `transition-*` takes as long as the theme's own: here for plugins' classes, on `:root` below for the rest
+       (the editor's stylesheet comes with Tailwind's own value). */
     --default-transition-duration: var(--vertex-feedback);
 
     --font-sans: 'Geist', 'Inter', sans-serif;
@@ -250,20 +251,8 @@
 /* Among several selected rows, the open file still has to show whether it's one of them. */
 [data-part=files][data-several] [aria-current=page][aria-selected=true]::before { background: color-mix(in oklab, var(--ui-primary) 32%, transparent); }
 
-/* Nuxt UI writes 100 to 200 ms into its classes. Unlayered, so over all of them, Vertex's and plugins': what opens in
-   the window (a collapsible, an accordion) and a message in the corner take the theme's time to come and none to go;
-   what opens over the window (menus, dialogs, tooltips) is just there; its switches and arrows change as buttons do. */
+/* Menus, dialogs, tooltips, switches and the like move as Nuxt UI has them. */
 :root { --default-transition-duration: var(--vertex-feedback); }
-.duration-200, [data-swipe-direction] > * { transition-duration: var(--vertex-feedback); }
-[data-slot=content][data-state], [data-swipe-direction][data-state] {
-    animation-duration: var(--vertex-pane-enter);
-    animation-timing-function: var(--vertex-pane-ease);
-    &[data-state=closed] { animation: none; }
-}
-[data-reka-popper-content-wrapper] > [data-state], [data-slot=content][role=dialog], :is([data-slot=overlay], [data-slot=viewport])[data-state] {
-    animation: none;
-    transition: none;
-}
 
 /* Done: a tick on the button itself, in place of its icon (`tickOff`). */
 :root { --vertex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }

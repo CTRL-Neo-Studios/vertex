@@ -346,6 +346,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             app.state::<AppState>().on_settings_change(Box::new(move |_, new| plugins::sync_watches(&handle, new)));
             Ok(())
         })
+        .on_webview_ready(|_webview| {
+            #[cfg(target_os = "macos")]
+            windows::draw_every_frame(&_webview);
+        })
         .on_event(|app, event| {
             if let RunEvent::WindowEvent { label, event, .. } = event {
                 match event {

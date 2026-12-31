@@ -40,7 +40,9 @@ const showBottom = computed(() => t('app.panels.showBottom', {
             <!-- The page always sits in the first panel, so opening or closing the bottom area never remounts the editor.
             Its height is kept per set of panels (`localStorage`), for every window. Collapsed, the bottom area takes no
             room: the toggle in the editor's corner (In the panels) or the left strip (Strips) brings it back. -->
-            <div data-part="page" class="w-full h-full min-h-0 shrink-0">
+            <!-- The writing surface while a panel opens or closes: only its edges move then (`usePanelMotion`). -->
+            <div data-part="back"/>
+            <div data-part="page" class="relative w-full h-full min-h-0 shrink-0">
                 <SplitterGroup direction="vertical" auto-save-id="vertex-bottom">
                     <SplitterPanel id="content" data-part="sheet" :order="0" :min-size="20" class="relative">
                         <slot/>
@@ -61,9 +63,7 @@ const showBottom = computed(() => t('app.panels.showBottom', {
                             @keydown.capture="emit('resize-start')"
                         />
                         <SplitterPanel id="bottom" data-part="bottom" :inert="!bottom.open" :data-open="bottom.open" :order="1" :min-size="10" :default-size="30">
-                            <div style="height: var(--reveal-height, 100%)">
-                                <DashboardBottomPanel/>
-                            </div>
+                            <DashboardBottomPanel/>
                         </SplitterPanel>
                     </template>
                 </SplitterGroup>

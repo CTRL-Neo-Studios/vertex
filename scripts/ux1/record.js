@@ -26,7 +26,6 @@ const win = getCurrentWindow()
 const root = document.documentElement
 const restart = root.dataset.launch === 'restart'
 const large = root.hasAttribute('data-large')
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const find = selector => document.querySelector(selector)
 const all = selector => [...document.querySelectorAll(selector)]
 const part = name => find(`[data-part="${name}"]`)
@@ -86,8 +85,9 @@ function press(side) {
     check(reachable(toggle), `unreachable ${side} toggle`)
     toggle.click()
 }
+const moving = () => part('workspace').hasAttribute('data-moving')
 async function settled(side, target) {
-    await until(() => target ? part(side)?.dataset.open === 'true' && width(part(side)) === target : !part(side), `${side} → ${target}`)
+    await until(() => !moving() && (target ? part(side)?.dataset.open === 'true' && width(part(side)) === target : !part(side)), `${side} → ${target}`)
     await frame()
     check(all(`[data-part=${side}]`).length === Number(!!target) && !document.activeElement.closest('[inert]'), `stale ${side} pane or hidden focus`)
 }
@@ -118,33 +118,26 @@ async function palette() {
     return {focus, result}
 }
 
-/** Closes at once, also halfway through opening; opens without its content wrapping again on the way. */
+/** Slides out, turns around halfway and comes back: the same pane, whose content never wraps again on the way. */
 async function reverse(side) {
-    const widths = [], frames = [], initial = width(part(side)), body = () => part(side)?.querySelector(':scope > [data-slot=body]')
-    const intended = width(body())
-    const gone = async () => {
-        press(side)
-        await frame()
-        await frame()
-        check(!part(side), `${side} took its time to close`)
-    }
-    await gone()
+    const pane = part(side), initial = width(pane), rest = pane.getBoundingClientRect().left, body = pane.querySelector(':scope > [data-slot=body]')
+    const intended = width(body), offs = [], frames = []
+    let previous = now(), turned = false
     press(side)
-    for (const start = now(); elapsed(start) < 24;) await frame()
-    if (!reduced) check(width(part(side)) > 0 && width(part(side)) < initial, `${side} not opening: ${width(part(side))}`)
-    await gone()
-    press(side)
-    let previous = now()
-    for (const start = previous; elapsed(start) < 300;) {
+    for (const start = previous; elapsed(start) < 500;) {
         await frame()
-        const current = now()
+        const current = now(), off = Math.round(Math.abs(pane.getBoundingClientRect().left - rest))
         frames.push(current - previous)
         previous = current
-        widths.push(width(part(side)))
-        if (body()) check(width(body()) === intended, `${side} content rewrapped during motion`)
+        offs.push(off)
+        check(pane === part(side) && width(pane) === initial && width(body) === intended, `${side} remounted or rewrapped during motion`)
+        if (turned || off < 24) continue
+        check(off < initial && pane.inert && pane.dataset.open === 'false', `${side} not on its way out: ${off}`)
+        press(side)
+        turned = true
     }
-    check(width(part(side)) === initial, `${side} ended at ${width(part(side))}, not ${initial}`)
-    return {side, frameP95: percentile(frames), maxFrame: Math.round(Math.max(...frames)), widths}
+    check(turned && !offs.at(-1) && !moving(), `${side} ended ${offs.at(-1)} px off: ${offs}`)
+    return {side, frameP95: percentile(frames), maxFrame: Math.round(Math.max(...frames)), offs}
 }
 
 async function writing() {
@@ -198,36 +191,20 @@ async function wrapping() {
     view.dispatch({selection: {anchor, head: anchor + 8}, effects: view.constructor.scrollIntoView(anchor, {y: 'center'})})
     const {selection} = view.state
     const line = () => view.coordsAtPos(selection.main.head)?.top
-    const live = document.createElement('style')
-    live.textContent = '[data-part=page] {width:100% !important}'
-    check(part('page'), 'missing editor page')
-    for (const comparison of ['live', 'production']) {
-        if (comparison === 'live') document.head.append(live)
-        else live.remove()
-        await pause(300)
-        for (const target of [0, 240]) {
-            const before = line(), pageWidths = [], frames = []
-            let previous = now()
-            const start = previous
-            press('left')
-            while (elapsed(start) < 330) {
-                await frame()
-                const current = now()
-                frames.push(current - previous)
-                previous = current
-                pageWidths.push(width(view.contentDOM))
-            }
-            await settled('left', target)
-            const drift = Math.round(line() - before)
-            const paper = part('paper')
-            await report({comparison, target, pageWidths, distinct: new Set(pageWidths).size, frameP95: percentile(frames), drift,
-                before, after: line(), scroll: paper.scrollTop, maxScroll: paper.scrollHeight - paper.clientHeight})
-            check(editor() === view && view.state.selection.eq(selection), `${comparison} replaced selection`)
-            if (comparison === 'production') {
-                check(Math.abs(drift) <= 2 && line() > 0 && line() < innerHeight, `passage moved ${drift}px`)
-                check(new Set(pageWidths).size <= 2, `intermediate wrapping: ${pageWidths}`)
-            }
+    await pause(300)
+    for (const target of [0, 240]) {
+        const before = line(), pageWidths = []
+        press('left')
+        for (const start = now(); elapsed(start) < 330;) {
+            await frame()
+            pageWidths.push(width(view.contentDOM))
         }
+        await settled('left', target)
+        const drift = Math.round(line() - before)
+        await report({target, distinct: new Set(pageWidths).size, drift, before, after: line()})
+        check(editor() === view && view.state.selection.eq(selection), 'a side replaced the selection')
+        check(Math.abs(drift) <= 2 && line() > 0 && line() < innerHeight, `passage moved ${drift}px`)
+        check(new Set(pageWidths).size <= 2, `intermediate wrapping: ${pageWidths}`)
     }
 }
 
@@ -258,7 +235,7 @@ async function surfaces() {
             const desk = part('desk'), ground = part('workspace')
             const sheet = desk.querySelector(':scope > [data-slot=body]')
             const style = getComputedStyle(sheet), closed = state === 'closed'
-            check((style.backgroundColor === getComputedStyle(ground).backgroundColor) === closed, `wrong ${state} surface`)
+            check(getComputedStyle(ground, '::before').opacity === (closed ? '0' : '1'), `wrong ${state} surface`)
             check((style.boxShadow === 'none') === closed, `wrong ${state} elevation`)
             if (closed) check(style.borderRadius === '0px' && width(sheet) === width(ground) && getComputedStyle(desk).padding === '0px', 'edge when closed')
             await shot(`${colorMode}-${state}`)
@@ -370,7 +347,7 @@ async function interactions() {
         check(document.activeElement === inside, `focus ${side}`)
         press(side)
         await frame()
-        check(document.activeElement === control(side) && (!part(side) || part(side).inert), `lost focus on ${side} exit`)
+        check(document.activeElement === control(side) && part(side).inert, `lost focus on ${side} exit`)
         await settled(side, 0)
         press(side)
         await frame()
@@ -382,8 +359,7 @@ async function interactions() {
     press('left')
     await settled('left', 0)
     press('left')
-    await until(() => width(part('left')), 'left side opening')
-    if (!reduced) check(width(part('left')) < 240, 'resize missed transition')
+    await until(moving, 'left side opening')
     const resizing = size(1100, 700)
     check(pluginSession().views.show('navigator'), 'Navigator unavailable')
     await resizing
@@ -392,8 +368,7 @@ async function interactions() {
     press('left')
     await settled('left', 0)
     press('left')
-    // Mounting Navigator on a large index can take longer than the first few frames. Usually it's still opening here.
-    await until(() => width(part('left')) >= 192, 'reveal reached minimum drag width')
+    await until(moving, 'left side opening again')
     await drag('left', 224)
     await pause(225)
     check(width(part('left')) === 224, 'transition overrode pointer resize')
@@ -409,18 +384,7 @@ async function interactions() {
     await shot('navigator-192')
     back().click()
     await until(() => document.activeElement === folder(), 'Navigator Back')
-    root.setAttribute('data-reduce', '')
-    await frame()
-    for (const [side, target] of [['left', 192], ['right', 272]]) {
-        press(side)
-        await frame()
-        check(!width(part(side)), `reduced motion: ${side} exit`)
-        press(side)
-        await frame()
-        check(width(part(side)) === target, `reduced motion: ${side} entry`)
-    }
-    root.removeAttribute('data-reduce')
-    await report({focus: 'both', navigator: 192, reducedMotion: true})
+    await report({focus: 'both', navigator: 192})
 }
 
 const split = () => find('[data-panel-id=left-pane-0]')
@@ -443,7 +407,7 @@ async function arrangement() {
     await frame()
     await shot('stacked')
     check(handled && ratio() === 60, `stacked resize: handled=${handled}, ratio=${ratio()}`)
-    await until(() => !part('bottom').getAnimations().length, 'bottom entered')
+    await until(() => !moving(), 'bottom entered')
     const bottom = part('bottom')
     check(bottom.offsetHeight > 0, 'bottom collapsed unexpectedly')
     const height = bottom.offsetHeight
@@ -459,7 +423,7 @@ async function arrangement() {
     await until(() => !part('bottom') && find('[data-bottom-toggle]'), 'bottom closed')
     check(document.activeElement === find('[data-bottom-toggle]'), 'bottom lost focus')
     find('[data-bottom-toggle]').click()
-    await until(() => part('bottom')?.offsetHeight === resized, 'bottom reopened at saved height')
+    await until(() => !moving() && part('bottom')?.offsetHeight === resized, 'bottom reopened at saved height')
     await update((_, panels) => { panels.style = 'strip' })
     await until(() => find('[data-panel-list=left][data-panel-variant=strip]'), 'strips')
     await shot('strips')
@@ -533,7 +497,7 @@ async function workspace() {
     await until(() => editor()?.state.doc.length > 1000 && find('[data-grab]') && find('.cm-properties, [data-part=metadata]'), 'restored workspace')
     const files = pluginSession().index.files().filter(f => !f.isFolder).length
     check(files === (large ? 10000 : 9), `unexpected sample: ${files}`)
-    await report({ready: true, files, prefersReducedMotion: reduced})
+    await report({ready: true, files})
     await size(900, 600)
     await settled('left', 240)
     await document.fonts.ready
@@ -579,7 +543,7 @@ async function workspace() {
     await pause(350)
     press('right')
     await pause(55)
-    check(!part('right'), 'right side took its time to close')
+    check(moving() && part('right').inert, 'right side closed without motion')
     await report({split: ratio()})
     await win.close()
 }

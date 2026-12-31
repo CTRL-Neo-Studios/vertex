@@ -147,18 +147,21 @@ export default async function controls({find, all, part, until, pause, check, re
     // The bottom panel lies on the sidebars' tone, under a page that ends above it. Shut, the page takes all of it.
     if (part('bottom')) {
         const tone = el => getComputedStyle(el).backgroundColor, none = 'rgba(0, 0, 0, 0)'
+        const still = () => until(() => !part('workspace').hasAttribute('data-moving'), 'panels at rest')
+        const ground = () => getComputedStyle(part('workspace'), '::before').opacity === '1'
+        await still()
         const desk = part('desk').querySelector(':scope > [data-slot=body]'), radius = () => getComputedStyle(part('sheet')).borderBottomLeftRadius
-        check(tone(desk) === none && tone(part('bottom')) === none && tone(part('sheet')) !== none && tone(part('sheet')) !== tone(part('workspace'))
+        check(tone(desk) === none && tone(part('bottom')) === none && tone(part('sheet')) !== none && ground()
             && radius() !== '0px', `bottom panel: ${tone(desk)} ${tone(part('bottom'))} ${tone(part('sheet'))} ${radius()}`)
         for (const side of ['left', 'right']) if (part(side)) find(`[data-panel-toggle=${side}]`).click()
         await until(() => !part('left') && !part('right'), 'both sides shut')
         await pause(300)
         await shot('controls-bottom-alone')
-        check(tone(part('workspace')) !== tone(part('sheet')), 'no ground under the bottom panel')
+        check(ground(), 'no ground under the bottom panel')
         find('[data-bottom-close]').click()
         await until(() => !part('bottom'), 'bottom shut')
         await pause(300)
-        check(tone(part('workspace')) === tone(desk) && radius() === '0px', `page with everything shut: ${tone(part('workspace'))} ${tone(desk)} ${radius()}`)
+        check(tone(part('workspace')) === tone(desk) && !ground() && radius() === '0px', `page with everything shut: ${tone(part('workspace'))} ${tone(desk)} ${radius()}`)
         find('[data-bottom-toggle]').click()
         for (const side of ['left', 'right']) find(`[data-panel-toggle=${side}]`).click()
         await until(() => part('left') && part('right') && part('bottom'), 'panels back')

@@ -92,7 +92,7 @@ export const stockPreset = {
     layout: stockLayout,
     surfaces: {density: 'regular', inset: 9, sheetRadius: 12, elevation: 'soft'},
     editor: {measure: 41, lineHeight: 1.7},
-    motion: {feedback: 0, enter: 80, exit: 0, ease: 'standard'},
+    motion: {feedback: 120, enter: 220, exit: 180, ease: 'standard'},
 } satisfies ThemePreset
 export const railPreset = {version: 1, layout: railLayout} satisfies ThemePreset
 
