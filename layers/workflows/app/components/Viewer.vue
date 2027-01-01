@@ -250,6 +250,12 @@ const status = computed(() => {
 
 <style scoped>
 @reference "../../../../app/assets/css/main.css";
+/* It moves as the theme says. */
+.workflow-viewer {
+    --wf-enter: var(--vertex-pane-enter);
+    --wf-exit: var(--vertex-pane-exit);
+    --wf-ease: var(--vertex-pane-ease);
+}
 /*
  * The canvas runs under the tab's header (h-10); what the workbench pins to the top (its side panels and the canvas's
  * banner) starts below it, where it can be clicked. `@type32/workflows` has no top inset (`insets` is left and right).

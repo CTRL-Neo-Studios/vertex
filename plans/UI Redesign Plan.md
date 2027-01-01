@@ -233,7 +233,7 @@ Low Power Mode is off and Reduce Motion isn't set on this Mac, so neither is the
 
 **Nuxt UI, back as it was:** 31 dialogs, 20 popovers, 63 tooltips, 25 menus, 34 dropdown lists, 23 switches, checkboxes, radio buttons, buttons, accordions and corner messages. Also in plugins.
 
-**Without motion, on purpose:** text you type or a reply being written; the results that change with each letter you type; sorting or filtering more rows than fit the window (those on screen fade); resizing by hand, which follows you; panning and zooming in boards, workflows and maps, which belongs to those packages.
+**Without motion, on purpose:** text you type or a reply being written; the results that change with each letter you type; sorting or filtering more rows than fit the window (those on screen fade); resizing, panning and zooming by hand, which follow you.
 
 ### Parts
 
@@ -585,11 +585,19 @@ You tried UX16.0 and missed tab switching, so this came before UX16.1.
 | UX16.3 Notes | Closing folds, callouts and Properties; a property added, removed or moved; the formatting tools; reading mode; gliding to a heading, a search result or a line |
 | UX16.4 Files and lists | Folders both ways; files made, moved, renamed and deleted; gliding to the open file; folder pickers; Git, where a staged file travels to the other group; Chats, Links and the comparison |
 | UX16.5 The rest | Chat messages, chips and questions; Settings' pages, bars and menu mark; Bases' rows, groups, columns, cards and menus; the palette; Home; colours fade over |
-| UX16.6 Plugins | A plugin's view in a side, dialog or Settings page needs nothing. For tabs there is `data-flow` (SDK docs, Motion). Navigator and Tasks have it, not yet released |
+| UX16.6 Plugins | A plugin's view in a side, dialog or Settings page needs nothing. For tabs there is `data-flow` (SDK docs, Motion). Navigator and Tasks have it, those plugins not yet released |
 
 A movement started again halfway turns around. Nothing moves while you type or scroll, or in a window that isn't seen. While lines of a note move, the cursor waits hidden for its line instead of passing over others.
 
-**Still at once:** cards coming and going in a canvas (its package), the 12 pixels an advanced filter's field grows by, and the workspace opening from Home, which is a window of its own.
+**Canvas, task views and workflows**, once you had added their packages:
+
+- **Canvas** (`@type32/jsoncanvas-editor`): cards and edges come, go and glide to their places, on undo, redo, aligning and nudging too, with their edges and the toolbar. The toolbar, its colours, the bars and the dialogs come and go. Going to a card also glides there without a zoom. Dropped, a card stays where you let go. More than 200 cards at a time change at once.
+- **Task views** (`@type32/tasks-ui-components`): rows, sections, lists, the open task's editor, folds in the timeline, days, weeks and months. On the board the cards make room for the one you drag, instead of a line.
+- **Workflows** (`@type32/workflows`): nodes and wires come, go and glide to their places, wires attached; another block's graph fades in; the node library, the inspector, the bars, the map and the quick search open and close, and the controls make room; the zoom buttons zoom instead of jumping.
+- Found on the way: a canvas's right-click menu lost its items while it closed, and its dialogs vanished at once.
+- **In Vertex** since `@type32/jsoncanvas-editor` 0.1.4 and `@type32/workflows` 0.1.4. The task views (`@type32/tasks-ui-components` 0.4.2) come with the next release of the Tasks plugin. To try unreleased builds, name them for `run.mjs`: `UX_LOCAL` (packages) and `UX_PLUGINS` (plugins).
+
+**Still at once:** rows and columns added to a table in a note (its cells are editors of their own; the general way made it overshoot), the 12 pixels an advanced filter's field grows by, and the workspace opening from Home, which is a window of its own.
 **Still longer than 300 ms:** enlarging a picture in a reply, Nuxt UI's own half second.
 
 ### Fold arrows (30 Dec 2026)

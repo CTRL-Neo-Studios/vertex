@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@type32/jsoncanvas-editor": "^0.1.2"
+    "@type32/jsoncanvas-editor": "^0.1.4"
   }
 }

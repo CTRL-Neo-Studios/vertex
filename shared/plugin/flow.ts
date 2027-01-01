@@ -4,8 +4,9 @@ import {along, moves, play, slideMark, stop} from './motion'
  * Moves whatever comes, goes or changes place inside an element marked `data-flow`, and in every dialog and popover, by
  * itself: what comes is uncovered, what goes stays until it's covered, what stands around them makes room or closes up.
  * What takes the place of something else fades in, from the side `data-flow-from` says (left, right, up, down). Rows with
- * the same `data-flow-id` in two lists travel from one to the other. `data-flow="off"` leaves a part out (rows that move
- * themselves, text that streams in). What changes because you type or scroll doesn't move.
+ * the same `data-flow-id` in two lists travel from one to the other, and one placed by its own style (a virtual list's)
+ * glides when that changes. `data-flow="off"` leaves a part out (rows that move themselves, text that streams in). What
+ * changes because you type or scroll, or follows the pointer, doesn't move.
  *
  * It works on what's drawn, not on components: a change is seen after the framework made it and before it's painted.
  * What went is put back until its movement ends, so the layout is the bigger one all along and only transforms, clips
@@ -124,7 +125,8 @@ function change(root: HTMLElement, state: State, coming: Map<HTMLElement, number
             inside.add(el)
             continue
         }
-        const comes = coming.has(el), travelled = travels.get(el)
+        // Not on screen yet, it's drawn as it is now.
+        const comes = coming.has(el) || (covers.get(el)?.[0] === 0 && !leaving.has(el)), travelled = travels.get(el)
         if (comes || leaving.has(el) || travelled) inside.add(el)
         const was = travelled || comes ? undefined : drawn(el), then = leaving.has(el) ? undefined : after?.get(el)
         const from = travelled ? {x: travelled.left - at.left, y: travelled.top - at.top, cut: 0}
@@ -236,14 +238,17 @@ function inPlaceOf({target, previousSibling, nextSibling}: MutationRecord) {
 
 /** Its own, or that of the only thing in it that has one (a row that a library wraps). */
 function idOf(el: HTMLElement) {
-    const inner = el.querySelectorAll<HTMLElement>('[data-flow-id]')
+    const inner = el.matches('[role]') ? el.querySelectorAll<HTMLElement>('[data-flow-id]') : []
     return el.dataset.flowId ?? (inner.length === 1 ? inner[0]!.dataset.flowId : undefined)
 }
 
 const hides = (style: string | null) => !!style && /display:\s*none/.test(style)
+const placeIn = (style: string | null) => style?.match(/(?<![\w-])(?:transform|top|left|right|bottom):[^;]+/g)?.join() ?? ''
 
 /** Set by what's typed into a field, until something else is done: results that change with every letter don't move. */
 let typing = false
+/** The pointer is dragging: what it places is where it should be. */
+let held = false
 /** Where and when something was last scrolled: a virtual list then draws other rows. */
 let scrolled: {area: Element | undefined, at: number} = {area: undefined, at: 0}
 
@@ -260,10 +265,13 @@ function follow(root: HTMLElement, records: MutationRecord[]) {
     // Never seen, it can't have been anywhere.
     if (!state?.spots.get(root)?.h) return void (state && requestAnimationFrame(() => { if (root.isConnected && !state.moving) state.spots = measure(root) }))
     // What's moving already goes on.
-    if (still(root)) return void requestAnimationFrame(() => { if (root.isConnected && !state.moving) state.spots = measure(root) })
+    if (still(root) || (held && records.every(({attributeName}) => attributeName === 'style'))) return void requestAnimationFrame(() => { if (root.isConnected && !state.moving) state.spots = measure(root) })
     const {spots: old, moving} = state, coming = new Map<HTMLElement, number | undefined>(), going = new Map<HTMLElement, () => void>(), travels = new Map<HTMLElement, Spot>()
     /** Inside a button or a text, which isn't looked into: it only fades in. */
     const within = new Set<HTMLElement>()
+    // What's still being drawn for the first time (a list that finds out how much fits) isn't changing.
+    const unseen = moving && doneOf(moving) === 0 ? [...moving.covers].flatMap(([el, [from]]) => from === 0 ? [el] : []) : []
+    if (unseen.length) records = records.filter(({target}) => !unseen.some(el => el.contains(target)))
     for (const record of records) {
         if (record.type === 'attributes') {
             const el = record.target as HTMLElement
@@ -292,6 +300,20 @@ function follow(root: HTMLElement, records: MutationRecord[]) {
         const id = idOf(el)
         return id === undefined ? [] : [[id, el] as const]
     }))
+    // Several in the place of several others (another week, another list) only fade in, and those go at once.
+    const swapped = new Set<Node>()
+    const went = records.flatMap(({target, removedNodes}) => [...removedNodes].flatMap(node => {
+        const at = node instanceof HTMLElement && !node.isConnected ? old.get(node) : undefined
+        return at ? [{target, at}] : []
+    }))
+    for (const parent of new Set(went.map(({target}) => target))) {
+        const came = [...coming.keys()].filter(el => el.parentElement === parent), gone = went.filter(({target}) => target === parent)
+        if (came.length < 2 || gone.length < 2) continue
+        const boxes = came.map(el => el.getBoundingClientRect())
+        if (!gone.some(({at}) => boxes.some(box => box.left < at.left + at.w - 1 && box.right > at.left + 1 && box.top < at.top + at.h - 1 && box.bottom > at.top + 1))) continue
+        swapped.add(parent)
+        for (const el of came) coming.set(el, undefined)
+    }
     // Undone from the last to the first, each finds the neighbours it had.
     for (const record of records.toReversed()) for (const node of [...record.removedNodes].reverse()) {
         const at = node instanceof HTMLElement && !node.isConnected ? old.get(node) : undefined
@@ -303,6 +325,7 @@ function follow(root: HTMLElement, records: MutationRecord[]) {
             coming.delete(again)
             continue
         }
+        if (swapped.has(record.target)) continue
         const instead = inPlaceOf(record)
         if (instead && coming.has(instead)) {
             coming.set(instead, undefined)
@@ -353,7 +376,10 @@ export function startFlow() {
                 if (el.classList.contains('sliding-mark')) ((el.getAttribute(attributeName) ?? 'false') === 'false' ? off : on).push(el)
                 continue
             }
-            if (attributeName === 'style' && hides(record.oldValue) === hides(el.getAttribute('style'))) continue
+            if (attributeName === 'style') {
+                const now = el.getAttribute('style'), glides = el.dataset.flowId !== undefined && placeIn(record.oldValue) !== placeIn(now)
+                if (hides(record.oldValue) === hides(now) && !glides) continue
+            }
             let elements = !!attributeName
             for (const node of addedNodes) if (node instanceof HTMLElement) {
                 elements = true
@@ -383,6 +409,8 @@ export function startFlow() {
         typing = false
         look()
     }, {capture: true, passive: true})
+    document.addEventListener('pointermove', ({buttons}) => { held = buttons > 0 }, {capture: true, passive: true})
+    for (const type of ['pointerup', 'pointercancel', 'dragstart']) document.addEventListener(type, () => { held = false }, {capture: true, passive: true})
     document.addEventListener('keydown', ({key, target}) => {
         const writes = target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea'))
         // A letter; what deletes one says so with an `input` event.

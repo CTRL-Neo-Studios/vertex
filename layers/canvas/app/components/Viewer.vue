@@ -178,6 +178,14 @@ onBeforeUnmount(unsubscribe)
 </template>
 
 <style scoped>
+/* It moves as the theme says. */
+.canvas-viewer :deep(.jc-canvas) {
+    --jc-enter: var(--vertex-pane-enter);
+    --jc-exit: var(--vertex-pane-exit);
+    --jc-ease: var(--vertex-pane-ease);
+    --jc-feedback: var(--vertex-feedback);
+}
+
 /* The canvas runs under the tab's header (h-10); its controls start below it, where they can be clicked. */
 .canvas-viewer :deep(.jc-controls) {
     top: calc(2.5rem + 0.75rem);

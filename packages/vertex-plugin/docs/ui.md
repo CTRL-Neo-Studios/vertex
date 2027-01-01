@@ -159,6 +159,7 @@ and `v-show`, and no transitions. On your own elements, and in what you show in 
 | Not in here: what's dragged or drawn by its own rules, text that streams in | `data-flow="off"` |
 | What replaces something fades in from a side | `data-flow-from` on their parent: `left`, `right`, `up` or `down` |
 | A row travels from one list to another, or a virtual list draws it again under another element | the same `data-flow-id` |
+| A row you place yourself (a virtual list's `transform`, or `top` and `left`) glides when its place changes | a `data-flow-id` |
 | The mark of what's chosen slides to the next | `data-marks` on the group and the class `sliding-mark` on each, with `aria-selected`, `aria-current`, `aria-pressed` or `aria-checked`. Give the mark's look to `::before`: `tw:aria-selected:before:bg-elevated` |
 
 Rows need a stable `:key`. What changes while the user types or scrolls doesn't move. For hover colours use

@@ -97,7 +97,7 @@
     "layers/canvas": {
       "name": "@vertex-plugins/canvas",
       "dependencies": {
-        "@type32/jsoncanvas-editor": "^0.1.2",
+        "@type32/jsoncanvas-editor": "^0.1.4",
       },
     },
     "layers/chat": {
@@ -152,7 +152,7 @@
     "layers/workflows": {
       "name": "@vertex-plugins/workflows",
       "dependencies": {
-        "@type32/workflows": "^0.1.3",
+        "@type32/workflows": "^0.1.4",
         "@vue-flow/core": "^1.48.2",
       },
     },
@@ -1114,7 +1114,7 @@
 
     "@type32/codemirror-rich-obsidian-editor": ["@type32/codemirror-rich-obsidian-editor@0.5.5", "", { "dependencies": { "@catppuccin/codemirror": "^1.0.3", "@nuxt/kit": "^4.7.1", "alfaaz": "^1.1.0", "diff": "^10.0.1", "lezer-markdown-obsidian": "^0.0.3", "yaml": "^2.9.1" }, "peerDependencies": { "@ai-sdk/openai-compatible": "^3.0.0", "@ai-sdk/vue": "^4.0.0", "@codemirror/autocomplete": "^6.20.0", "@codemirror/commands": "^6.11.1", "@codemirror/lang-markdown": "^6.5.0", "@codemirror/language": "^6.12.2", "@codemirror/language-data": "^6.5.2", "@codemirror/lint": "^6.9.7", "@codemirror/search": "^6.7.2", "@codemirror/state": "^6.5.4", "@codemirror/view": "^6.0.0", "@lezer/common": "^1.0.0", "@lezer/highlight": "^1.2.5", "@lezer/markdown": "^1.6.3", "@nuxt/ui": "^4.12.0", "ai": "^7.0.0", "codemirror": "^6.0.2", "comark": ">=0.9.0 <0.12", "katex": ">=0.16.33 <1", "tailwindcss": "^4.2.1", "vue": "^3.5.0", "vue-codemirror6": "^1.4.2" }, "optionalPeers": ["@ai-sdk/openai-compatible", "@ai-sdk/vue", "@nuxt/ui", "ai", "comark", "tailwindcss", "vue"] }, "sha512-X7bBMXvEaFtEi2u4hQ6x1IQBh+sfklB249q7yE+84SyLOv6gCjr0IKpUxGLq3SdpDHynPlbUBM3a44IOuuM+ug=="],
 
-    "@type32/jsoncanvas-editor": ["@type32/jsoncanvas-editor@0.1.2", "", { "dependencies": { "@comark/vue": "^0.9.1", "@nuxt/kit": "^4.6.4", "@vueuse/core": "^15.0.0", "comark": "^0.9.1" }, "peerDependencies": { "@nuxt/ui": "^4.12.0", "vue": "^3.5.0" } }, "sha512-bkY1LPOgBJ3OGj8fKaLc3vkjuund6FPW0kwYYEA3kDJOC0vJI7Hxqtg8X0oCcIZ+xAlJOGYpqzc5NtuMnss+QQ=="],
+    "@type32/jsoncanvas-editor": ["@type32/jsoncanvas-editor@0.1.4", "", { "dependencies": { "@comark/vue": "^0.9.1", "@nuxt/kit": "^4.7.0", "@vueuse/core": "^15.0.0", "comark": "^0.9.1" }, "peerDependencies": { "@nuxt/ui": "^4.12.0", "vue": "^3.5.0" } }, "sha512-seONpPm2T3DYPQSRoIXo0DiQZkX8hM8fm0SfqUre7QiGs6Y5wSsPxEcM/zDgI+3Hyziq00kyFI/IanNwqwXybA=="],
 
     "@type32/latex2vue": ["@type32/latex2vue@3.1.18", "", { "dependencies": { "@latex2js/macros": "3.0.10", "@latex2js/pstricks": "3.1.4", "@latex2js/utils": "3.0.12", "latex2js": "^3.1.4", "mathjaxjs": "3.0.10", "vue": "3.5.27" } }, "sha512-jPL1U416HGOWZzVmAlWMkMcs+dUTl+KvVom9T/vTbRTAJQFeN14bmRGHlumGiQep8CexioshsDK6yrEumDZwZw=="],
 
@@ -1124,7 +1124,7 @@
 
     "@type32/vertex-plugin": ["@type32/vertex-plugin@workspace:packages/vertex-plugin"],
 
-    "@type32/workflows": ["@type32/workflows@0.1.3", "", { "peerDependencies": { "@nuxt/ui": "^4.12.0", "@vue-flow/core": "^1.48.2", "typescript": ">=6.0.3", "vue": "^3.5.0" }, "optionalPeers": ["@nuxt/ui", "@vue-flow/core", "typescript", "vue"] }, "sha512-hZQT6GZnsJKWTrX+96dIFCZo2Zmw4LVG+T4b63rjwr4pRV2qOr/CGB0U94Xrtm/elnIQNQwGe0ua+JYLCDQMbQ=="],
+    "@type32/workflows": ["@type32/workflows@0.1.4", "", { "peerDependencies": { "@nuxt/ui": "^4.12.0", "@vue-flow/core": "^1.48.2", "typescript": ">=6.0.3", "vue": "^3.5.0" }, "optionalPeers": ["@nuxt/ui", "@vue-flow/core", "typescript", "vue"] }, "sha512-nx19auJgqmZNbW94c1vmcw3zjreaH4fWowwibGEp/DpsUiZjrTzoXiga/fnKDJuj+OJ/iuzsD+829HaA90L2ug=="],
 
     "@type32/yaml-editor-form": ["@type32/yaml-editor-form@0.2.4", "", { "dependencies": { "@nuxt/image": "2.0.0", "@nuxt/kit": "^4.3.1", "@nuxt/ui": "^4.5.0", "@tailwindcss/vite": "^4.2.1", "@tiptap/extension-collaboration": "^3.20.0", "@tiptap/extension-node-range": "^3.20.0", "@tiptap/y-tiptap": "^3.0.2", "js-yaml": "^4.1.1", "tailwindcss": "^4.2.1", "yaml": "^2.8.2", "yjs": "^13.6.29" } }, "sha512-izurKyZNaiKyQF65hGwKGuk5UANfkZKEkfzDL47+uuEhASdLLdJ07LSomzcNw0BvwpVWGLSgK81XX/CIwR94pw=="],
 

@@ -44,6 +44,12 @@ function prepare() {
     for (const file of ['app', 'layers', 'modules', 'packages', 'public', 'shared', 'i18n', 'nuxt.config.ts', 'tsconfig.json', 'package.json', 'node_modules']) {
         run(lab, '/bin/cp', '-cR', join(root, file), join(site, file))
     }
+    // UX_LOCAL=../one,../two: the packages built there, not yet released, instead of the installed ones.
+    for (const folder of (process.env.UX_LOCAL ?? '').split(',').filter(Boolean)) {
+        const from = resolve(root, folder), to = join(site, 'node_modules', JSON.parse(read(join(from, 'package.json'))).name, 'dist')
+        rmSync(to, {recursive: true})
+        cpSync(join(from, 'dist'), to, {recursive: true})
+    }
     for (const name of ['src', 'crates', 'icons', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'Info.plist', 'Entitlements.plist', 'tauri.conf.json']) {
         cpSync(join(root, 'src-tauri', name), join(native, name), {recursive: true})
     }
@@ -175,6 +181,12 @@ try {
     mkdirSync(data)
     cpSync(navigator, join(data, 'plugins/navigator'), {recursive: true})
     const enabled = {navigator: true, git: false, 'now-playing': false, workflows: false, ai: false, chat: false, 'ai-assistant': false, 'bases-map': false}
+    // UX_PLUGINS=../one/dist,../two/dist: more built plugins.
+    for (const folder of (process.env.UX_PLUGINS ?? '').split(',').filter(Boolean)) {
+        const {id} = JSON.parse(read(join(resolve(root, folder), 'plugin.json')))
+        cpSync(resolve(root, folder), join(data, 'plugins', id), {recursive: true})
+        enabled[id] = true
+    }
     if (only) {
         Object.assign(enabled, {ai: true, chat: true, git: true})
         if (only === 'rest' || only === 'silent') {
