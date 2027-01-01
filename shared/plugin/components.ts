@@ -85,6 +85,8 @@ export interface SettingsListProps<T extends { id: string } = { id: string }> {
     placeholder?: string
     /** Shown when there are no items at all; "Nothing matches" is the list's own. */
     empty: string
+    /** A row's icon, at its start. With `actions`, its checkbox takes that place on hover and keyboard focus, and in every row once one is ticked. */
+    icon?(item: T): string
     actions?: readonly SettingsListAction<T>[]
     /** Keeps a row out of the selection (the default profile). */
     selectable?(item: T): boolean

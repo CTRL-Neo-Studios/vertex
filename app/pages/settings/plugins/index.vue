@@ -225,6 +225,7 @@ async function openDetails(row: Row) {
                     v-model:query="query"
                     v-model:filter="filter"
                     :items="rows"
+                    :icon="row => row.icon"
                     :text="row => `${row.name} ${row.description ?? ''} ${row.plugin}`"
                     :group="groupOf"
                     :filters
@@ -234,8 +235,7 @@ async function openDetails(row: Row) {
                     :empty="t('app.settings.plugins.none')"
                 >
                     <template #row="{item}">
-                        <button type="button" class="flex items-center gap-3 min-w-0 w-full text-start group" data-plugin-open @click="openDetails(item)">
-                            <UIcon :name="item.icon" class="size-5 shrink-0 text-muted"/>
+                        <button type="button" class="flex items-center min-w-0 w-full text-start group" data-plugin-open @click="openDetails(item)">
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center gap-1.5 min-w-0 text-sm text-default">
                                     <span class="truncate group-hover:text-primary">{{ item.name }}</span>

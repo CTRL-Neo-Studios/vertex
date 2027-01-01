@@ -92,6 +92,7 @@ whatever their `order`. With it: `ctx.settings.search`, `session.tabs.recent`, `
 `bestMatches` and `nameMatcher` in `/text`, and Vertex's own menu commands in `session.commands.list()`.
 Users can change shortcuts: a command's `accelerator` is its default, works outside the menu too, and
 [`ctx.commands.keys`](context.md#ctxcommandskeys) says what a hint should show.
+`SettingsList` takes `icon(item)`, whose place a row's checkbox shares.
 The [runtime snapshot](start.md#inspect-the-running-window) includes optional `events` metadata passed
 to `provide`. Providers without metadata still publish their API.
 A plugin using these additions, versioned services or [lifetimes](context.md#lifetimes) must declare
