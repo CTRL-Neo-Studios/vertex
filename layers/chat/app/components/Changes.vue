@@ -3,7 +3,7 @@ import {diffCounts, lineDiff} from "#shared/plugin/text";
 import type {ChatChange, VertexChatMessage} from "../../shared/types";
 import {chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 
 /**
  * A Write-mode reply's staged changes: one row per note (path, new or not, lines added/removed, what became of it),
@@ -13,6 +13,7 @@ const props = defineProps<{ chatId: string, message: VertexChatMessage, busy?: b
 
 const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const {applyChanges, discardChanges, openChange} = useChats(chatSession()!)
 
 const changes = computed(() => props.message.metadata?.changes ?? [])
@@ -46,7 +47,7 @@ async function settle(apply: boolean) {
         const conflicts = changes.value.filter(c => paths.includes(c.path) && c.state === 'conflict')
         if (conflicts.length) $qt.warning(t('plugins.chat.changes.conflicts', {count: conflicts.length}), conflicts.map(c => c.path).join(', '))
     } catch (e) {
-        $qt.error(t('plugins.chat.actionFailed'), e instanceof Error ? e.message : String(e))
+        $qt.error(t('plugins.chat.actionFailed'), errorText(e))
     } finally {
         working.value = false
     }

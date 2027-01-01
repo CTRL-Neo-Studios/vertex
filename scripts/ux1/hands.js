@@ -3,6 +3,7 @@
 import {emit, listen} from '@tauri-apps/api/event'
 import {registeredCommands} from '~/utils/commands'
 import {getAllWindows} from '@tauri-apps/api/window'
+import {rename} from '@tauri-apps/plugin-fs'
 import {stateClient} from '~/utils/stateClient'
 
 const text = el => el?.innerText.replace(/\s+/g, ' ').trim()
@@ -282,6 +283,15 @@ export default async function hands(helpers) {
         await strike('escape')
         await closed('rename')
     }
+
+    // The same by another app: the disk has the new name before Vertex hears of it.
+    await open()
+    await write('shed')
+    await until(() => names('notes')[0] === 'shed', 'shed')
+    await rename(`${session.rootPath}/Archive/shed.md`, `${session.rootPath}/Archive/hut.md`)
+    await strike('enter')
+    await until(() => byPath('Archive/hut.md') && tabs.active() === byPath('Archive/hut.md').uuid && editor()?.state.doc.toString().includes('Blue windows'), 'the note renamed by another app')
+    check(!editor().state.readOnly, 'it can\'t be written in')
 
     // Closed while it searches: the answer comes to nobody, and the next palette starts afresh.
     const search = index.search

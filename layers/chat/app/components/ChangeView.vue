@@ -4,7 +4,7 @@ import type {TabProps} from "#shared/plugin/api";
 import {TextDiff} from "~/plugin/ui";
 import type {ChatChange, VertexChatMessage} from "../../shared/types";
 import {useChats} from "../lib/chats";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 import {chatChangeOf} from "../lib/changes";
 
 /**
@@ -16,6 +16,7 @@ const props = defineProps<TabProps>()
 
 const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const session = props.session
 const {liveChat, summary, applyChanges, discardChanges, showInSidePanel} = useChats(session)
 const target = chatChangeOf(props.id)
@@ -52,7 +53,7 @@ async function settle(apply: boolean) {
         await (apply ? applyChanges : discardChanges)(target.chatId, target.messageId, [target.path])
         if (change.value?.state === 'conflict') $qt.warning(t('plugins.chat.changes.conflicts', {count: 1}), target.path)
     } catch (e) {
-        $qt.error(t('plugins.chat.actionFailed'), e instanceof Error ? e.message : String(e))
+        $qt.error(t('plugins.chat.actionFailed'), errorText(e))
     } finally {
         working.value = false
     }

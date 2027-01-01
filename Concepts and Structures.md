@@ -174,6 +174,7 @@ first grant, so a link out of the workspace, or a session whose root changes lat
 | `sessions_list` / `sessions_upsert` / `sessions_remove` | AppSession CRUD; every write is persisted (atomic temp-file + rename) and broadcast as `vertex://sessions-changed`. On first read, `sanitize_sessions` drops invalid and duplicate entries, migrates old ones (`lastUpdated` → `lastOpened`, `trustedDeviceIds` dropped; no `open` means closed), turns `open` into `reopen` and caps the list |
 | `settings_get` / `settings_set` | App settings; every write is broadcast as `vertex://settings-changed` |
 | `take_open_requests` | Drains the queue of paths the OS asked us to open |
+| `login_item` | Whether the system opens Vertex at login, and turning that on or off; with the reason when it can't |
 | `quit_app` | Requests a flush from every session (`vertex://flush-requested` → `vertex://flush-done`). Only after all succeed does it mark the app quitting and exit. Reload uses the same check without exiting. |
 
 The frontend wrapper is `app/utils/stateClient.ts`. It has no Vue lifecycle, so it is safe from plugins and callbacks.
@@ -404,11 +405,20 @@ A note's frontmatter shows as the editor's properties panel (`@type32/codemirror
 
 | Window | Label | Notes |
 |---|---|---|
-| Main | `main` | Anchor. Never destroyed at runtime. Hidden while any session window exists, shown when the last one closes — enforced by the kernel (`sync_main_visibility`) on real window create/destroy events. Recovers saved sessions and serves the OS open queue. Always opens centred. Described in `tauri.conf.json` (`create: false`) and built by the kernel at startup. |
+| Main | `main` | Hidden while a session window is in use, shown when the last one closes, by the kernel (`windows.rs`) on real window events. There may be none: closed by the user, or never opened with Vertex in the background. The kernel builds it again when it's asked for (`show_main`), when the OS asks for a file (`ensure_main`), or to run one of Vertex's own commands (`run_in_main`); the query says which (`build_main`). Recovers saved sessions and serves the OS open queue. Always opens centred. Described in `tauri.conf.json` (`create: false`) and built by the kernel at startup. |
 | Session | `session-{uuid}` | One per workspace/singlespace. `uuid` is the AppSession uuid. Starts at `/loading` and initializes itself. Its creation and destruction set the session's `open` (`AppState::session_window`). Reopens at its last size and place (`tauri-plugin-window-state`, by label; pulled back on screen when that monitor is gone). |
 | Settings | `settings` | Singleton utility window. Not persisted; keeps its size and place like a session window. |
 | About | `about` | Singleton, 420×480, not resizable. |
 | Palette over other apps | `desktop` | Singleton, see-through and bare, at `/desktop` (`layers/palette/app/pages/desktop.vue`). Built hidden once keys for every app are set, else when first asked for, and then kept. No plugin runs there and it reaches no file or session (see The palette over other apps). Alone, it doesn't keep Vertex running. |
+
+### Without a window
+
+With **Settings → General → Keep Vertex running** (`AppSettings.keepRunning`, global only) the last window's closing doesn't quit: the app prevents the exit nobody asked for (`ExitRequested` without a code).
+The kernel's `background.rs` then holds the ways back, since no page runs: a menu bar of its own on macOS (the last window's menu belongs to a page that's gone), the Dock's icon (`reopened`), and a tray icon elsewhere. Their texts come from `i18n/locales`.
+
+**Open at login** is no setting: `login_item` reads and writes what the system has (a LaunchAgent, the Run key or an autostart entry, through `auto-launch`). Only the Settings window may call it.
+The item starts Vertex with `--background`, which opens no window if Vertex is to keep running. A restart passes on the same arguments, so the first start leaves `VERTEX_STARTED` for the next one to know it by.
+`reopen` belongs to the first start window of a run: it's forgotten when that window closes, or when something else is opened before there was one (`forget_reopen`).
 
 Only the kernel creates windows (`src-tauri/crates/tauri-plugin-vertex/src/windows.rs`, Window Permissions Plan W1).
 A webview asks with `window_open` (`useAppWebviewWindows().openAppWindow`) for a session that's in `sessions.json`,
@@ -461,6 +471,7 @@ already has a window brings that window forward (unminimized) instead; a path th
 
 - **Save**: a dot marks pending text. If a write fails, the tab stays open and shows Retry. If the disk version changed, save a copy to a new path before reloading. A partial group edit names the notes already changed and offers Undo for them.
 - **Close window** waits for pending text and session state. A failed save or an unfinished edit keeps the window open.
+- **The last window** quits Vertex, unless it's to keep running (see Without a window).
 - **Quit (Cmd+Q)**, restart and reload ask every session to save. A rejection or a missing reply within three seconds cancels the operation. A normal quit keeps the sessions marked open for startup recovery. This cannot protect against forced termination.
 
 ### Startup recovery

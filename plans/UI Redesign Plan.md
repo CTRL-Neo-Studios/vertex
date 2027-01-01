@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026). [UX9, the palette over other apps](#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026), is built and waits for your eye. Next: UX10.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026). [UX9, the palette over other apps](#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026), and [UX10, running without a window](#19-ux10-running-without-a-window-results-and-limits-1-jan-2027), are built and wait for your eye. [What's left](#20-what-was-still-open-1-jan-2027) needs your hands or another computer.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -608,6 +608,8 @@ Repeat with `node scripts/ux1/run.mjs --record --motion`.
 
 ## 18. UX9, the palette over other apps: results and limits (31 Dec 2026)
 
+[Two workspaces](assets/ux9/two.webp) · [Inside one](assets/ux9/inside.webp) · [One that fails](assets/ux9/failed.webp) · [Its keys](assets/ux9/keys.webp)
+
 **View → Search Open Workspaces…** opens the palette in a small window of its own, over whatever you're doing. Give it keys in
 **Settings → Shortcuts** (⌥Space works well) and they open it from any app while Vertex runs. It has none until you do.
 
@@ -636,7 +638,56 @@ On Linux with Wayland there are no keys for every app; Settings says so. A works
 
 [Smoke case 185](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --desktop`. It brings Finder forward for a moment.
 
-## 19. Left out
+## 19. UX10, running without a window: results and limits (1 Jan 2027)
+
+[The switches](assets/ux10/settings.webp) · [Refused, with the reason](assets/ux10/refused.webp)
+
+**Settings → General** has two new switches, both off until you turn them on.
+
+- **Keep Vertex running:** closing the last window doesn't quit. On a Mac Vertex stays in the Dock, and a click opens Home. On Windows and Linux an icon in the system tray does, and starting Vertex again works everywhere. The keys for searching workspaces go on working.
+- **Open at login:** Vertex starts when you log in. With the first switch on, it starts without a window.
+- **The menu bar stays alive** with no window open: Open Vertex, Settings… and Quit Vertex.
+- **Nothing runs unseen that isn't needed.** Home isn't kept hidden: it's made again when you open it. Only the palette's window stays, if it has keys.
+- **Last time's windows** come back when you first open Home after a login, not at the login itself. If you choose something in the palette first, they stay closed. A workspace you closed by hand doesn't come back.
+- **The system has the last word on login.** The switch shows what the system has, so turning Vertex off in System Settings shows here too. If the system refuses, the reason is there.
+- A file opened from Finder opens as always. A second start at login changes nothing. A reload or an update brings your windows back.
+
+Also fixed: with only minimised windows, a click on the Dock's icon did nothing. Now it brings one back.
+
+**Limits:** only the installed app can open at login, so the switch is off in the development app. macOS runs an app from a temporary place until you move it out of Downloads; Settings asks you to move it first.
+Some Linux desktops show no tray icons; there, start Vertex again. On Windows, an update installed in a Vertex that started at login may leave it in the tray.
+**Not checked:** a real login, the Dock and menu bar with a real mouse, and Windows and Linux beyond compiling for Windows.
+
+[Smoke cases 186–187](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --background`. Its home folder is a temporary one: it never touches this computer's login items.
+
+## 20. What was still open (1 Jan 2027)
+
+Every check from the earlier phases that this Mac can do by itself is done.
+
+- **By keys alone (UX8):** from a note to one of two headings with the same name, back, to the right one, a selection made bold, a shortcut changed in Settings and back. Escape closes one thing at a time. Tab reaches every control, whatever macOS is set to.
+- **While things change (UX8):** a note renamed as you press Enter still opens (it came up empty and couldn't be written in; fixed). A palette closed while it searches stays closed. It works with most plugins off, and an unsaved edit in a plugin's editor is still there afterwards.
+- **German, French and Dvorak (UX7):** writing, Undo and shortcuts follow that keyboard's letters. ü is refused as a shortcut.
+- **Writing Chinese or Japanese (UX7): a bug, fixed.** Escape, meant to drop the letters being composed, closed the palette or the dialog. Now every field in the app and in plugins leaves those keys to the input method.
+- **Chat's errors (you found this):** one showed its internal name, `plugins.chat.noModel`, cut off at the edge. Every chat error is in words now, and long words wrap in all alerts and messages.
+- **The red and yellow window buttons (UX0)** aren't covered by anything and work.
+
+| | Notes | Workspace opens | Palette, first / result | Later / result | Typing | Sidebar, usual / longest frame |
+| --- | --- | --- | --- | --- | --- | --- |
+| UX1 | 9 | 574 | 59 / 177 | 28 / 138 | 25 | 18 / 20 |
+| Now | 9 | 658 | 79 / 140 | 17 / 28 | 16 | 12 / 21 |
+| UX1 | 10,000 | 1172 | 80 / 201 | 44 / 159 | 26 | 18 / 20 |
+| Now | 10,000 | 1299 | 78 / 107 | 25 / 41 | 16 | 12 / 34 |
+
+In ms, one run each, in a test build. Opening a workspace looked slower, so it was timed eleven times in three versions, one after the other: 680 now, 684 before UX9, 704 before the last motion work. The code isn't slower; this Mac was busier.
+With nothing going on, Vertex draws nothing and uses about 0.01 s of processor time a second.
+
+**Needs you:** a real press of the keys over an app in full screen and on a second display; your own input method; a real login with the installed app.
+**Needs another computer:** Windows at 150%, its caption buttons and remaining edges, Linux's window controls, the tray on both, a screen reader.
+
+Repeat with `node scripts/ux1/run.mjs --record --hands`. It switches neither keyboard layout nor input method: it reads the layouts and stands in for the input method.
+A key in the menu bar is found by its place in the layout the Mac is on, so menu keys were only tried where both layouts have them in the same place.
+
+## 21. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

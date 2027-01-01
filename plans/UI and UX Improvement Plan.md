@@ -1,8 +1,8 @@
 # Vertex UI/UX Improvement Pass
 
-28 Dec 2026. **UX0–UX6 built. The look of UX3 and UX5 was not accepted (29 Dec):** it lost fades, added lines and marked
-the wrong file. The [redesign (UX11–UX16)](UI%20Redesign%20Plan.md) is under way and holds the order; UX7–UX10 follow. Physical input and other
-desktop checks remain. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+28 Dec 2026. **Every phase is built (1 Jan 2027).** The look of UX3 and UX5 was not accepted (29 Dec): it lost fades, added lines and marked
+the wrong file. The [redesign (UX11–UX16)](UI%20Redesign%20Plan.md) replaced it and holds the results of UX7–UX10. UX9 and UX10 wait for
+your eye. [What's left](UI%20Redesign%20Plan.md#20-what-was-still-open-1-jan-2027) needs real hands or another computer. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -61,6 +61,7 @@ Tauri `2.12.5`, Decorum `1.1.1`. Keep [Settings](Settings%20Plan.md), [Performan
 - [x] Check title-bar movement with native input on macOS and Linux separately. Report build, launch and actual input.
 - [ ] Finish the manual display and controls checks: Windows at 150% OS scale, caption button clicks, remaining
   resize edges, macOS traffic-light actions and Linux window controls. See [SMOKE 145–146](../SMOKE.md).
+  macOS's red and yellow buttons pass (1 Jan 2027). Green, Windows and Linux are left.
 
 ### Results and limits (28 Dec 2026)
 
@@ -554,6 +555,8 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
 - [x] Rebind the palette and a plugin command, resolve a conflict, reload the plugin and restart. Old key stops,
   new key fires once, hints match. [Results and limits](UI%20Redesign%20Plan.md#15-ux7-shortcuts-results-and-limits-30-dec-2026).
 - [ ] Exercise a real non-US keyboard and input method. Text fields, CodeMirror, modal focus and native Undo passed.
+  German, French and Dvorak as macOS has them, and a stand-in for an input method, [pass](UI%20Redesign%20Plan.md#20-what-was-still-open-1-jan-2027)
+  (1 Jan 2027). Real ones are left.
 
 ## UX8: The workspace palette
 
@@ -573,10 +576,11 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   or withdrawn contribution can't break search or leave a runnable stale action. Furball stays an optional example.
 
 ### Acceptance
-- [ ] Without a mouse, find one of two identical headings, inspect its parent, go back, open the right passage,
+- [x] Without a mouse, find one of two identical headings, inspect its parent, go back, open the right passage,
   act on a selection, change a shortcut and return. Escape unwinds one level at a time and returns focus to the editor.
-- [ ] Rapidly change a query during a slow search, rename/delete a hit, stop a provider and close the palette.
+- [x] Rapidly change a query during a slow search, rename/delete a hit, stop a provider and close the palette.
   No stale action, abandoned work or full list rendered. Repeat with plugins off and a pending viewer edit.
+  Both pass on macOS with key presses given to its own windows; [results](UI%20Redesign%20Plan.md#20-what-was-still-open-1-jan-2027).
 
 ## UX9: A desktop palette across open workspaces
 
@@ -601,6 +605,7 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   limits](UI%20Redesign%20Plan.md#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026).
 - [ ] Test shortcut conflicts, rebind, disable, repeated invocation, Escape, multiple displays, scaling and focus return
   on each platform. If registration is unavailable, explain it and retain the menu path.
+  Conflicts, rebind, disable, repeats, Escape and focus return pass on macOS. Real keys, full screen, several displays, Windows and Linux are left.
 
 ## UX10: Optional background operation and launch at login
 
@@ -616,6 +621,9 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
 - [ ] With a disposable OS profile, test opt-in, login, last-window close, reopen, file association, secondary launch,
   failed registration, disable and Quit. No duplicate processes, abandoned hotkeys, invisible unreachable app or lost
   session recovery. Verify rollback of OS changes. Never use the developer's login items for an automated test.
+  Built; all of it passes on macOS in a temporary home folder, except that the login was played: Vertex was started with exactly what
+  its login item says. [Results and limits](UI%20Redesign%20Plan.md#19-ux10-running-without-a-window-results-and-limits-1-jan-2027).
+  A real login, Windows and Linux are left.
 
 ## Decisions proposed
 

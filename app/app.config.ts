@@ -17,6 +17,9 @@ export default defineAppConfig({
         },
         contextMenu: menu,
         dropdownMenu: menu,
+        // A path or an address is one long word: cut off without this.
+        alert: {slots: {wrapper: 'wrap-anywhere'}},
+        toast: {slots: {wrapper: 'wrap-anywhere'}},
         accordion: {slots: {item: 'border-b-0'}},
         commandPalette: {slots: {...choices, label, root: 'divide-y-0', viewport: 'overscroll-contain fade-edges'}, variants: undivided},
         select: {slots: {...choices, content: 'max-w-[calc(100vw-1rem)]', viewport: 'divide-y-0 fade-edges'}},

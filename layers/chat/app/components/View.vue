@@ -8,15 +8,16 @@ import {useScrollFade, ViewerLayout} from "~/plugin/ui";
 import {chatContext, chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
 import {useChatActions} from "../lib/actions";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 import {useChatAttach} from "../lib/attach";
 import {ASK_USER, toolsUnsupported} from "../lib/tools";
 
 /** One conversation: header, messages, prompt. In a tab it offers "move to side panel"; in the side panel, "open in tab". */
 const props = defineProps<{ chatId: string, inSidePanel?: boolean }>()
 
-const {t, te} = useI18n()
+const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const session = chatSession()!
 const {
 	vault,
@@ -89,11 +90,6 @@ watch([() => props.chatId, () => locked.value || vault.value === null], async ([
 onMounted(() => {
 	if (vault.value === null) refresh()
 })
-
-function errorText(e: unknown) {
-	const message = e instanceof Error ? e.message : String(e)
-	return te(message) ? t(message) : message
-}
 
 const scrollEl = useTemplateRef<HTMLElement>('scrollEl')
 const fade = useScrollFade(scrollEl)
@@ -168,8 +164,11 @@ function onPaste(event: ClipboardEvent) {
 	})
 }
 const sendError = ref('')
-const banner = computed(() => sendError.value || chat.value?.error?.message)
-const unsaved = computed(() => saveError(props.chatId).value)
+const banner = computed(() => sendError.value || (chat.value?.error && errorText(chat.value.error)))
+const unsaved = computed(() => {
+	const error = saveError(props.chatId).value
+	return error && errorText(error)
+})
 const retrying = ref(false)
 
 async function retry() {

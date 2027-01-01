@@ -112,7 +112,13 @@ onMounted(async () => {
     if (!isTabOpened(tabId)) return goToTab()
     // Reopening a tab with a failed or outstanding write must not replace its buffer with the older disk copy.
     if (viewer.value?.loadsText && fullFilePath.value && !saves.dirty(tabId)) {
-        const text = await readTextFile(fullFilePath.value)
+        const path = fullFilePath.value
+        const text = await readTextFile(path).catch(async error => {
+            // Renamed as it opens: on disk first, here a moment later.
+            await until(fullFilePath).not.toBe(path, {timeout: 2000})
+            if (!fullFilePath.value || fullFilePath.value === path) throw error
+            return readTextFile(fullFilePath.value)
+        })
         if (disposed) return
         if (!saves.dirty(tabId)) content.value = text
     }

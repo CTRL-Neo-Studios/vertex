@@ -7,7 +7,7 @@ import {ask} from "@tauri-apps/plugin-dialog";
 import {chatContext, chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
 import {scrollRequest, useChatActions} from "../lib/actions";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 
 /**
  * A chat's messages with their actions (copy, edit, retry, rewind, branches, context). Apart from the prompt, so
@@ -20,8 +20,9 @@ import {useNotify} from "../lib/notify";
  */
 const props = defineProps<{ chatId: string, chat: Chat<VertexChatMessage>, inSidePanel?: boolean }>()
 
-const {t, te} = useI18n()
+const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const session = chatSession()!
 const {summary, editMessage, retryMessage, rewindTo, appliedAfter, showBranch, branchesOf} = useChats(session)
 const {showContext} = useChatActions(session)
@@ -80,11 +81,6 @@ watch(scrollRequest, async (request) => {
 const lastId = computed(() => props.chat.messages.at(-1)?.id)
 const busy = computed(() => props.chat.status === 'submitted' || props.chat.status === 'streaming')
 const isStreaming = (message: VertexChatMessage) => props.chat.status === 'streaming' && message.id === lastId.value
-
-function errorText(e: unknown) {
-	const message = e instanceof Error ? e.message : String(e)
-	return te(message) ? t(message) : message
-}
 
 async function act(run: () => Promise<unknown>) {
 	try {

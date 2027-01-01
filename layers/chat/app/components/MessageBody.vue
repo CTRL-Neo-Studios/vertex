@@ -4,7 +4,7 @@ import {getToolName, isToolUIPart, type DynamicToolUIPart, type ToolUIPart} from
 import type {VertexChatMessage} from "../../shared/types";
 import {chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 import {ASK_USER, hostnameOf, pluginTools, type AskUserOutput} from "../lib/tools";
 
 /**
@@ -16,6 +16,7 @@ const props = defineProps<{ chatId: string, chat: Chat<VertexChatMessage>, messa
 
 const {t, te} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const session = chatSession()!
 const {allowHost} = useChats(session)
 
@@ -23,8 +24,7 @@ async function act(run: () => Promise<unknown>) {
 	try {
 		await run()
 	} catch (e) {
-		const message = e instanceof Error ? e.message : String(e)
-		$qt.error(t('plugins.chat.actionFailed'), te(message) ? t(message) : message)
+		$qt.error(t('plugins.chat.actionFailed'), errorText(e))
 	}
 }
 

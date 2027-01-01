@@ -2,7 +2,7 @@ import type {ContextMenuItem, DropdownMenuItem} from "@nuxt/ui";
 import type {SessionContext} from "#shared/plugin/api";
 import type {ChatSummary} from "../../shared/types";
 import {useChats} from "./chats";
-import {useNotify} from "./notify";
+import {useErrorText, useNotify} from "./notify";
 import {chatClient} from "./client";
 import ChatNameModal from "../components/NameModal.vue";
 import ChatDeleteModal from "../components/DeleteModal.vue";
@@ -21,6 +21,7 @@ export function useChatActions(session: SessionContext) {
     // Not `useI18n`: the plugin's New Chat command uses it outside a component's setup.
     const {t} = useNuxtApp().$i18n
     const $qt = useNotify()
+    const errorText = useErrorText()
     const $ovl = useOverlay()
     const {root, index, vault, lock, createChat, renameChat, moveChat, deleteChat, createFolder, renameFolder, deleteFolder, showInSidePanel, openInTab, liveChat, sidePanelChatId} = useChats(session)
     const nameModal = $ovl.create(ChatNameModal)
@@ -35,7 +36,7 @@ export function useChatActions(session: SessionContext) {
         try {
             await action()
         } catch (e) {
-            $qt.error(t('plugins.chat.actionFailed'), e instanceof Error ? e.message : String(e))
+            $qt.error(t('plugins.chat.actionFailed'), errorText(e))
         }
     }
 
