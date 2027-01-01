@@ -378,6 +378,8 @@ export default async function palette(helpers) {
     for (let i = 0; i < 40 && !await settings(); i++) await pause(250)
     for (let i = 0; i < 80 && await settings(); i++) await pause(250)
     check(!await settings(), 'Settings left open')
+    // The menu bar is this window's again some 90 ms later.
+    await pause(300)
     await open()
     type('2+2')
     await until(card, 'sum back on')

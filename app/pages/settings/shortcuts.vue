@@ -2,6 +2,7 @@
 import {defaultKeymap, standardKeymap} from "@codemirror/commands";
 import {searchKeymap} from "@codemirror/search";
 import type {KeyBinding} from "@codemirror/view";
+import {DESKTOP_COMMAND} from "#shared/constants/app";
 import {pluginEnabled} from "#shared/plugin/resolve";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useKnownCommands} from "~/composables/app/useAppWindowMenu";
@@ -9,6 +10,7 @@ import useQuickToasts from "~/composables/utility/useQuickToasts";
 import {MENU_LAYOUT, onMac, registeredCommands} from "~/utils/commands";
 import {fileTypes} from "~/utils/contributions";
 import {pluginEntries} from "~/utils/plugins/catalog";
+import {vertexInvoke} from "~/utils/vertexInvoke";
 import {canonicalKeys, chooseKeys, keyCaps, keysLabel, keysText, pressedKeys, resolveShortcuts, typesNothing} from "~/utils/shortcuts";
 
 definePageMeta({
@@ -86,6 +88,24 @@ const chosen = computed(() => config.value?.shortcuts ?? {})
 const resolved = computed(() => resolveShortcuts(commands.value, chosen.value, mac))
 const nameOf = (id: string) => commands.value.find(command => command.id === id)?.text ?? plain(known.value[id]?.text ?? id)
 
+// The keys one command has in every app: whether the system gave them, which it does as soon as they're saved.
+const everywhere = ref<{keys: string | null, error: string | null}>()
+watch(() => chosen.value[DESKTOP_COMMAND], async () => { everywhere.value = await vertexInvoke('desktop_keys') }, {immediate: true})
+/** What macOS itself does with these, unless that's turned off there. */
+const SYSTEM: Record<string, string> = mac ? {
+    'CmdOrCtrl+Space': 'app.settings.shortcuts.spotlight', 'CmdOrCtrl+Alt+Space': 'app.settings.shortcuts.finderSearch',
+    'Ctrl+Space': 'app.settings.shortcuts.inputSource', 'Ctrl+Alt+Space': 'app.settings.shortcuts.inputSource',
+} : {}
+function everywhereNote(keys: string | undefined): Pick<Row, 'note' | 'warning'> {
+    if (!keys) return {note: t('app.settings.shortcuts.everywhere')}
+    const label = keysLabel(keys, mac), {error} = everywhere.value ?? {}
+    if (error) return {note: t(error === 'wayland' ? 'app.settings.shortcuts.wayland' : 'app.settings.shortcuts.refused', {keys: label}), warning: true}
+    return SYSTEM[keys] ? {note: t('app.settings.shortcuts.systemKeys', {keys: label, name: t(SYSTEM[keys])}), warning: true}
+        : {note: t('app.settings.shortcuts.everywhereOnly', {keys: label})}
+}
+/** Option and Space type nothing one would miss, and work well in every app; a command in Vertex alone would take them from the text. */
+const usable = (id: string, keys: string) => typesNothing(keys) || (id === DESKTOP_COMMAND && /^Alt\+(Shift\+)?Space$/.test(keys))
+
 interface Row {
     id: string
     text: string
@@ -118,7 +138,8 @@ const rows = computed<Row[]>(() => {
         const wanted = chosen.value[command.id] || own
         return {
             id: command.id, text: command.text, group: command.group, icon: command.icon, kind: 'command', keys, own, changed,
-            note: takenBy ? t('app.settings.shortcuts.takenBy', {keys: keysLabel(canonicalKeys(wanted!, mac)!, mac), name: nameOf(takenBy)}) : keys && elsewhere(keys), warning: !!takenBy,
+            ...takenBy ? {note: t('app.settings.shortcuts.takenBy', {keys: keysLabel(canonicalKeys(wanted!, mac)!, mac), name: nameOf(takenBy)}), warning: true}
+                : command.id === DESKTOP_COMMAND ? everywhereNote(keys) : {note: keys && elsewhere(keys)},
         }
     }).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))
     const fixed = (place: string, items: Fixed[]) => items.map((item): Row => ({
@@ -174,7 +195,7 @@ useEventListener(window, 'keydown', event => {
     const keys = pressedKeys(event, mac)
     const always = keys && ALWAYS.find(item => item.keys.some(k => canonicalKeys(k, mac) === keys))
     const refused = !keys ? t('app.settings.shortcuts.unknownKey')
-        : !typesNothing(keys) ? t('app.settings.shortcuts.needsModifier', {keys: mac ? '⌘ / ⌃' : 'Ctrl'})
+        : !usable(id, keys) ? t('app.settings.shortcuts.needsModifier', {keys: mac ? '⌘ / ⌃' : 'Ctrl'})
             : always ? t('app.settings.shortcuts.reserved', {keys: keysLabel(keys, mac), name: t(always.label)}) : undefined
     if (refused) return void (answer.value = {id, refused})
     const from = [...resolved.value].find(([other, shortcut]) => other !== id && shortcut.keys === keys)?.[0]

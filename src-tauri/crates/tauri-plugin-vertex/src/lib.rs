@@ -4,6 +4,8 @@
 //! crates use its Rust API, [`api`].
 
 pub mod api;
+mod background;
+mod desktop;
 mod dialogs;
 mod fonts;
 mod grants;
@@ -330,6 +332,17 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             plugins::plugin_updates,
             windows::window_open,
             windows::window_message,
+            desktop::desktop_page,
+            desktop::desktop_places,
+            desktop::desktop_serve,
+            desktop::desktop_search,
+            desktop::desktop_answer,
+            desktop::desktop_run,
+            desktop::desktop_command,
+            desktop::desktop_toggle,
+            desktop::desktop_hide,
+            desktop::desktop_keys,
+            background::login_item,
             dialogs::dialog_open,
             dialogs::dialog_save,
         ]))
@@ -339,6 +352,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             app.manage(AppState::default());
             app.manage(grants::WindowGrants::default());
             app.manage(windows::PluginWindows::default());
+            app.manage(desktop::Desktop::default());
             app.manage(reach::Reaches::default());
             app.manage(plugins::Watches::default());
             app.manage(plugins::Updates::default());
@@ -355,6 +369,11 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 match event {
                     WindowEvent::Destroyed => windows::destroyed(app, label),
                     WindowEvent::Focused(true) if label.starts_with(SESSION_WINDOW_PREFIX) => windows::session_focused(app),
+                    WindowEvent::Focused(false) if label == desktop::DESKTOP_WINDOW => desktop::hide(app),
+                    WindowEvent::CloseRequested { api, .. } if label == desktop::DESKTOP_WINDOW => {
+                        api.prevent_close();
+                        desktop::hide(app);
+                    }
                     _ => {}
                 }
             }

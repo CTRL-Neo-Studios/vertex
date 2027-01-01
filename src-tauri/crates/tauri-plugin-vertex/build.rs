@@ -57,6 +57,17 @@ const COMMANDS: &[&str] = &[
     "plugin_updates",
     "window_open",
     "window_message",
+    "desktop_page",
+    "desktop_places",
+    "desktop_serve",
+    "desktop_search",
+    "desktop_answer",
+    "desktop_run",
+    "desktop_command",
+    "desktop_toggle",
+    "desktop_hide",
+    "desktop_keys",
+    "login_item",
 ];
 
 fn main() {

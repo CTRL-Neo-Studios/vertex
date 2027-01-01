@@ -6,6 +6,7 @@
   "version": "0",
   "apiVersion": 1,
   "windows": [
+    "main",
     "session",
     "settings"
   ]

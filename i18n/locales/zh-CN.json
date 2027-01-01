@@ -88,6 +88,9 @@
 			"later": "稍后",
 			"error": "检查更新失败"
 		},
+		"background": {
+			"open": "打开 Vertex"
+		},
 		"home": {
 			"newFile": "新建文件…",
 			"newWorkspace": "新建工作区…",
@@ -179,6 +182,14 @@
 				"takenBy": "没有按键：“{name}”占用了 {keys}。",
 				"stays": "{place}，{keys} 仍是“{name}”。",
 				"keeps": "{place}，{keys} 保持原来的作用。",
+				"everywhere": "为它设置的按键在 Vertex 运行时对所有应用生效。",
+				"everywhereOnly": "Vertex 运行时，{keys} 可在任何应用中打开它，其他应用将收不到这组按键。",
+				"refused": "无法将 {keys} 设为全局按键。它可能已被其他应用占用：请另选按键，或使用“视图”菜单。",
+				"wayland": "Wayland 不允许 Vertex 使用全局按键。{keys} 在 Vertex 中有效，也可使用“视图”菜单。",
+				"systemKeys": "macOS 将 {keys} 用于{name}。请在“系统设置”的“键盘”中关闭它，或另选按键。",
+				"spotlight": "聚焦搜索",
+				"finderSearch": "访达搜索",
+				"inputSource": "切换输入法",
 				"kept": "为以后保留",
 				"keptNote": "它的插件已关闭或不存在。插件恢复之前，这些按键不起作用。",
 				"always": "始终不变",
@@ -207,8 +218,23 @@
 					"none": "不重新打开",
 					"workspaces": "仅工作区",
 					"singlespaces": "仅单个文件",
-					"both": "工作区和单个文件"
-				},
+          "both": "工作区和单个文件"
+        },
+        "keep": {
+          "label": "保持 Vertex 运行",
+          "description": "关闭最后一个窗口不会退出 Vertex。点按系统托盘中的图标或再次启动 Vertex 可重新打开。",
+          "descriptionMac": "关闭最后一个窗口不会退出 Vertex。点按程序坞中的图标可重新打开。",
+          "info": "你为搜索已打开的工作区设置的快捷键，在所有窗口关闭后也能使用。要退出，请选择“退出 Vertex”。"
+        },
+        "login": {
+          "label": "登录时打开",
+          "description": "登录电脑时打开 Vertex。",
+          "descriptionKept": "登录电脑时启动 Vertex，但不打开窗口。",
+          "dev": "只有已安装的应用才能这样做。",
+          "moved": "请先将 Vertex 移到“应用程序”文件夹，再从那里打开。",
+          "system": "已在“系统设置 → 通用 → 登录项与扩展”中关闭。请在那里打开。",
+          "failed": "系统拒绝了：{error}"
+        },
 				"language": {
 					"title": "语言",
 					"label": "应用语言",

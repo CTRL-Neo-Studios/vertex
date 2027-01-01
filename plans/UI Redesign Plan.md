@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026) and waits for your eye. Next: UX9.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026). [UX9, the palette over other apps](#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026), is built and waits for your eye. Next: UX10.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -405,7 +405,7 @@ As in the mockup, with your answer: accent and fonts stay on top of any theme yo
 
 Note text takes about 400 ms there, in a debug build, with the 120 ms pause after typing. In a small vault the very first opening took 68 and 102 ms, against about 45 before.
 
-**Left for later:** every open workspace as a scope (UX9), changing shortcuts (UX7).
+**Left for later:** every open workspace as a scope ([UX9](#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026)), changing shortcuts (UX7). Both are built.
 **Limits:** a `# comment` inside a code block shows as a heading when searching the workspace. Settings lists a plugin's card only if that plugin
 also runs in the Settings window, or once the card is off.
 **Not checked:** physical keys, screen readers, reduced motion, locked chats, a card drawn with a Vue component, Windows and Linux.
@@ -585,7 +585,7 @@ You tried UX16.0 and missed tab switching, so this came before UX16.1.
 | UX16.3 Notes | Closing folds, callouts and Properties; a property added, removed or moved; the formatting tools; reading mode; gliding to a heading, a search result or a line |
 | UX16.4 Files and lists | Folders both ways; files made, moved, renamed and deleted; gliding to the open file; folder pickers; Git, where a staged file travels to the other group; Chats, Links and the comparison |
 | UX16.5 The rest | Chat messages, chips and questions; Settings' pages, bars and menu mark; Bases' rows, groups, columns, cards and menus; the palette; Home; colours fade over |
-| UX16.6 Plugins | A plugin's view in a side, dialog or Settings page needs nothing. For tabs there is `data-flow` (SDK docs, Motion). Navigator and Tasks have it, those plugins not yet released |
+| UX16.6 Plugins | A plugin's view in a side, dialog or Settings page needs nothing. For tabs there is `data-flow` (SDK docs, Motion). Navigator has it since 0.1.1, Tasks since 0.4.2 |
 
 A movement started again halfway turns around. Nothing moves while you type or scroll, or in a window that isn't seen. While lines of a note move, the cursor waits hidden for its line instead of passing over others.
 
@@ -595,7 +595,7 @@ A movement started again halfway turns around. Nothing moves while you type or s
 - **Task views** (`@type32/tasks-ui-components`): rows, sections, lists, the open task's editor, folds in the timeline, days, weeks and months. On the board the cards make room for the one you drag, instead of a line.
 - **Workflows** (`@type32/workflows`): nodes and wires come, go and glide to their places, wires attached; another block's graph fades in; the node library, the inspector, the bars, the map and the quick search open and close, and the controls make room; the zoom buttons zoom instead of jumping.
 - Found on the way: a canvas's right-click menu lost its items while it closed, and its dialogs vanished at once.
-- **In Vertex** since `@type32/jsoncanvas-editor` 0.1.4 and `@type32/workflows` 0.1.4. The task views (`@type32/tasks-ui-components` 0.4.2) come with the next release of the Tasks plugin. To try unreleased builds, name them for `run.mjs`: `UX_LOCAL` (packages) and `UX_PLUGINS` (plugins).
+- **In Vertex** since `@type32/jsoncanvas-editor` 0.1.4 and `@type32/workflows` 0.1.4. The task views (`@type32/tasks-ui-components` 0.4.2) came with the Tasks plugin 0.4.2. To try unreleased builds, name them for `run.mjs`: `UX_LOCAL` (packages) and `UX_PLUGINS` (plugins).
 
 **Still at once:** rows and columns added to a table in a note (its cells are editors of their own; the general way made it overshoot), the 12 pixels an advanced filter's field grows by, and the workspace opening from Home, which is a window of its own.
 **Still longer than 300 ms:** enlarging a picture in a reply, Nuxt UI's own half second.
@@ -606,7 +606,37 @@ You asked for a choice of when they show. **Settings → View → Fold Arrows** 
 
 Repeat with `node scripts/ux1/run.mjs --record --motion`.
 
-## 18. Left out
+## 18. UX9, the palette over other apps: results and limits (31 Dec 2026)
+
+**View → Search Open Workspaces…** opens the palette in a small window of its own, over whatever you're doing. Give it keys in
+**Settings → Shortcuts** (⌥Space works well) and they open it from any app while Vertex runs. It has none until you do.
+
+- **Finds** notes and their text in every open workspace, each under its workspace's name. → on a workspace, or the menu in the field, looks only there.
+- **Switches** to an open workspace or opens one from before. A workspace whose name you begin to type comes first.
+- **Starts** New File, New Workspace, Open File, Open Folder and Settings.
+- **The app you're in stays in front.** Escape, the same keys or a click elsewhere closes the palette, and you go on typing where you were. Choosing something brings that workspace forward.
+- The palette inside a workspace has **Every open workspace** in its field's menu: it opens this one with what you've typed.
+- **Keys** someone else has are explained: another command, or macOS (⌘Space is Spotlight's).
+
+**What each window may know:** a workspace searches itself and answers only the palette. None hears of another's notes. What's in a closed workspace never shows, only its name.
+A result works only while it's on screen. One that fails or doesn't answer is named, and the others go on.
+
+| From the last key, ms | |
+| --- | --- |
+| Names, from two workspaces | 22 |
+| Text, from two workspaces | 190 |
+| Names, from one minimised for 11 minutes | 9 |
+
+**Fixed while building:** Escape in the new window crashed Vertex, and so did quitting with it loaded. Both are in the tour now.
+
+**Limits:** once it has keys, its window stays loaded, hidden. macOS doesn't say when another app has the same keys: then both open.
+On a keyboard with other letter places than the US one, choose Space or an F key: macOS goes by the place.
+On Linux with Wayland there are no keys for every app; Settings says so. A workspace's own commands aren't found here.
+**Not checked:** your real keys, over an app in full screen, several displays (their places only by calculation), screen readers, Windows and Linux.
+
+[Smoke case 185](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --desktop`. It brings Finder forward for a moment.
+
+## 19. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

@@ -66,8 +66,13 @@ A plugin in `main` is what would own the kitty's window, and `main` is hidden mo
   and read the log for a minute.
 
 ### Acceptance
-- [ ] Known: whether timers and events still reach a plugin in the hidden start window on macOS, and how late. If
+- [x] Known: whether timers and events still reach a plugin in the hidden start window on macOS, and how late. If
   they don't, the owner of an app-level window is the kernel alone (A1 says so), not a plugin instance in `main`.
+
+**Result (31 Dec 2026, with [UX9](UI%20Redesign%20Plan.md#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026)):
+messages arrive, timers can't be relied on.** A workspace window minimised for 10 s, 2, 6 and 11 minutes answered a
+message from the kernel in 8 to 11 ms. The palette's own page, hidden, stopped running until it was shown again. So the
+kernel owns an app-level window and keeps the time; a page only answers.
 
 ## A1: A plugin's window owned by the app
 

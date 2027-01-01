@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import colors from 'tailwindcss/colors'
+import {listen} from "@tauri-apps/api/event";
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {relaunch} from "@tauri-apps/plugin-process";
 import {useAppWindowMenu, useCommands, useShortcuts} from "~/composables/app/useAppWindowMenu";
@@ -11,9 +12,9 @@ import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useAppUpdater} from "~/composables/app/useAppUpdater";
 import {useThemePreset} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
-import {pluginWindowFromLabel, Routes} from "#shared/constants/app";
+import {DESKTOP_ACTIONS, pluginWindowFromLabel, Routes, WindowLabel} from "#shared/constants/app";
 import {stateClient} from "~/utils/stateClient";
-import {registeredCommands, shortcuts} from "~/utils/commands";
+import {commandHandlers, registeredCommands, shortcuts} from "~/utils/commands";
 import {useOverlayFocus} from "~/composables/app/useOverlayFocus";
 
 const overlayProps = useOverlayFocus()
@@ -54,26 +55,36 @@ useCommands({
 })
 
 // macOS has one app menu for all windows, so the focused window re-applies its own; route and
-// command changes re-evaluate which items are enabled. A plugin's own window has no commands of Vertex's to give it.
-const pluginWindow = !!pluginWindowFromLabel(getCurrentWebviewWindow().label)
+// command changes re-evaluate which items are enabled. A plugin's own window has no commands of Vertex's to give it, nor
+// has the palette over other apps.
+const {label} = getCurrentWebviewWindow()
+const withoutMenu = label === WindowLabel.desktop || !!pluginWindowFromLabel(label)
 useShortcuts()
 let unlistenFocus: (() => void) | undefined
 let unlistenOpen: (() => void) | undefined
+let unlistenDesktop: (() => void) | undefined
 // A change every window hears of (language, shortcuts) mustn't leave the menu of one behind: that one's ⌘W would close its tab.
 let away = false
-const rebuildMenu = useDebounceFn(() => (pluginWindow || away ? undefined : $menu.setMenu()), 50)
+const rebuildMenu = useDebounceFn(() => (withoutMenu || away ? undefined : $menu.setMenu()), 50)
 onMounted(async () => {
-    if (pluginWindow) return
+    if (withoutMenu) return
     await $menu.setMenu()
     unlistenFocus = await getCurrentWebviewWindow().onFocusChanged(({payload: focused}) => {
         away = !focused
         if (focused) rebuildMenu()
     })
+    // `DESKTOP_RUN_COMMAND` in the kernel's `windows.rs`, or the query when this window opened for it.
+    if (label === WindowLabel.main) {
+        const run = (id: string) => { if (DESKTOP_ACTIONS.includes(id)) void commandHandlers.value[id]?.run() }
+        unlistenDesktop = await listen<string>('vertex://desktop-command', ({payload}) => run(payload))
+        run(String($route.query.run))
+    }
     unlistenOpen = await $fileStart.initializeOnMain()
 })
 onBeforeUnmount(() => {
     unlistenFocus?.()
     unlistenOpen?.()
+    unlistenDesktop?.()
 })
 const {locale} = useI18n()
 watch([() => $route.path, $menu.handlers, () => [...registeredCommands.keys()], shortcuts, locale], () => rebuildMenu())
@@ -94,6 +105,12 @@ useHead({
         lang: 'en'
     }
 })
+
+// A key an input method uses is its alone: the Enter that keeps what's composed sends nothing, and the Escape that drops
+// it closes nothing. WebKit says so only by its code. The note's editor looks after its own.
+useEventListener(window, 'keydown', event => {
+    if ((event.isComposing || event.keyCode === 229) && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) event.stopImmediatePropagation()
+}, {capture: true})
 
 // An OS file dropped where nothing takes it would make the webview open the file in place of the app. Whatever takes
 // files (the Files tree) handles `dragover` first and cancels it; anywhere else gets the "not allowed" cursor, and

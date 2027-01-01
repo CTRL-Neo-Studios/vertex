@@ -367,6 +367,126 @@
           "markdownDescription": "Denies the describe_paths command without any pre-configured scope."
         },
         {
+          "description": "Enables the desktop_answer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-answer",
+          "markdownDescription": "Enables the desktop_answer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_answer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-answer",
+          "markdownDescription": "Denies the desktop_answer command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-command",
+          "markdownDescription": "Enables the desktop_command command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_command command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-command",
+          "markdownDescription": "Denies the desktop_command command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_hide command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-hide",
+          "markdownDescription": "Enables the desktop_hide command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_hide command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-hide",
+          "markdownDescription": "Denies the desktop_hide command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_keys command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-keys",
+          "markdownDescription": "Enables the desktop_keys command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_keys command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-keys",
+          "markdownDescription": "Denies the desktop_keys command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-page",
+          "markdownDescription": "Enables the desktop_page command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-page",
+          "markdownDescription": "Denies the desktop_page command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_places command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-places",
+          "markdownDescription": "Enables the desktop_places command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_places command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-places",
+          "markdownDescription": "Denies the desktop_places command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-run",
+          "markdownDescription": "Enables the desktop_run command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-run",
+          "markdownDescription": "Denies the desktop_run command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-search",
+          "markdownDescription": "Enables the desktop_search command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_search command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-search",
+          "markdownDescription": "Denies the desktop_search command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_serve command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-serve",
+          "markdownDescription": "Enables the desktop_serve command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_serve command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-serve",
+          "markdownDescription": "Denies the desktop_serve command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_toggle command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-toggle",
+          "markdownDescription": "Enables the desktop_toggle command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_toggle command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-toggle",
+          "markdownDescription": "Denies the desktop_toggle command without any pre-configured scope."
+        },
+        {
           "description": "Enables the dialog_open command without any pre-configured scope.",
           "type": "string",
           "const": "allow-dialog-open",
@@ -413,6 +533,18 @@
           "type": "string",
           "const": "deny-http-fetch",
           "markdownDescription": "Denies the http_fetch command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the login_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-login-item",
+          "markdownDescription": "Enables the login_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the login_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-login-item",
+          "markdownDescription": "Denies the login_item command without any pre-configured scope."
         },
         {
           "description": "Enables the plugin_discard command without any pre-configured scope.",

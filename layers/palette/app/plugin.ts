@@ -2,6 +2,7 @@ import type {PluginContext} from '#shared/plugin/api'
 import {definePlugin} from '#shared/plugin/api'
 import type {PaletteApi} from './api'
 import {calculate} from './lib/calculate'
+import {desktop, serveDesktop} from './lib/desktop'
 import {open, openOn} from './lib/open'
 
 export interface PaletteConfig {
@@ -20,11 +21,18 @@ export default definePlugin<PaletteConfig>({
         context.provide({openGroup: id => openOn(`group:${id}`)} satisfies PaletteApi)
         // Notes, their text, commands, settings and plugins' groups, on ⌘P.
         context.views.overlay({id: 'palette', when: c => c.isWorkspace, component: () => import('./components/Palette.vue')})
-        context.onSession(({session}) => {
-            if (session.workspaceSession) context.commands.register({
+        context.onSession(session => {
+            if (!session.session.workspaceSession) return
+            context.commands.register({
                 id: 'open', label: 'plugins.palette.openCommand', icon: 'i-lucide-search', accelerator: 'CmdOrCtrl+P',
                 menu: {section: 'view', group: -1}, run: () => { open.value = !open.value },
             })
+            return serveDesktop(session)
+        })
+        // Every window's menu has it. Keys given to it in Settings work in every app (`DESKTOP_COMMAND`): none until then.
+        context.commands.register({
+            id: 'desktop', label: 'plugins.palette.desktopCommand', icon: 'i-lucide-layers', palette: true,
+            menu: {section: 'view', group: -1}, run: () => desktop('toggle'),
         })
         context.views.panel({
             id: 'search', label: 'plugins.palette.search', icon: 'i-lucide-search', defaultArea: 'left',

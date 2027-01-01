@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-desktop-hide"
+description = "Enables the desktop_hide command without any pre-configured scope."
+commands.allow = ["desktop_hide"]
+
+[[permission]]
+identifier = "deny-desktop-hide"
+description = "Denies the desktop_hide command without any pre-configured scope."
+commands.deny = ["desktop_hide"]

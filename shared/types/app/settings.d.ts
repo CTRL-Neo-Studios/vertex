@@ -6,6 +6,8 @@ export type SessionRecoveryMode = 'none' | 'workspaces' | 'singlespaces' | 'both
 export interface AppSettings {
     /** Which session windows to reopen on launch. Replaces the old `openLastOpenedWindows` boolean. */
     recoverSessions: SessionRecoveryMode,
+    /** Global only. Closing the last window leaves Vertex running (the kernel's `background.rs`). Opening at login isn't a setting: the system keeps it. */
+    keepRunning: boolean,
     /** UI language code (`en`, `zh-CN`), or `system` to follow the OS language. */
     language: string,
     themeConfig: AppThemeConfig,

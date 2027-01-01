@@ -1,4 +1,4 @@
-import {pluginWindowFromLabel} from "#shared/constants/app";
+import {pluginWindowFromLabel, WindowLabel} from "#shared/constants/app";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
@@ -26,8 +26,10 @@ export default defineNuxtPlugin({
         await Promise.all([$settings.load(), useThemeRecovery().initialize()])
         // Window lifetime == listener lifetime; Tauri drops webview listeners when the window is destroyed.
         await $settings.listen()
-        // A plugin's own window knows no sessions (the kernel grants it none): the global settings draw it.
-        if (!pluginWindowFromLabel($win.getCurrentAppWindow().label)) {
+        // A plugin's own window and the palette over other apps know no sessions (the kernel grants them none): the
+        // global settings draw them.
+        const {label} = $win.getCurrentAppWindow()
+        if (label !== WindowLabel.desktop && !pluginWindowFromLabel(label)) {
             await $asesh.listen()
             let session
             try {
@@ -67,7 +69,8 @@ export default defineNuxtPlugin({
         // user's global theme before workspace overrides and the first page are in place.
         if ($win.isCurrentAppWindowMain() || $win.isCurrentAppWindowSession()) {
             nuxtApp.hook('app:mounted', async () => {
-                if ($win.isCurrentAppWindowMain() && $asesh.appSessions.value.some(s => s.open)) return
+                // With a session open the start window stays back, unless it was asked for (`build_main` in the kernel's `windows.rs`).
+                if ($win.isCurrentAppWindowMain() && !location.search && $asesh.appSessions.value.some(s => s.open)) return
                 const window = $win.getCurrentAppWindow()
                 if (await window.isVisible()) return
                 await window.show()

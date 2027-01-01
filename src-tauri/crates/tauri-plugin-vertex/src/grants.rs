@@ -6,6 +6,7 @@
 //! off keeps its grants until the app restarts ([`plugins_waiting_restart`]).
 
 use crate::api::SESSION_WINDOW_PREFIX;
+use crate::desktop::DESKTOP_WINDOW;
 use crate::reach::Entry;
 use crate::state::AppState;
 use crate::windows::{plugin_window_parts, PluginWindowInfo, ABOUT_WINDOW, MAIN_WINDOW, SETTINGS_WINDOW};
@@ -30,6 +31,9 @@ pub enum WindowKind {
     /// kind a manifest's `windows` can name.
     #[serde(skip_deserializing)]
     Plugin,
+    /// The palette over other apps (`desktop.rs`): no plugin runs there, and it reaches no file.
+    #[serde(skip_deserializing)]
+    Desktop,
 }
 
 impl WindowKind {
@@ -39,6 +43,7 @@ impl WindowKind {
             MAIN_WINDOW => Some(Self::Main),
             SETTINGS_WINDOW => Some(Self::Settings),
             ABOUT_WINDOW => Some(Self::About),
+            DESKTOP_WINDOW => Some(Self::Desktop),
             _ if label.starts_with(SESSION_WINDOW_PREFIX) => Some(Self::Session),
             _ if plugin_window_parts(label).is_some() => Some(Self::Plugin),
             _ => None,
@@ -259,11 +264,15 @@ const KERNEL: Grants = &[
             "vertex:allow-data-set",
             "vertex:allow-plugins-list",
             "vertex:allow-plugin-read",
+            "vertex:allow-desktop-toggle",
         ],
     ),
     (
         WindowKind::Session,
         &[
+            "vertex:allow-desktop-toggle",
+            "vertex:allow-desktop-serve",
+            "vertex:allow-desktop-answer",
             "vertex:allow-window-open",
             "vertex:allow-dialog-open",
             "vertex:allow-dialog-save",
@@ -343,6 +352,9 @@ const KERNEL: Grants = &[
             "vertex:allow-plugin-readme",
             "vertex:allow-plugin-source-resolve",
             "vertex:allow-plugin-updates",
+            "vertex:allow-desktop-toggle",
+            "vertex:allow-desktop-keys",
+            "vertex:allow-login-item",
         ],
     ),
     (
@@ -368,6 +380,21 @@ const KERNEL: Grants = &[
             "vertex:allow-theme-recovery",
             "vertex:allow-plugins-list",
             "vertex:allow-plugin-read",
+        ],
+    ),
+    (
+        // The workspaces by name, and what their windows answer. No files, no settings to write, no plugin's code.
+        WindowKind::Desktop,
+        &[
+            "vertex:allow-window-open",
+            "vertex:allow-settings-get",
+            "vertex:allow-theme-recovery",
+            "vertex:allow-desktop-page",
+            "vertex:allow-desktop-places",
+            "vertex:allow-desktop-search",
+            "vertex:allow-desktop-run",
+            "vertex:allow-desktop-command",
+            "vertex:allow-desktop-hide",
         ],
     ),
 ];
@@ -417,7 +444,7 @@ pub fn capabilities<'a>(
         for permission in SHARED {
             capability = capability.permission(*permission);
         }
-        if !matches!(kind, WindowKind::About | WindowKind::Plugin) {
+        if !matches!(kind, WindowKind::About | WindowKind::Plugin | WindowKind::Desktop) {
             for permission in METADATA {
                 capability = scoped(capability, permission, &["**".to_owned()]);
             }

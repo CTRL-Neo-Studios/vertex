@@ -1,70 +1,12 @@
-import type {PaletteAnswer, PaletteGroupDef, PaletteItem, PluginMenuItem, RegisteredPaletteWidget, SessionContext, SettingsHit} from '#shared/plugin/api'
-import {isPlainTextFile} from '#shared/plugin/files'
-import {bestMatches, nameMatcher, type BestMatches, type Mark} from '#shared/plugin/text'
+import type {PaletteAnswer, PaletteGroupDef, PaletteItem, RegisteredPaletteWidget, SessionContext, SettingsHit} from '#shared/plugin/api'
+import {bestMatches, nameMatcher, type BestMatches} from '#shared/plugin/text'
 import {writeText} from '@tauri-apps/plugin-clipboard-manager'
 import {paletteContext} from '../plugin'
-import {jumpTo} from './jump'
+import {desktop} from './desktop'
+import {type Finder, LETTERS, ROWS, type Row, type Section, usePlaces, useSelection, withoutLoose} from './finder'
+import {markIn, useNotes, type TextReply} from './notes'
 import {firstTab, open} from './open'
-import {lineNow, passageOf, passagesIn, type Passage} from './passages'
-
-/** Something the palette can run: a result, or a widget's card (with its `answer`). */
-export interface Row {
-    /** Unique, and the same for the same thing in the next search. */
-    key: string
-    icon?: string
-    label: string
-    marks?: Mark[]
-    meta?: string
-    kbds?: string[]
-    disabled?: boolean
-    /** What Enter does, for the bar. */
-    verb: string
-    run(): unknown
-    /** Asked just before it runs: whether it's still there and allowed. */
-    ready?(): boolean | Promise<boolean>
-    actions?(): PluginMenuItem[][]
-    /** The uuid of a note the right arrow looks inside. */
-    inside?: string
-    card?: {widget: RegisteredPaletteWidget, answer: PaletteAnswer}
-}
-
-export interface Section {
-    id: string
-    label: string
-    rows: Row[]
-    /** How many there are, when that's more than the rows. */
-    total?: number
-    /** It couldn't be searched. */
-    failed?: boolean
-    /** Its rows only have the query's letters, in order. */
-    loose?: boolean
-}
-
-/** A file as the palette lists it. */
-interface Note {
-    uuid: string
-    /** Without `.md`; other files keep their extension. */
-    name: string
-    file: string
-    folder: string
-    modified: number
-    text: boolean
-}
-
-/** Where the palette is: what Back returns to. */
-interface Place {
-    query: string
-    tab: string
-    /** The note being looked inside. */
-    scope?: string
-    /** The row to select once it's there. */
-    row?: string
-}
-
-interface TextReply {
-    hits: (Passage & {uuid: string})[]
-    more: number
-}
+import {passageOf, passagesIn, type Passage} from './passages'
 
 interface Inside {
     uuid: string
@@ -78,10 +20,10 @@ interface Reply {
     value?: unknown
 }
 
-/** Letters before note text is searched, and how long typing has to pause. */
-const LETTERS = 2, PAUSE = 120
-/** Hits asked of the text search, and rows in a tab of its own. */
-const HITS = 200, ROWS = 50
+/** How long typing has to pause before what takes time is asked. */
+const PAUSE = 120
+/** Lines of one note in its Text tab. */
+const LINES = 200
 /** How long a widget may take. */
 const PATIENCE = 1000
 
@@ -91,87 +33,14 @@ const FIRST = ['view.toggleLeftPanel', 'view.toggleRightPanel', 'app.settings', 
 const NOTHING: BestMatches<never> = {found: [], total: 0, loose: false}
 
 /** The palette's state for one session window: what's typed, where it looks, what it found and which row is selected. */
-export function usePalette(session: SessionContext) {
+export function usePalette(session: SessionContext): Finder {
     const {t} = useI18n()
     const toast = useToast()
     const documents = useDocumentUtils()
     const ctx = paletteContext()
-    const place = ref<Place>({query: '', tab: 'all'})
-    const trail = ref<Place[]>([])
-    const query = computed(() => place.value.query.trim())
+    const {files, recent, nameOf, findText, sorted, noteRow, passageRow} = useNotes(session)
+    const places = usePlaces(), {place, query} = places
     const scope = computed(() => place.value.scope)
-
-    // Files. Plain rows, read again only after the index changed: going through 10,000 reactive entries for each key would be felt.
-    const changes = shallowRef(0)
-    session.index.onChange(() => { changes.value++ })
-    const files = computed(() => {
-        void changes.value
-        const notes = new Map<string, Note>(), names = new Map<string, number>()
-        for (const entry of session.index.files()) {
-            const file = toRaw(entry)
-            if (file.isFolder) continue
-            const text = isPlainTextFile(file.fileExt), slash = file.relativePath.lastIndexOf('/')
-            const name = file.fileExt === 'md' ? file.fileName.slice(0, -3) : file.fileName
-            notes.set(file.uuid, {uuid: file.uuid, name, file: file.fileName, folder: slash < 0 ? '' : file.relativePath.slice(0, slash), modified: new Date(file.modifiedTime).getTime(), text})
-            names.set(name, (names.get(name) ?? 0) + 1)
-        }
-        return {notes, names}
-    })
-    const latest = computed(() => [...files.value.notes.values()].sort((a, b) => b.modified - a.modified))
-    // The tabs know what was shown last only while they're open.
-    const used = ref([...session.tabs.recent()])
-    watch(() => session.tabs.active(), id => {
-        if (id) used.value = [id, ...used.value.filter(other => other !== id)]
-    }, {immediate: true})
-    function recentNotes(limit: number) {
-        const shown = session.tabs.active(), {notes} = files.value
-        const found = used.value.flatMap(id => id === shown ? [] : notes.get(id) ?? []).slice(0, limit)
-        for (const note of latest.value) {
-            if (found.length >= limit) break
-            if (note.uuid !== shown && !found.includes(note) && session.index.capabilities(note.uuid).text) found.push(note)
-        }
-        return found
-    }
-
-    /** A note's name, with its folder when another has the same. */
-    function nameOf({name, folder}: Note) {
-        return folder && files.value.names.get(name)! > 1 ? `${folder}/${name}` : name
-    }
-
-    const markIn = (text: string) => {
-        const marks: Mark[] = []
-        nameMatcher(query.value)(text, marks)
-        return marks
-    }
-
-    function noteRow(note: Note): Row {
-        const {uuid} = note
-        return {
-            key: `note:${uuid}`,
-            icon: session.files.iconFor(note.file) ?? (note.text ? 'i-lucide-file-text' : 'i-lucide-file'),
-            label: note.name, marks: markIn(note.name), meta: note.folder,
-            verb: t('plugins.palette.open'),
-            run: () => session.tabs.open(uuid),
-            ready: () => !!session.index.byUuid(uuid),
-            inside: note.text ? uuid : undefined,
-            actions: () => session.files.menuFor([uuid], {open: true}),
-        }
-    }
-
-    function passageRow(uuid: string, passage: Passage, meta: string): Row {
-        const {line, text, level} = passage
-        // The words themselves, not letters that happen to be in order.
-        const at = text.toLowerCase().indexOf(query.value.toLowerCase())
-        return {
-            key: `line:${uuid}:${line}`,
-            icon: level ? `i-lucide-heading-${level}` : 'i-lucide-text-search',
-            label: text, meta,
-            marks: query.value && at >= 0 ? [[at, at + query.value.length]] : level ? markIn(text) : [],
-            verb: t('plugins.palette.goTo'),
-            run: () => jumpTo(session, uuid, passage, query.value),
-            ready: async () => lineNow((await session.documents.read(uuid)).text.split('\n'), passage) !== undefined,
-        }
-    }
 
     // Commands: New for each kind of file, the menu's commands and plugins'.
     const allCommands = computed(() => open.value ? session.commands.list().filter(command => command.palette) : [])
@@ -221,7 +90,7 @@ export function usePalette(session: SessionContext) {
         group => ({id: `group:${group.id}`, label: group.label(), group})))
     function itemRow(group: PaletteGroupDef, item: PaletteItem, searched: boolean): Row {
         return {
-            key: `${group.id}:${item.id}`, icon: item.icon ?? 'i-lucide-puzzle', label: item.label, marks: markIn(item.label),
+            key: `${group.id}:${item.id}`, icon: item.icon ?? 'i-lucide-puzzle', label: item.label, marks: markIn(item.label, query.value),
             meta: item.meta ?? item.description, kbds: item.kbds, disabled: item.disabled,
             verb: item.verb ?? t('plugins.palette.run'),
             run: () => item.onSelect(),
@@ -245,31 +114,6 @@ export function usePalette(session: SessionContext) {
             if (!signal.aborted) failed(error)
         }
         if (!signal.aborted) replies.set(id, reply)
-    }
-
-    /** One search at a time: Rust reads every note for each, and can't be stopped halfway. */
-    let scan: Promise<unknown> | undefined
-    async function findText(text: string, signal: AbortSignal): Promise<TextReply | undefined> {
-        while (scan) await scan
-        if (signal.aborted) return
-        const request = session.index.search(text, {text: true, limit: HITS})
-        scan = request.then(() => { scan = undefined }, () => { scan = undefined })
-        const {hits, more} = await request
-        // An open note is searched as it stands, with what isn't saved yet.
-        const live = new Map(session.tabs.list().flatMap(({id, kind}) => {
-            const now = !kind && files.value.notes.get(id)?.text ? session.editor.content(id) : undefined
-            return now === undefined ? [] : [[id, now]]
-        }))
-        return {
-            hits: [
-                ...[...live].flatMap(([uuid, now]) => passagesIn(now, text).map(passage => ({...passage, uuid}))),
-                ...hits.flatMap(({path, line, snippet}) => {
-                    const uuid = session.index.byPath(`${session.session.rootPath}/${path}`)?.uuid
-                    return uuid && !live.has(uuid) ? [{...passageOf(line!, snippet!), uuid}] : []
-                }),
-            ],
-            more,
-        }
     }
 
     async function lookThrough(uuid: string): Promise<Inside> {
@@ -354,12 +198,12 @@ export function usePalette(session: SessionContext) {
         const titles = query.value ? best(headings, heading => heading.text, 8) : {found: headings, total: headings.length, loose: false}
         const lines = query.value ? passagesIn(text, query.value).filter(passage => !headings.some(heading => heading.line === passage.line)) : []
         return [
-            {id: 'headings', label: t('plugins.palette.headings'), total: titles.total, loose: titles.loose, rows: titles.found.map(heading => passageRow(uuid, heading, heading.parent ?? ''))},
+            {id: 'headings', label: t('plugins.palette.headings'), total: titles.total, loose: titles.loose, rows: titles.found.map(heading => passageRow(uuid, heading, heading.parent ?? '', query.value))},
             {
-                id: 'text', label: t('plugins.palette.inNote'), total: lines.length, failed: reply?.state === 'failed',
-                rows: lines.slice(0, all.value ? 20 : HITS).map(passage => {
+                id: 'text', label: t('plugins.palette.inNote'), total: lines.length, failed: reply?.state === 'failed' ? t('plugins.palette.failed') : undefined,
+                rows: lines.slice(0, all.value ? 20 : LINES).map(passage => {
                     const above = headings.findLast(heading => heading.line < passage.line)
-                    return passageRow(uuid, passage, above?.text === scopeNote.value?.name ? '' : above?.text ?? '')
+                    return passageRow(uuid, passage, above?.text === scopeNote.value?.name ? '' : above?.text ?? '', query.value)
                 }),
             },
         ]
@@ -369,23 +213,20 @@ export function usePalette(session: SessionContext) {
         const {notes} = files.value
         const named = best(notes.values(), note => note.name, 5)
         const noteRows: Section = query.value
-            ? {id: 'notes', label: t('plugins.palette.notes'), rows: named.found.map(noteRow), total: named.total, loose: named.loose}
-            : {id: 'notes', label: t('plugins.palette.recent'), rows: recentNotes(all.value ? 5 : ROWS).map(noteRow)}
+            ? {id: 'notes', label: t('plugins.palette.notes'), rows: named.found.map(note => noteRow(note, query.value)), total: named.total, loose: named.loose}
+            : {id: 'notes', label: t('plugins.palette.recent'), rows: recent(all.value ? 5 : ROWS).map(note => noteRow(note, ''))}
 
         const reply = replies.get('text'), text = reply?.value as TextReply | undefined
         const wanted = query.value.toLowerCase()
         // Until the next answer is in, what the last one found that still fits.
-        const hits = (text?.hits ?? []).filter(hit => notes.has(hit.uuid) && (reply!.state === 'done' || hit.text.toLowerCase().includes(wanted)))
-        // A note's title says its name again.
-        const titles = hits.filter(hit => hit.level && !(hit.level === 1 && hit.text === notes.get(hit.uuid)!.name))
-        const lines = hits.filter(hit => !hit.level)
+        const {titles, lines} = sorted((text?.hits ?? []).filter(hit => reply!.state === 'done' || hit.text.toLowerCase().includes(wanted)))
         const hitRows = (found: TextReply['hits'], few: number) =>
-            found.slice(0, all.value ? few : ROWS).map(hit => passageRow(hit.uuid, hit, nameOf(notes.get(hit.uuid)!)))
+            found.slice(0, all.value ? few : ROWS).map(hit => passageRow(hit.uuid, hit, nameOf(notes.get(hit.uuid)!), query.value))
         const inText: Section[] = [
             {id: 'headings', label: t('plugins.palette.headings'), rows: hitRows(titles, 3), total: titles.length},
             {
                 id: 'text', label: t('plugins.palette.inNotes'), rows: hitRows(lines, 4),
-                total: lines.length + (reply?.state === 'done' ? text!.more : 0), failed: reply?.state === 'failed',
+                total: lines.length + (reply?.state === 'done' ? text!.more : 0), failed: reply?.state === 'failed' ? t('plugins.palette.failed') : undefined,
             },
         ]
 
@@ -406,13 +247,13 @@ export function usePalette(session: SessionContext) {
         const names: Section[] = [
             {
                 id: 'commands', label: t('plugins.palette.commands'), total: commands.total, loose: commands.loose,
-                rows: query.value ? commands.found.map(row => ({...row, marks: markIn(row.label)})) : all.value ? firstCommands.value : commandRows.value,
+                rows: query.value ? commands.found.map(row => ({...row, marks: markIn(row.label, query.value)})) : all.value ? firstCommands.value : commandRows.value,
             },
             ...plugins.filter(section => !own.has(section.id)),
             {
                 id: 'settings', label: t('plugins.palette.settings.name'),
                 rows: settings.slice(0, all.value ? 3 : ROWS).map(hit => ({
-                    key: `setting:${hit.id}`, icon: hit.icon ?? 'i-lucide-settings', label: hit.label, marks: markIn(hit.label),
+                    key: `setting:${hit.id}`, icon: hit.icon ?? 'i-lucide-settings', label: hit.label, marks: markIn(hit.label, query.value),
                     meta: hit.page !== hit.label ? hit.page : all.value ? t('plugins.palette.settings.name') : undefined, verb: t('plugins.palette.open'), run: () => hit.open(),
                 })),
             },
@@ -444,8 +285,7 @@ export function usePalette(session: SessionContext) {
                 : id === tab || (tab === 'text' && !scope.value && id === 'headings')
                     // A group without a tab is commands of its plugin's.
                     || (tab === 'commands' && id.startsWith('group:') && !own.has(id))))
-        // Letters that are merely in order are noise beside a real match.
-        return all.value && shown.some(({rows, loose}) => rows.length && !loose) ? shown.filter(({loose}) => !loose) : shown
+        return all.value ? withoutLoose(shown) : shown
     })
 
     const cards = computed<Row[]>(() => all.value && !scope.value ? widgets.value.flatMap(({id, label, widget}): Row[] => {
@@ -468,27 +308,7 @@ export function usePalette(session: SessionContext) {
         toast.add({title: t('plugins.palette.copied', {text}), color: 'success', icon: 'i-lucide-circle-check'})
     }
 
-    // The selected row: the one chosen, else the one shown selected so far, which an answer coming in above it doesn't change.
-    const results = computed(() => sections.value.flatMap(section => section.rows))
-    const pinned = shallowRef<string>()
-    const selected = computed(() => {
-        const rows = [...cards.value, ...results.value]
-        return rows.find(row => row.key === place.value.row) ?? rows.find(row => row.key === pinned.value) ?? results.value[0] ?? cards.value[0]
-    })
-    /** What's on screen as selected: Enter is for that one, even if the list has just moved on without it. */
-    const drawn = shallowRef<Row>()
-    watch(selected, row => {
-        drawn.value = row
-        if (row && !row.card) pinned.value = row.key
-    }, {flush: 'post'})
-    function go(next: Place) {
-        pinned.value = undefined
-        place.value = next
-    }
-    function move(step: number) {
-        const rows = [...cards.value, ...results.value]
-        if (rows.length) place.value.row = rows[(rows.indexOf(selected.value!) + step + rows.length) % rows.length]!.key
-    }
+    const selection = useSelection(places, tabs, sections, cards)
 
     /** What had the focus before the palette. */
     let before: HTMLElement | undefined
@@ -497,8 +317,7 @@ export function usePalette(session: SessionContext) {
         const {activeElement} = document
         // Opened again while it's still leaving, it's the palette's own field.
         if (!activeElement?.closest('[data-part=palette]')) before = activeElement instanceof HTMLElement ? activeElement : undefined
-        trail.value = []
-        go({query: '', tab: firstTab()})
+        places.reset({query: '', tab: firstTab()})
     }, {flush: 'sync'})
     // The focus goes back as it closes, not once it has left the screen: what you type next is the note's, and a dialog
     // opened from here returns it there.
@@ -521,41 +340,37 @@ export function usePalette(session: SessionContext) {
         await action()
     }
 
-    function lookInside(uuid: string, keep: Partial<Place> = {}) {
-        trail.value.push({...place.value, row: selected.value?.key})
-        go({query: '', tab: 'all', scope: uuid, ...keep})
-    }
-
     const searching = computed(() => [...replies].some(([id, {state}]) => state === 'searching' && (id === 'inside') === !!scope.value))
 
+    /** The open one, which could be looked inside. */
+    const openNote = computed(() => {
+        const note = files.value.notes.get(session.tabs.active() ?? '')
+        return note?.text ? note : undefined
+    })
+
     return {
-        place, query, tabs, sections, cards, results, selected, drawn, searching,
-        /** The note being looked inside. */
+        ...places, ...selection, open, tabs, sections, cards, searching, run,
         scope: scopeNote,
-        /** The open one, which could be. */
-        openNote: computed(() => {
-            const note = files.value.notes.get(session.tabs.active() ?? '')
-            return note?.text ? note : undefined
-        }),
-        type: (value: string) => go({...place.value, query: value, row: undefined}),
-        show: (tab: string) => go({...place.value, tab, row: undefined}),
-        nextTab(step: number) {
-            const at = tabs.value.findIndex(({id}) => id === place.value.tab), {length} = tabs.value
-            go({...place.value, tab: tabs.value[(at + step + length) % length]!.id, row: undefined})
-        },
-        move,
-        select: (row: Row) => { place.value.row = row.key },
-        run,
-        lookInside,
-        /** To where the note was entered from, with its query, tab and row. */
-        back() {
-            const last = trail.value.pop()
-            if (last) go(last)
-        },
-        /** To the whole workspace, with what's typed. */
-        leave() {
-            trail.value = []
-            go({query: place.value.query, tab: 'all'})
-        },
+        scopes: computed(() => [
+            {label: t('plugins.palette.workspace'), icon: 'i-lucide-folder', type: 'checkbox', checked: !scope.value, onSelect: places.leave},
+            {
+                label: t('plugins.palette.thisNote'), description: openNote.value?.name, icon: 'i-lucide-file-text', type: 'checkbox',
+                checked: !!scopeNote.value && scopeNote.value === openNote.value, disabled: !openNote.value,
+                onSelect: () => { if (openNote.value && openNote.value !== scopeNote.value) selection.lookInside(openNote.value.uuid, {query: place.value.query}) },
+            },
+            // Another window's: this one never learns what the other workspaces found.
+            {
+                label: t('plugins.palette.everyWorkspace'), icon: 'i-lucide-layers', type: 'checkbox', checked: false, kbds: ctx.commands.keys('desktop'),
+                onSelect: () => {
+                    open.value = false
+                    void desktop('toggle', {query: place.value.query})
+                },
+            },
+        ]),
+        words: computed(() => ({
+            placeholder: t(scope.value ? 'plugins.palette.placeholderNote' : 'plugins.palette.placeholder'),
+            everywhere: t('plugins.palette.workspace'),
+            idle: t(place.value.tab !== 'text' ? 'plugins.palette.nothing' : scope.value ? 'plugins.palette.typeForNote' : 'plugins.palette.typeForText'),
+        })),
     }
 }

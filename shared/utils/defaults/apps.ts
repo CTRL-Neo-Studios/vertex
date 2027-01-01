@@ -22,6 +22,7 @@ export function defaultAppSettings(raw?: LegacySettings): AppSettings {
         : data?.openLastOpenedWindows ? 'workspaces' : 'none'
     return {
         recoverSessions,
+        keepRunning: data?.keepRunning === true,
         language: data?.language || 'system',
         themeConfig: defaultAppThemeConfig(data?.themeConfig),
         advancedThemeConfig: defaultAppAdvancedThemeConfig(data?.advancedThemeConfig),

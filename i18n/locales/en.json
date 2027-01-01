@@ -88,6 +88,9 @@
 			"later": "Later",
 			"error": "Update check failed"
 		},
+		"background": {
+			"open": "Open Vertex"
+		},
 		"home": {
 			"newFile": "New File…",
 			"newWorkspace": "New Workspace…",
@@ -179,6 +182,14 @@
 				"takenBy": "No keys: {name} has {keys}.",
 				"stays": "{place}, {keys} is still {name}.",
 				"keeps": "{place}, {keys} keeps doing what it does there.",
+				"everywhere": "Keys you give this work in every app while Vertex is running.",
+				"everywhereOnly": "{keys} opens this in every app while Vertex is running. Other apps don't get it then.",
+				"refused": "{keys} couldn't be set for every app. Another app may have it: choose others, or use the View menu.",
+				"wayland": "Wayland doesn't let Vertex have keys in every app. {keys} works in Vertex, and so does the View menu.",
+				"systemKeys": "macOS has {keys} for {name}. Turn that off in System Settings, Keyboard, or choose other keys.",
+				"spotlight": "Spotlight",
+				"finderSearch": "a Finder search",
+				"inputSource": "switching the keyboard language",
 				"kept": "Kept for later",
 				"keptNote": "Its plugin is off or missing. The keys do nothing until it's back.",
 				"always": "Always the same",
@@ -207,8 +218,23 @@
 					"none": "None",
 					"workspaces": "Workspaces only",
 					"singlespaces": "Single files only",
-					"both": "Workspaces and single files"
-				},
+          "both": "Workspaces and single files"
+        },
+        "keep": {
+          "label": "Keep Vertex running",
+          "description": "Closing the last window doesn't quit Vertex. Its icon in the system tray opens it again, and so does starting Vertex.",
+          "descriptionMac": "Closing the last window doesn't quit Vertex. Its icon in the Dock opens it again.",
+          "info": "Keys you gave to searching open workspaces then also work with every window closed. To quit, choose Quit Vertex."
+        },
+        "login": {
+          "label": "Open at login",
+          "description": "Vertex opens when you log in to your computer.",
+          "descriptionKept": "Vertex starts without a window when you log in to your computer.",
+          "dev": "Only the installed app can do this.",
+          "moved": "Move Vertex to your Applications folder first, then open it from there.",
+          "system": "It's turned off in System Settings → General → Login Items & Extensions. Turn it on there.",
+          "failed": "The system refused: {error}"
+        },
 				"language": {
 					"title": "Language",
 					"label": "App language",

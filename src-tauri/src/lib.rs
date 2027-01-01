@@ -10,6 +10,8 @@ const PLUGINS: &[&str] = include!(concat!(env!("OUT_DIR"), "/plugins.rs"));
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before any thread: it changes the environment.
+    let at_login = parse_launch_args(std::env::args_os()).background && first_start();
     // The kernel first: the feature plugins use its API when they're set up.
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -24,24 +26,27 @@ pub fn run() {
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // Second launch (Windows/Linux file association, or user re-opening the app).
-            let (safe_theme, path) = parse_launch_args(args);
-            if safe_theme {
+            let launch = parse_launch_args(args);
+            if launch.safe_theme {
                 if let Err(error) = api::use_stock_theme(app.clone()) {
                     eprintln!("[theme] could not notify windows: {error}");
                 }
             }
-            match path {
+            match launch.path {
                 Some(path) => api::push_open_request(app, path),
+                // The login item, with Vertex here already.
+                None if launch.background => {}
                 None => api::show_main(app),
             }
         }));
         // Each session window (`session-{uuid}`, stable per session) and Settings reopen at their last size and
-        // place, pulled back on screen when that monitor is gone. `main`, the start window, stays centred.
+        // place, pulled back on screen when that monitor is gone. `main`, the start window, stays centred, and the
+        // palette comes where the pointer is.
         // The window plan owns the frame. Older Windows sessions saved decorated=false after Decorum ran.
         use tauri_plugin_window_state::{Builder, StateFlags};
         builder = builder.plugin(Builder::new()
             .with_state_flags(StateFlags::all() - StateFlags::DECORATIONS - StateFlags::VISIBLE)
-            .with_denylist(&[api::MAIN_WINDOW])
+            .with_denylist(&[api::MAIN_WINDOW, api::DESKTOP_WINDOW])
             .build());
         builder = builder.plugin(tauri_plugin_drag::init());
     }
@@ -57,13 +62,13 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .setup(|app| {
-            let (safe_theme, _path) = parse_launch_args(std::env::args_os());
-            if safe_theme {
+        .setup(move |app| {
+            let launch = parse_launch_args(std::env::args_os());
+            if launch.safe_theme {
                 api::use_stock_theme(app.handle().clone())?;
             }
             api::set_plugins(app.handle(), PLUGINS)?;
-            api::open_launch_windows(app.handle())?;
+            api::open_launch_windows(app.handle(), at_login)?;
 
             // trust.json exists from launch (and old settings migrate then), not only once a window reads it.
             if let Err(e) = api::ensure_trust(app.handle()) {
@@ -72,7 +77,7 @@ pub fn run() {
 
             // Cold start with a file argument (Windows/Linux).
             #[cfg(any(windows, target_os = "linux"))]
-            if let Some(path) = _path {
+            if let Some(path) = launch.path {
                 api::push_open_request(app.handle(), path);
             }
 
@@ -87,18 +92,21 @@ pub fn run() {
         })
         .build(context())
         .expect("error while building tauri application")
-        .run(|_app_handle, _event| {
+        .run(|app, event| match event {
+            // Not asked for by anyone: the last window closed.
+            tauri::RunEvent::ExitRequested { code: None, api: exit, .. } if api::keeps_running(app) => exit.prevent_exit(),
             // Quitting by any route (menu, Dock, ⌘Q, shutdown): windows destroyed from now on stay `open`, for recovery.
-            if let tauri::RunEvent::ExitRequested { .. } = _event {
-                api::set_quitting(_app_handle);
-            }
+            tauri::RunEvent::ExitRequested { .. } => api::set_quitting(app),
             // macOS delivers file associations (cold and warm) as RunEvent::Opened, possibly several at once.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = _event {
+            tauri::RunEvent::Opened { urls } => {
                 for path in urls.iter().filter_map(|u| u.to_file_path().ok()) {
-                    api::push_open_request(_app_handle, path.to_string_lossy().into_owned());
+                    api::push_open_request(app, path.to_string_lossy().into_owned());
                 }
             }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { has_visible_windows: false, .. } => api::reopened(app),
+            _ => {}
         });
 }
 
@@ -108,27 +116,45 @@ fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
+/// Whether this process wasn't started by Vertex itself: a reload or an update starts it with the same arguments, and
+/// then its windows are wanted.
+fn first_start() -> bool {
+    const STARTED: &str = "VERTEX_STARTED";
+    let first = std::env::var_os(STARTED).is_none();
+    std::env::set_var(STARTED, "1");
+    first
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct Launch {
+    safe_theme: bool,
+    /// By the system, at login.
+    background: bool,
+    path: Option<String>,
+}
+
 /// Recognize flags only as whole arguments, never inside a path or after `--`.
-fn parse_launch_args(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> (bool, Option<String>) {
+fn parse_launch_args(args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Launch {
     let mut flags = true;
-    let mut safe_theme = false;
-    let mut path = None;
+    let mut launch = Launch::default();
     for arg in args.into_iter().skip(1) {
         let arg = arg.as_ref().to_string_lossy();
         if flags && arg.starts_with('-') {
             if arg == "--" {
                 flags = false;
             } else if arg == "--safe-theme" {
-                safe_theme = true;
+                launch.safe_theme = true;
+            } else if arg == api::BACKGROUND_FLAG {
+                launch.background = true;
             }
-        } else if path.is_none() {
-            path = Some(Url::parse(&arg).ok()
+        } else if launch.path.is_none() {
+            launch.path = Some(Url::parse(&arg).ok()
                 .and_then(|url| url.to_file_path().ok())
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|| arg.into_owned()));
         }
     }
-    (safe_theme, path)
+    launch
 }
 
 #[cfg(test)]
@@ -157,6 +183,7 @@ mod tests {
                 ("settings", WindowKind::Settings),
                 ("about", WindowKind::About),
                 ("plugin:tasks:list:a", WindowKind::Plugin),
+                ("desktop", WindowKind::Desktop),
             ] {
                 let on = api::plugins_on(kind, catalog, &global, None);
                 let root = (kind == WindowKind::Session).then(|| api::Entry { path: std::env::temp_dir(), recursive: true });
@@ -183,14 +210,17 @@ mod tests {
 
     #[test]
     fn safe_theme_preserves_files_and_never_matches_a_path() {
-        use super::parse_launch_args;
-        assert_eq!(parse_launch_args(["Vertex", "--safe-theme"]), (true, None));
-        assert_eq!(parse_launch_args(["Vertex", "--safe-theme", "a.md"]), (true, Some("a.md".into())));
-        assert_eq!(parse_launch_args(["Vertex", "a.md", "--safe-theme"]), (true, Some("a.md".into())));
-        assert_eq!(parse_launch_args(["Vertex", "--", "--safe-theme"]), (false, Some("--safe-theme".into())));
+        use super::{parse_launch_args, Launch};
+        let safe = |path: Option<&str>| Launch { safe_theme: true, path: path.map(Into::into), ..Launch::default() };
+        assert_eq!(parse_launch_args(["Vertex", "--safe-theme"]), safe(None));
+        assert_eq!(parse_launch_args(["Vertex", "--safe-theme", "a.md"]), safe(Some("a.md")));
+        assert_eq!(parse_launch_args(["Vertex", "a.md", "--safe-theme"]), safe(Some("a.md")));
+        assert_eq!(parse_launch_args(["Vertex", "--", "--safe-theme"]), Launch { path: Some("--safe-theme".into()), ..Launch::default() });
         let path = std::env::temp_dir().join("--safe-theme");
         let url = url::Url::from_file_path(&path).unwrap();
-        assert_eq!(parse_launch_args(["Vertex", url.as_str()]), (false, Some(path.to_string_lossy().into_owned())));
+        assert_eq!(parse_launch_args(["Vertex", url.as_str()]), Launch { path: Some(path.to_string_lossy().into_owned()), ..Launch::default() });
+        assert_eq!(parse_launch_args(["Vertex", "--background"]), Launch { background: true, ..Launch::default() });
+        assert_eq!(parse_launch_args(["Vertex", "--background.md"]), Launch::default());
     }
 
     #[test]
@@ -240,6 +270,23 @@ mod tests {
         // The opener's reveal checks no scope: only the kernel's, through the gate.
         assert!(!acl.allows("plugin:opener|reveal_item_in_dir", "session-a"));
         assert!(acl.allows("plugin:vertex|reveal_paths", "session-a"));
+        // The palette over other apps finds through the workspaces' windows: it reaches nothing itself.
+        for command in ["fs|read_text_file", "fs|exists", "vertex|sessions_list", "vertex|search_notes", "vertex|settings_set", "vertex|trust_get", "vertex|plugin_read", "vertex|data_get", "vertex|http_fetch", "vertex|desktop_answer"] {
+            assert!(!acl.allows(&format!("plugin:{command}"), "desktop"), "{command} in the palette");
+        }
+        for label in ["main", "session-a", "settings", "about", "plugin:tasks:list:a"] {
+            for command in ["desktop_page", "desktop_search", "desktop_run", "desktop_command"] {
+                assert!(!acl.allows(&format!("plugin:vertex|{command}"), label), "{command} in {label}");
+            }
+            assert!(!acl.allows("plugin:global-shortcut|register", label), "{label}");
+        }
+        // What the system starts at login is the user's to say, in Settings.
+        for label in ["main", "session-a", "about", "plugin:tasks:list:a", "desktop"] {
+            assert!(!acl.allows("plugin:vertex|login_item", label), "{label}");
+        }
+        assert!(acl.allows("plugin:vertex|login_item", "settings"));
+        assert!(acl.allows("plugin:vertex|desktop_search", "desktop"));
+        assert!(acl.allows("plugin:vertex|desktop_answer", "session-a"));
         // A label the kernel never makes gets nothing.
         assert!(!acl.allows("plugin:fs|read_text_file", "session"));
         assert!(!acl.allows("plugin:vertex|window_open", "evil"));

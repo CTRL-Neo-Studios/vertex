@@ -10,6 +10,8 @@ export const WindowLabel = {
     main: 'main',
     settings: 'settings',
     about: 'about',
+    /** The palette over other apps (the kernel's `desktop.rs`): no plugins, no workspace. */
+    desktop: 'desktop',
     sessionPrefix: 'session-',
     /** `plugin:{plugin}:{window id}:{session uuid}`: `PLUGIN_WINDOW_PREFIX` in the kernel's `windows.rs`. */
     pluginPrefix: 'plugin:',
@@ -32,6 +34,11 @@ export function pluginWindowFromLabel(label: string): { plugin: string, id: stri
     const session = rest.join(':')
     return plugin && id && session ? {plugin, id, session} : undefined
 }
+
+/** The palette plugin's command whose keys work in every app; the kernel's `desktop.rs` registers them. */
+export const DESKTOP_COMMAND = 'palette:desktop'
+/** Vertex's own commands the palette over other apps offers: the start window runs them. */
+export const DESKTOP_ACTIONS = ['file.newFile', 'file.newWorkspace', 'file.openFile', 'file.openFolder']
 
 export type SessionMode = 'workspace' | 'singlespace'
 

@@ -22,6 +22,9 @@ import rest from '~/ux-rest'
 import keysTrial from '~/ux-keys'
 import motionTrial from '~/ux-motion'
 import silent from '~/ux-silent'
+import desktopTrial from '~/ux-desktop'
+import backgroundTrial from '~/ux-background'
+import handsTrial from '~/ux-hands'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -45,11 +48,11 @@ const report = info => fetch('/trial', {method: 'POST', headers: {'Content-Type'
 const fail = error => report({error: `${win.label}: ${error} ${error?.stack ?? ''}`})
 const key = (key, metaKey = false) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key, metaKey, bubbles: true, cancelable: true}))
 /** A real press in this window (`cmd+shift+p`): the page, then the native menu. By the US layout's places. */
-const CODES = {a: 0, s: 1, d: 2, f: 3, g: 5, z: 6, c: 8, v: 9, b: 11, w: 13, r: 15, p: 35, l: 37, j: 38, k: 40, f5: 96, escape: 53}
+const CODES = {a: 0, s: 1, d: 2, f: 3, g: 5, z: 6, c: 8, v: 9, b: 11, w: 13, r: 15, p: 35, l: 37, j: 38, k: 40, tab: 48, f5: 96, escape: 53, space: 49, enter: 36, backspace: 51, left: 123, right: 124, down: 125, up: 126}
 const HELD = {shift: 1 << 17, ctrl: 1 << 18, alt: 1 << 19, cmd: 1 << 20}
 async function strike(keys) {
     const held = keys.split('+'), name = held.pop()
-    const character = {f5: '\uf708', escape: '\x1b'}[name] ?? (held.includes('shift') ? name.toUpperCase() : name)
+    const character = {tab: '\t', f5: '\uf708', escape: '\x1b', space: ' ', enter: '\r', backspace: '\x7f', left: '\uf702', right: '\uf703', down: '\uf701', up: '\uf700'}[name] ?? (held.includes('shift') ? name.toUpperCase() : name)
     await invoke('strike', {code: CODES[name], typed: character, plain: character, flags: held.reduce((flags, modifier) => flags | HELD[modifier], 0)})
 }
 function check(ok, message) {
@@ -572,6 +575,9 @@ async function run() {
     if (root.dataset.launch.startsWith('keys')) return keysTrial(helpers)
     if (root.dataset.launch === 'motion') return motionTrial(helpers)
     if (root.dataset.launch === 'silent') return silent(helpers)
+    if (root.dataset.launch === 'desktop') return desktopTrial(helpers)
+    if (root.dataset.launch.startsWith('background')) return backgroundTrial(helpers)
+    if (root.dataset.launch === 'hands') return handsTrial(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()

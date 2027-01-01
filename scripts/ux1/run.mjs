@@ -1,4 +1,4 @@
-// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent] · macOS, local dependencies and built sibling Navigator.
+// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent | --desktop | --background | --hands] · macOS, local dependencies and built sibling Navigator.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -6,18 +6,19 @@ import {chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rea
 import {createServer} from 'node:http'
 import {homedir, tmpdir} from 'node:os'
 import {extname, join, resolve, sep} from 'node:path'
+import {backgroundHost} from './backgroundHost.mjs'
 import {notebook} from './notebook.mjs'
 import {fixturePaths, packages, publish} from './packageFixture.mjs'
 import restFiles from './restFiles.mjs'
 
 assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
-assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look', '--palette', '--rest', '--keys', '--motion', '--silent'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent]')
+assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look', '--palette', '--rest', '--keys', '--motion', '--silent', '--desktop', '--background', '--hands'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent | --desktop | --background | --hands]')
 const record = process.argv.includes('--record')
 const large = process.argv.includes('--large')
 const settings = process.argv.includes('--settings')
 const author = process.argv.includes('--author'), reader = process.argv.includes('--packages')
-const only = ['look', 'palette', 'rest', 'keys', 'motion', 'silent'].find(name => process.argv.includes(`--${name}`))
-assert(!only || (record && !settings && !author && !reader), 'use --look, --palette, --rest, --keys, --motion or --silent with --record')
+const only = ['look', 'palette', 'rest', 'keys', 'motion', 'silent', 'desktop', 'background', 'hands'].find(name => process.argv.includes(`--${name}`))
+assert(!only || (record && !settings && !author && !reader), 'use --look, --palette, --rest, --keys, --motion, --silent, --desktop, --background or --hands with --record')
 assert(!(author || reader) || (record && !large && !settings && author !== reader))
 assert(!settings || (record && !large), 'use --settings with --record on the small fixture')
 const here = import.meta.dirname
@@ -27,7 +28,8 @@ assert(existsSync(join(navigator, 'main.js')), 'Build the sibling vertex-plugin-
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), 'vertex-ux2-')))
 const lab = temp(), site = join(lab, 'site'), native = join(site, 'src-tauri'), files = join(site, '.output/public')
 const id = `dev.vertex.study.ux${crypto.randomUUID()}`
-const data = join(homedir(), 'Library/Application Support', id)
+const home = only === 'background' ? join(lab, 'home') : homedir()
+const data = join(home, 'Library/Application Support', id)
 const output = record && temp()
 const fixture = (author || reader) && packages(lab, output, author)
 const read = path => readFileSync(path, 'utf8')
@@ -65,6 +67,10 @@ function prepare() {
     if (record) {
         cpSync(join(here, 'record.js'), join(site, 'app/plugins/ux2.client.js'))
         if (fixture) fixturePaths(patch, lab)
+        if (only === 'background') {
+            patch('src-tauri/crates/tauri-plugin-vertex/src/background.rs', 'if tauri::is_dev() {', 'if false {')
+            patch('app/app.vue', 'run: () => $act.openWorkspaceAction()', 'run: () => { (globalThis as any).uxRan = ((globalThis as any).uxRan ?? 0) + 1 }')
+        }
         if (only === 'silent') {
             // It presses everything: no native dialog, browser or Finder may come of it.
             const stubs = {dialog: ['ask', 'confirm', 'message', 'open', 'save'], opener: ['openPath', 'openUrl', 'revealItemInDir']}
@@ -72,13 +78,15 @@ function prepare() {
                 writeFileSync(join(site, `node_modules/@tauri-apps/plugin-${plugin}/dist-js/index.js`), `const nothing = async () => null\nexport {${names.map(name => `nothing as ${name}`).join(', ')}}\n`)
             }
         }
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'design', 'settingsFlow', 'packages', 'look', 'controls', 'palette', 'rest', 'keys', 'motion', 'silent']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'design', 'settingsFlow', 'packages', 'look', 'controls', 'palette', 'rest', 'keys', 'motion', 'silent', 'desktop', 'background', 'hands']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
     if root.ends_with("Harbour") { std::thread::sleep(std::time::Duration::from_millis(600)); }`)
         run(native, 'clang', '-fobjc-arc', '-fmodules', '-c', join(here, 'capture.m'), '-o', 'capture.o')
-        patch('src-tauri/build.rs', 'plugin_manifests();', `plugin_manifests(); println!("cargo:rustc-link-arg=${native}/capture.o");`)
+        patch('src-tauri/build.rs', 'plugin_manifests();', `plugin_manifests(); println!("cargo:rustc-link-arg=${native}/capture.o"); println!("cargo:rustc-link-lib=framework=Carbon");`)
+        patch('src-tauri/crates/tauri-plugin-vertex/src/api.rs', 'use crate::state::AppState;', `use crate::state::AppState;
+pub fn keys_id(keys: &str) -> u32 { keys.parse::<tauri_plugin_global_shortcut::Shortcut>().unwrap().id() }`)
         patch('src-tauri/src/lib.rs', 'use url::Url;', `use url::Url;
 #[tauri::command]
 fn render_window(window: tauri::WebviewWindow) {
@@ -97,10 +105,60 @@ fn strike(window: tauri::WebviewWindow, code: u16, typed: String, plain: String,
     window.with_webview(move |view| unsafe { strike(view.inner().cast(), code, typed.as_ptr(), plain.as_ptr(), flags) }).unwrap();
 }
 #[tauri::command]
+fn strike_on(window: tauri::WebviewWindow, layout: String, key: String, flags: u64) {
+    unsafe extern "C" { fn strike_on(view: *mut std::ffi::c_void, layout: *const std::ffi::c_char, key: *const std::ffi::c_char, flags: u64); }
+    let (layout, key) = (std::ffi::CString::new(layout).unwrap(), std::ffi::CString::new(key).unwrap());
+    window.with_webview(move |view| unsafe { strike_on(view.inner().cast(), layout.as_ptr(), key.as_ptr(), flags) }).unwrap();
+}
+#[tauri::command]
+fn compose(window: tauri::WebviewWindow, on: bool) {
+    unsafe extern "C" { fn compose(on: bool); }
+    window.with_webview(move |_| unsafe { compose(on) }).unwrap();
+}
+#[tauri::command]
 fn page_zoom(window: tauri::WebviewWindow, factor: f64) {
     window.set_zoom(factor).unwrap();
+}
+#[tauri::command]
+fn press_everywhere(keys: String) {
+    unsafe extern "C" { fn press_everywhere(id: u32); }
+    unsafe { press_everywhere(api::keys_id(&keys)) }
+}
+#[tauri::command]
+fn light(webview: tauri::WebviewWindow, which: i32) -> bool {
+    unsafe extern "C" { fn light(view: *mut std::ffi::c_void, which: i32) -> bool; }
+    let (tell, told) = std::sync::mpsc::channel();
+    webview.with_webview(move |view| tell.send(unsafe { light(view.inner().cast(), which) }).unwrap()).unwrap();
+    told.recv().unwrap()
+}
+#[tauri::command]
+fn dock() {
+    unsafe extern "C" { fn dock(); }
+    unsafe { dock() }
+}
+#[tauri::command]
+fn elsewhere() {
+    unsafe extern "C" { fn elsewhere(); }
+    unsafe { elsewhere() }
+}
+#[tauri::command]
+fn front() -> String {
+    unsafe extern "C" { fn front() -> *const std::ffi::c_char; }
+    unsafe { std::ffi::CStr::from_ptr(front()) }.to_string_lossy().into_owned()
+}
+#[tauri::command]
+fn close_window(app: tauri::AppHandle, label: String) {
+    tauri::Manager::get_webview_window(&app, &label).unwrap().close().unwrap();
+}
+#[tauri::command]
+fn visible(app: tauri::AppHandle, label: String) -> bool {
+    tauri::Manager::get_webview_window(&app, &label).is_some_and(|window| window.is_visible().unwrap())
+}
+#[tauri::command]
+fn show_window(app: tauri::AppHandle, label: String) {
+    tauri::Manager::get_webview_window(&app, &label).unwrap().set_focus().unwrap();
 }`)
-        patch('src-tauri/src/lib.rs', 'tauri::Builder::default()', 'tauri::Builder::default().invoke_handler(tauri::generate_handler![photograph, page_zoom, render_window, strike])')
+        patch('src-tauri/src/lib.rs', 'tauri::Builder::default()', 'tauri::Builder::default().invoke_handler(tauri::generate_handler![photograph, page_zoom, render_window, strike, strike_on, compose, light, dock, press_everywhere, elsewhere, front, close_window, show_window, visible])')
     }
     run(site, 'node_modules/.bin/nuxt', 'generate', '--logLevel', 'silent')
     const target = join(root, 'src-tauri/target/r0')
@@ -109,11 +167,12 @@ fn page_zoom(window: tauri::WebviewWindow, factor: f64) {
 }
 
 const mime = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png'}
-let app, error, start, launch
-const results = []
+let app, error, start, launch, host
+const results = [], opened = []
 const server = createServer(async (req, res) => {
     if (`http://${req.headers.host}` !== origin) return res.writeHead(403).end()
     if (reader && fixture.serve(req, res)) return
+    if (record && req.url === '/trial' && req.method === 'GET') return res.end(launch)
     if (record && req.url === '/trial' && req.method === 'POST' && req.headers.origin === origin) {
         try {
             let body = ''
@@ -121,6 +180,7 @@ const server = createServer(async (req, res) => {
             const info = JSON.parse(body)
             if (info.error) throw new Error(info.error)
             if (fixture) fixture.report(info, data)
+            host?.report(info)
             if (settings && typeof info.appearanceWritable === 'boolean') {
                 const folder = join(lab, 'Estuary/.vertex')
                 assert.equal(realpathSync(folder), folder)
@@ -163,6 +223,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Security-Policy': "connect-src 'self' ipc: http://ipc.localhost blob: data: vertex-plugin:"})
     if (record && type === 'text/html') {
         console.log('Opening', path)
+        opened.push(path)
         return res.end(read(file).replace('<html', `<html data-launch="${launch}" ${large ? 'data-large' : ''}`))
     }
     res.end(readFileSync(file))
@@ -178,7 +239,8 @@ try {
     if (reader) publish(lab, output)
     prepare()
     const openedSessions = notebook(lab, large)
-    mkdirSync(data)
+    mkdirSync(data, {recursive: only === 'background'})
+    if (only === 'background') host = backgroundHost({lab, home, id, data, results, opened, stage: to => to ? launch = to : launch})
     cpSync(navigator, join(data, 'plugins/navigator'), {recursive: true})
     const enabled = {navigator: true, git: false, 'now-playing': false, workflows: false, ai: false, chat: false, 'ai-assistant': false, 'bases-map': false}
     // UX_PLUGINS=../one/dist,../two/dist: more built plugins.
@@ -193,6 +255,18 @@ try {
             Object.assign(enabled, {workflows: true, 'ai-assistant': true})
             restFiles(lab, join(root, 'public/icon.png'))
         } else run(join(lab, 'Estuary'), 'git', 'init', '--quiet')
+        if (only === 'desktop') {
+            // Harbour has notes at the same paths as Estuary, and one of its own. The Locker is never opened.
+            for (const [path, body] of Object.entries({
+                'Harbour/Drafts/The night ferry.md': '# The night ferry\n\nThe harbour log says the ferry was late.\n\nThe mate had left his sextant on the rail.\n',
+                'Harbour/Driftwood.md': '# Driftwood\n\nPiled against the slip.\n',
+                'Locker/Drafts/The night ferry.md': '# The night ferry\n\nFrom the locker: a ferry ticket, never used.\n',
+            })) {
+                mkdirSync(join(lab, path, '..'), {recursive: true})
+                writeFileSync(join(lab, path), body)
+            }
+            for (const name of ['Harbour', 'Locker']) openedSessions.push({uuid: name.toLowerCase(), sessionType: 'workspace', rootFileOrFolderAbsolutePath: join(lab, name), context: {openedFilePaths: [], openedFolderPaths: []}})
+        }
     }
     if (record) {
         console.log('Recording:', output)
@@ -224,7 +298,7 @@ try {
     save(join(data, 'settings.json'), {settings: {language: 'en', recoverSessions: 'none', themeConfig: only ? {colorMode: 'dark', primaryColor: 'violet'} : {colorMode: 'light'}, plugins: {enabled, checkUpdates: false},
         ...author && {advancedThemeConfig:privateStyles}}})
     // Relaunch the same binary on the same origin without reseeding native state or WebKit storage.
-    const launches = only ? [only, ...only === 'keys' ? ['keys-restart'] : []] : author ? ['package-author'] : reader ? ['package-install','package-restart']
+    const launches = only ? [only, ...only === 'keys' ? ['keys-restart'] : only === 'background' ? ['background-login', 'background-again'] : []] : author ? ['package-author'] : reader ? ['package-install','package-restart']
         : settings ? ['settings-flow', 'settings-studio', 'settings-restart'] : record ? ['workspace', 'restart', ...large ? [] : ['recovery']] : ['preview']
     let searchError
     for (launch of launches) {
@@ -236,8 +310,14 @@ try {
                 advancedThemeConfig: {customCss: 'body{display:none!important}'},
             }})
         }
-        const launched = performance.now()
-        app = spawn(join(lab, 'Vertex'), bypass ? ['--safe-theme'] : [], {cwd: lab, stdio: 'inherit', timeout: only === 'silent' ? 1200000 : record ? 300000 : 0, killSignal: 'SIGKILL'})
+        const launched = performance.now(), later = host && launch !== 'background'
+        if (launch === 'background-login') host.leftOpen()
+        app = spawn(join(lab, 'Vertex'), bypass ? ['--safe-theme'] : later ? host.login() : [], {cwd: lab, stdio: 'inherit', timeout: only === 'silent' ? 1200000 : record ? 300000 : 0, killSignal: 'SIGKILL',
+            ...host && {env: {...host.env, ...launch === 'background-again' && {VERTEX_STARTED: '1'}}}})
+        host?.drive(app, launch).catch(e => {
+            error ??= e
+            app.kill('SIGKILL')
+        })
         if (!record) console.log('Vertex preview. Open Estuary. Edit only the samples; ⌘Q discards this workspace.')
         const [code, signal] = await once(app, 'exit')
         if (error && launch === 'settings-flow') {

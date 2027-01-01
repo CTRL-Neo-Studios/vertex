@@ -671,6 +671,10 @@ impl AppState {
         )
     }
 
+    pub(crate) fn sessions<R: Runtime, T>(&self, app: &AppHandle<R>, f: impl FnOnce(&[Value]) -> T) -> Result<T, String> {
+        self.with_sessions(app, |list| Ok(f(list)), false)
+    }
+
     /// Session `uuid`'s root, and whether it's a workspace's (else a single file's).
     pub(crate) fn session_root<R: Runtime>(&self, app: &AppHandle<R>, uuid: &str) -> Option<(String, bool)> {
         self.with_sessions(
@@ -757,12 +761,27 @@ impl AppState {
         }
     }
 
+    /// Last time's windows are only the first start window's to reopen.
+    pub(crate) fn forget_reopen<R: Runtime>(&self, app: &AppHandle<R>) {
+        if self.quitting.load(Ordering::SeqCst) || !self.sessions(app, |l| l.iter().any(|s| flag(s, "reopen"))).unwrap_or(false) {
+            return;
+        }
+        let forgotten = self.with_sessions(app, |l| {
+            l.iter_mut().for_each(|s| s["reopen"] = false.into());
+            Ok(())
+        }, true);
+        if let Err(e) = forgotten {
+            eprintln!("[state] could not forget last time's windows: {e}");
+        }
+    }
+
     pub fn push_open_request<R: Runtime>(&self, app: &AppHandle<R>, path: String) {
         if let Ok(mut q) = self.open_queue.lock() {
             q.push_back(path);
         }
-        // Wake the frontend; it drains the queue, so a missed event loses nothing.
+        // Wake the start window; it drains the queue, now or once it's there, so a missed event loses nothing.
         let _ = app.emit(EVENT_OPEN_REQUESTED, ());
+        crate::windows::ensure_main(app);
     }
 }
 

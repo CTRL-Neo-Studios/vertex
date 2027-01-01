@@ -5,6 +5,7 @@
 //! plugin's windows closing with their session window.
 
 use crate::api::SESSION_WINDOW_PREFIX;
+use crate::desktop::DESKTOP_WINDOW;
 use crate::grants::OwnWindow;
 use crate::state::AppState;
 use serde::Deserialize;
@@ -54,6 +55,9 @@ impl PluginWindows {
         self.instances.lock().unwrap_or_else(PoisonError::into_inner).remove(label)
     }
 }
+
+/// To the start window: one of Vertex's own commands to run (`{id}`).
+const DESKTOP_RUN_COMMAND: &str = "vertex://desktop-command";
 
 /// A plugin window's label: its plugin, its window id and its session's uuid.
 pub fn plugin_window_label(plugin: &str, id: &str, session: &str) -> String {
@@ -196,13 +200,18 @@ pub fn plan(
 /// app froze (seen in W1's first run).
 #[tauri::command]
 pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, request: WindowRequest) -> Result<Option<String>, String> {
-    let caller = webview.label().to_owned();
-    let mut plan = plan(request, &caller, |uuid| app.state::<AppState>().has_session(&app, uuid), |caller, plugin, id| crate::grants::own_window(&app, caller, plugin, id))?;
+    open(&app, webview.label(), request).await
+}
+
+pub(crate) async fn open<R: Runtime>(app: &AppHandle<R>, caller: &str, request: WindowRequest) -> Result<Option<String>, String> {
+    let mut plan = plan(request, caller, |uuid| app.state::<AppState>().has_session(app, uuid), |caller, plugin, id| crate::grants::own_window(app, caller, plugin, id))?;
     let plugin = plugin_window_parts(&plan.label).is_some();
     let windows = app.state::<PluginWindows>();
     let _opening = if plugin { Some(windows.opening.lock().await) } else { None };
+    let chosen = || if caller == DESKTOP_WINDOW { crate::desktop::enter(app) };
     if let Some(window) = app.get_webview_window(&plan.label) {
         window.unminimize().and_then(|()| window.show()).and_then(|()| window.set_focus()).map_err(|e| e.to_string())?;
+        chosen();
         let instance = windows.current(&plan.label);
         if let Some(instance) = &instance {
             // An existing child may have announced readiness before any of today's handles existed.
@@ -211,15 +220,18 @@ pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, req
         return Ok(instance);
     }
     if !plugin {
-        return build(&app, &plan).map(|()| None);
+        return build(app, &plan).map(|()| {
+            chosen();
+            None
+        });
     }
     let instance = windows.begin(&mut plan)?;
-    if let Err(error) = build(&app, &plan) {
+    if let Err(error) = build(app, &plan) {
         windows.end(&plan.label);
         return Err(error);
     }
     // The session's Destroyed event may have enumerated its children before this one was visible.
-    if app.get_webview_window(&caller).is_none() {
+    if app.get_webview_window(caller).is_none() {
         if let Some(window) = app.get_webview_window(&plan.label) {
             let _ = window.destroy();
         }
@@ -290,11 +302,11 @@ pub async fn window_message<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, 
 }
 
 /// Builds the window `plan` describes, after granting what it may call.
-fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String> {
+pub(crate) fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String> {
     let mut builder = WebviewWindowBuilder::new(app, &plan.label, WebviewUrl::App(plan.route.clone().into()))
         .title(&plan.title)
-        // A session reveals itself with its scoped theme and loading page mounted.
-        .visible(!plan.label.starts_with(SESSION_WINDOW_PREFIX))
+        // A session reveals itself with its scoped theme and loading page mounted, the palette when it's summoned.
+        .visible(!plan.label.starts_with(SESSION_WINDOW_PREFIX) && plan.label != DESKTOP_WINDOW)
         .inner_size(plan.size.0, plan.size.1)
         .resizable(plan.resizable)
         .center()
@@ -330,6 +342,10 @@ fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String
     }
     if let Some(uuid) = window.label().strip_prefix(SESSION_WINDOW_PREFIX) {
         app.state::<AppState>().session_window(app, uuid, true);
+        if app.get_webview_window(MAIN_WINDOW).is_none() {
+            // Chosen with Vertex in the background: the start window, once it's opened, leaves the others closed.
+            app.state::<AppState>().forget_reopen(app);
+        }
     }
     Ok(())
 }
@@ -387,12 +403,63 @@ fn hide_window_buttons<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     });
 }
 
-/// The windows at launch: the start window, from its entry in `tauri.conf.json` (`create: false` there, so this is the
-/// only way), and after `restart_app` every session window that was open, whatever the recovery setting.
-pub fn open_launch_windows<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let config = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).ok_or("no `main` window in tauri.conf.json")?;
+/// Builds the start window, from its entry in `tauri.conf.json` (`create: false` there, so this is the only way). It
+/// shows itself once it's drawn: with a session open only if it was asked for, by a `query` (`show`, or `run` with one
+/// of Vertex's own commands).
+fn build_main<R: Runtime>(app: &AppHandle<R>, query: &str) -> Result<(), String> {
+    let mut config = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).ok_or("no `main` window in tauri.conf.json")?.clone();
+    if !query.is_empty() {
+        config.url = WebviewUrl::App(format!("/?{query}").into());
+    }
     crate::grants::grant_window(app, MAIN_WINDOW)?;
-    WebviewWindowBuilder::from_config(app, config).and_then(|b| b.visible(false).build()).map_err(|e| e.to_string())?;
+    WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.visible(false).build()).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The same while Vertex runs. Off the main thread, which building a window waits on.
+fn open_main<R: Runtime>(app: &AppHandle<R>, query: String) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let windows = app.state::<PluginWindows>();
+        let _opening = windows.opening.lock().await;
+        if app.get_webview_window(MAIN_WINDOW).is_some() {
+            if !query.is_empty() {
+                show_main(&app);
+            }
+        } else if let Err(e) = build_main(&app, &query) {
+            eprintln!("[windows] no start window: {e}");
+        }
+    });
+}
+
+/// The start window opens what the system asks for: it's there, if only hidden.
+pub(crate) fn ensure_main<R: Runtime>(app: &AppHandle<R>) {
+    if app.get_webview_window(MAIN_WINDOW).is_none() {
+        open_main(app, String::new());
+    }
+}
+
+/// Runs one of Vertex's own commands in the start window: it knows which those are.
+pub(crate) fn run_in_main<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    if app.get_webview_window(MAIN_WINDOW).is_some() {
+        show_main(app);
+        return app.emit_to(MAIN_WINDOW, DESKTOP_RUN_COMMAND, id).map_err(|e| e.to_string());
+    }
+    // Something else was chosen first: last time's windows stay closed.
+    app.state::<AppState>().forget_reopen(app);
+    open_main(app, format!("run={}", encode(id)));
+    Ok(())
+}
+
+/// The windows at launch: the start window, unless the system started Vertex at login to stay in the background, and
+/// after `restart_app` every session window that was open, whatever the recovery setting.
+pub fn open_launch_windows<R: Runtime>(app: &AppHandle<R>, at_login: bool) -> Result<(), String> {
+    if at_login && crate::background::keeps_running(app) {
+        crate::background::rest(app);
+    } else {
+        build_main(app, "")?;
+    }
+    crate::background::start(app);
+    crate::desktop::start(app);
     if crate::state::take_restart(app) {
         for (uuid, root) in app.state::<AppState>().reopenable(app) {
             let title = std::path::Path::new(&root).file_name().map_or(root.clone(), |n| n.to_string_lossy().into_owned());
@@ -410,15 +477,23 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = main.unminimize();
         let _ = main.show();
         let _ = main.set_focus();
+    } else {
+        open_main(app, "show".into());
     }
 }
 
 /// A window is gone: for a session window, the start window back if it was the last, the session marked closed, and
-/// its plugins' windows closed; for a plugin's window, its session window told.
+/// its plugins' windows closed; for a plugin's window, its session window told. The last one gone quits the app, also
+/// with the palette's hidden window there, unless it's to keep running.
 pub(crate) fn destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
-    if let Some(uuid) = label.strip_prefix(SESSION_WINDOW_PREFIX) {
+    crate::desktop::destroyed(app, label);
+    if label == MAIN_WINDOW {
+        // It opened last time's windows when it came. The next one isn't a launch.
+        app.state::<AppState>().forget_reopen(app);
+    } else if let Some(uuid) = label.strip_prefix(SESSION_WINDOW_PREFIX) {
         app.state::<AppState>().session_window(app, uuid, false);
-        if !app.webview_windows().keys().any(|l| l.starts_with(SESSION_WINDOW_PREFIX) && l != label) {
+        let last = !app.webview_windows().keys().any(|l| l.starts_with(SESSION_WINDOW_PREFIX) && l != label);
+        if last && app.get_webview_window(MAIN_WINDOW).is_some() {
             show_main(app);
         }
         for (other, window) in app.webview_windows() {
@@ -429,6 +504,15 @@ pub(crate) fn destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     } else if let Some((plugin, id, session)) = plugin_window_parts(label) {
         if let Some(instance) = app.state::<PluginWindows>().end(label) {
             let _ = app.emit_to(format!("{SESSION_WINDOW_PREFIX}{session}").as_str(), PLUGIN_WINDOW_CLOSED, json!({"plugin": plugin, "id": id, "instance": instance}));
+        }
+    }
+    let windows = app.webview_windows();
+    if windows.keys().all(|l| l == label || l == DESKTOP_WINDOW) {
+        if crate::background::keeps_running(app) {
+            crate::background::rest(app);
+        } else if windows.contains_key(DESKTOP_WINDOW) {
+            // Not by destroying that one: AppKit can't take down a window that became a panel.
+            app.exit(0);
         }
     }
 }

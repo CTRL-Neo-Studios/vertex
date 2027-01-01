@@ -595,9 +595,10 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   workspace without blocking the rest. Never replay requests into a reopened workspace.
 
 ### Acceptance
-- [ ] Invoke outside Vertex with zero, one, then two open workspaces containing identical paths. Verify attribution,
+- [x] Invoke outside Vertex with zero, one, then two open workspaces containing identical paths. Verify attribution,
   filtered results, correct target, foreign read denial, close during search, failure of one source and no stale previews.
-  Closed workspace contents never appear. No model call or unrelated system action.
+  Closed workspace contents never appear. No model call or unrelated system action. Built; [results and
+  limits](UI%20Redesign%20Plan.md#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026).
 - [ ] Test shortcut conflicts, rebind, disable, repeated invocation, Escape, multiple displays, scaling and focus return
   on each platform. If registration is unavailable, explain it and retain the menu path.
 

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-desktop-keys"
+description = "Enables the desktop_keys command without any pre-configured scope."
+commands.allow = ["desktop_keys"]
+
+[[permission]]
+identifier = "deny-desktop-keys"
+description = "Denies the desktop_keys command without any pre-configured scope."
+commands.deny = ["desktop_keys"]
