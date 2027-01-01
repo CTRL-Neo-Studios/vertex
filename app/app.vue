@@ -14,7 +14,7 @@ import {useThemePreset} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {DESKTOP_ACTIONS, pluginWindowFromLabel, Routes, WindowLabel} from "#shared/constants/app";
 import {stateClient} from "~/utils/stateClient";
-import {commandHandlers, registeredCommands, shortcuts} from "~/utils/commands";
+import {commandHandlers, onMac, registeredCommands, shortcuts} from "~/utils/commands";
 import {useOverlayFocus} from "~/composables/app/useOverlayFocus";
 
 const overlayProps = useOverlayFocus()
@@ -58,21 +58,26 @@ useCommands({
 // command changes re-evaluate which items are enabled. A plugin's own window has no commands of Vertex's to give it, nor
 // has the palette over other apps.
 const {label} = getCurrentWebviewWindow()
+const mac = onMac()
 const withoutMenu = label === WindowLabel.desktop || !!pluginWindowFromLabel(label)
+// The kernel's `bare` windows have no frame on any system.
+const framed = !mac && label !== WindowLabel.desktop && new URLSearchParams(location.search).get('bare') !== '1'
 useShortcuts()
 let unlistenFocus: (() => void) | undefined
 let unlistenOpen: (() => void) | undefined
 let unlistenDesktop: (() => void) | undefined
 // A change every window hears of (language, shortcuts) mustn't leave the menu of one behind: that one's ⌘W would close its tab.
 let away = false
-const rebuildMenu = useDebounceFn(() => (withoutMenu || away ? undefined : $menu.setMenu()), 50)
+const rebuildMenu = useDebounceFn(() => (!mac || withoutMenu || away ? undefined : $menu.setMenu()), 50)
 onMounted(async () => {
     if (withoutMenu) return
-    await $menu.setMenu()
-    unlistenFocus = await getCurrentWebviewWindow().onFocusChanged(({payload: focused}) => {
-        away = !focused
-        if (focused) rebuildMenu()
-    })
+    if (mac) {
+        await $menu.setMenu()
+        unlistenFocus = await getCurrentWebviewWindow().onFocusChanged(({payload: focused}) => {
+            away = !focused
+            if (focused) rebuildMenu()
+        })
+    }
     // `DESKTOP_RUN_COMMAND` in the kernel's `windows.rs`, or the query when this window opened for it.
     if (label === WindowLabel.main) {
         const run = (id: string) => { if (DESKTOP_ACTIONS.includes(id)) void commandHandlers.value[id]?.run() }
@@ -133,6 +138,7 @@ useEventListener(window, 'drop', (event: DragEvent) => {
             <NuxtLayout>
                 <NuxtPage/>
             </NuxtLayout>
+            <WindowFrame v-if="framed" :menu="!withoutMenu"/>
             <IconTooltip/>
         </UApp>
     </UTheme>

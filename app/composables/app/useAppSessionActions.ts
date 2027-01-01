@@ -1,7 +1,7 @@
 import {pickToSave} from "~/utils/dialogs";
 import {exists, mkdir, writeTextFile} from "@tauri-apps/plugin-fs";
 import {defaultAppSession} from "#shared/utils/defaults/apps";
-import {fileNameFromPath} from "#shared/utils/fs/filenames";
+import {fileNameFromPath, slashed} from "#shared/utils/fs/filenames";
 import type {AppSession} from "#shared/types/app/sessions";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSessionNavigator} from "~/composables/app/useAppSessionNavigator";
@@ -114,6 +114,7 @@ export function useAppSessionActions() {
     /** Opens `path` in its own window, or brings that window forward (unminimized) when it's open already. */
     async function openFromPath(path: string | undefined, sessionType: AppSession['sessionType']) {
         if (!path) return
+        path = slashed(path)
         try {
             await $sessions.load()
             const existing = $sessions.getAppSessionFromAbsolutePath(path, sessionType)

@@ -67,7 +67,7 @@ function label(entry: RecentEntry) {
 </script>
 
 <template>
-    <main data-part="home" class="grid h-screen grid-cols-2 bg-(--vertex-ground) select-none">
+    <main data-part="home" class="grid h-screen grid-cols-2 bg-(--vertex-ground) select-none" data-tauri-drag-region>
         <div ref="start" :class="['flex overflow-auto px-4 py-10', startFade]" data-tauri-drag-region>
             <div class="m-auto grid min-w-0 gap-2" data-tauri-drag-region>
                 <img src="/icon.png" alt="" class="size-20 justify-self-center"/>
@@ -81,7 +81,7 @@ function label(entry: RecentEntry) {
             </div>
         </div>
         <!-- As in a workspace: what you open is a sheet on the ground. -->
-        <div data-part="home-recents" class="m-(--vertex-inset) ms-0 flex min-h-0 flex-col rounded-(--vertex-sheet-radius) bg-default shadow-(--vertex-elevation)" data-tauri-drag-region>
+        <div data-part="home-recents" class="m-(--vertex-inset) ms-0 mt-[var(--window-top,var(--vertex-inset))] flex min-h-0 flex-col rounded-(--vertex-sheet-radius) bg-default shadow-(--vertex-elevation)" data-tauri-drag-region>
             <div ref="recents" :class="['flex min-h-0 flex-1 flex-col overflow-auto px-3 py-4', recentsFade]" data-flow data-tauri-drag-region>
                 <UAlert
                     v-if="sessionsError" role="alert" color="error" variant="soft"

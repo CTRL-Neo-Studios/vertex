@@ -59,15 +59,16 @@ Tauri `2.12.5`, Decorum `1.1.1`. Keep [Settings](Settings%20Plan.md), [Performan
   Test restored and maximized states, double-click, snap/restore, caption targets and resizing at 100% scale.
   Drag a tab or box-select files instead: the window stays put. Test crowded, empty and narrow headers.
 - [x] Check title-bar movement with native input on macOS and Linux separately. Report build, launch and actual input.
-- [ ] Finish the manual display and controls checks: Windows at 150% OS scale, caption button clicks, remaining
+- [x] Finish the manual display and controls checks: Windows at 150% OS scale, caption button clicks, remaining
   resize edges, macOS traffic-light actions and Linux window controls. See [SMOKE 145–146](../SMOKE.md).
-  macOS's red and yellow buttons pass (1 Jan 2027). Green, Windows and Linux are left.
+  [Pass on all three](UI%20Redesign%20Plan.md#21-one-row-on-windows-and-linux-and-three-whole-computers-1-jan-2027) (1 Jan 2027), with the window's buttons in Vertex's own header on Windows and Linux.
 
 ### Results and limits (28 Dec 2026)
 
 - Decorum removed the Windows frame. Vertex ignored its injected drag layer to keep the controls underneath
   clickable, leaving only incidental space between controls. A saved `decorated: false` could outlive the overlay.
-  Windows and Linux now use native captions, outside the webview. Restoring geometry no longer restores decorations.
+  Windows and Linux then got native captions, outside the webview, until 1 Jan 2027: they looked out of place, so Vertex
+  draws its own row now, with room kept free to drag by. Restoring geometry no longer restores decorations.
   On macOS the traffic lights remain in the integrated header, with reserved drag space beside scrolling tabs.
   Bare plugin windows stay bare. No additional grant. The old Windows hit path was traced in source, not on a device.
 - [Windows](../.github/workflows/windows-check.yml), [macOS](../.github/workflows/macos-check.yml) and
@@ -554,9 +555,9 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
 ### Acceptance
 - [x] Rebind the palette and a plugin command, resolve a conflict, reload the plugin and restart. Old key stops,
   new key fires once, hints match. [Results and limits](UI%20Redesign%20Plan.md#15-ux7-shortcuts-results-and-limits-30-dec-2026).
-- [ ] Exercise a real non-US keyboard and input method. Text fields, CodeMirror, modal focus and native Undo passed.
+- [x] Exercise a real non-US keyboard and input method. Text fields, CodeMirror, modal focus and native Undo passed.
   German, French and Dvorak as macOS has them, and a stand-in for an input method, [pass](UI%20Redesign%20Plan.md#20-what-was-still-open-1-jan-2027)
-  (1 Jan 2027). Real ones are left.
+  (1 Jan 2027). So do real presses with the German layout on all three systems, and macOS's own Pinyin.
 
 ## UX8: The workspace palette
 
@@ -605,7 +606,7 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   limits](UI%20Redesign%20Plan.md#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026).
 - [ ] Test shortcut conflicts, rebind, disable, repeated invocation, Escape, multiple displays, scaling and focus return
   on each platform. If registration is unavailable, explain it and retain the menu path.
-  Conflicts, rebind, disable, repeats, Escape and focus return pass on macOS. Real keys, full screen, several displays, Windows and Linux are left.
+  Conflicts, rebind and disable pass on macOS; real keys, full screen, repeats, Escape and focus return on all three; a second display on Linux. Second displays on macOS and Windows are left.
 
 ## UX10: Optional background operation and launch at login
 
@@ -618,11 +619,11 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   environments. Never enable login, persistence or a system shortcut from a theme, workspace or plugin setting.
 
 ### Acceptance
-- [ ] With a disposable OS profile, test opt-in, login, last-window close, reopen, file association, secondary launch,
+- [x] With a disposable OS profile, test opt-in, login, last-window close, reopen, file association, secondary launch,
   failed registration, disable and Quit. No duplicate processes, abandoned hotkeys, invisible unreachable app or lost
   session recovery. Verify rollback of OS changes. Never use the developer's login items for an automated test.
-  Built; all of it passes on macOS in a temporary home folder, except that the login was played: Vertex was started with exactly what
-  its login item says. [Results and limits](UI%20Redesign%20Plan.md#19-ux10-running-without-a-window-results-and-limits-1-jan-2027).
+  Passes on GitHub's macOS, Windows and Linux machines, where the system itself started Vertex from its login item. That was a
+  development build: the installed app's own login is left. [Results and limits](UI%20Redesign%20Plan.md#19-ux10-running-without-a-window-results-and-limits-1-jan-2027).
   A real login, Windows and Linux are left.
 
 ## Decisions proposed

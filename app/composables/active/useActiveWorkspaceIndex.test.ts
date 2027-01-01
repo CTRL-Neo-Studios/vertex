@@ -2,6 +2,7 @@ import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest'
 import {computed, ref, unref} from 'vue'
 import {parseFrontmatter, parseYaml} from '@type32/codemirror-rich-obsidian-editor'
 import type {WorkspaceChange} from '#shared/plugin/api'
+import type {UITreeNode} from '#shared/types/active/workspace'
 import {parentPathOf} from '#shared/utils/index/parse'
 import {linkExtractors} from '~/utils/contributions'
 
@@ -37,13 +38,16 @@ async function build(files: Record<string, string | null>, root = '/v') {
         vi.useRealTimers()
         vi.clearAllMocks()
     })
+    // Windows names what it lists with `\`, whatever it was asked with.
+    const native = (path: string) => root.startsWith('/') ? path : root + path.slice(root.length).replaceAll('/', '\\')
     const entry = (path: string) => ({
         path, name: path.slice(path.lastIndexOf('/') + 1), is_directory: files[path] === null, size: 0,
         children: Object.keys(files).filter(child => parentPathOf(child) === path),
     })
     invoke.mockImplementation(async (command: string, {rootPath, paths}: {rootPath: string, paths: string[]}) => {
         switch (command) {
-            case 'scan_directory_recursive': return Object.keys(files).filter(path => path.startsWith(`${rootPath}/`) || path.startsWith(`${rootPath}\\`)).map(entry)
+            case 'scan_directory_recursive': return Object.keys(files).filter(path => path.startsWith(`${rootPath}/`)).map(entry)
+                .map(found => ({...found, path: native(found.path), children: found.children.map(native)}))
             case 'describe_paths': return paths.map(path => ({path, entry: path in files ? entry(path) : undefined}))
             case 'read_text_files_batch': return paths.map(path => ({path, content: files[path]}))
             default: throw new Error(command)
@@ -55,13 +59,28 @@ async function build(files: Record<string, string | null>, root = '/v') {
 }
 
 describe('committed workspace changes', () => {
-    it('restores slash-separated tab identities from Windows directory entries and keeps links resolvable', async () => {
+    it('lists Windows files once, under their folders, and follows what its watcher names', async () => {
+        vi.useFakeTimers()
         const root = 'C:/Notes'
-        const first = `${root}\\A.md`, second = `${root}\\Sub\\B.md`
-        const {index} = await build({[first]: '[[Sub/B]]', [second]: ''}, root)
-        const a = index.getFileByPath(first)!, b = index.getFileByPath(second)!
-        expect([a.relativePath, b.relativePath]).toEqual(['A.md', 'Sub/B.md'])
+        const files: Record<string, string | null> = {[`${root}/A.md`]: '[[Sub/B]]', [`${root}/Sub`]: null, [`${root}/Sub/B.md`]: '', [`${root}/Sub/Deep`]: null, [`${root}/Sub/Deep/C.md`]: ''}
+        const {index, batches} = await build(files, root)
+        const shape = (nodes: UITreeNode[]): unknown[] => nodes.map(n => n.children?.length ? [n.relativePath, shape(n.children)] : n.relativePath)
+        expect(shape(index.fileTree.value)).toEqual(['A.md', ['Sub', ['Sub/B.md', ['Sub/Deep', ['Sub/Deep/C.md']]]]])
+        const a = index.getFileByPath(`${root}/A.md`)!, b = index.getFileByPath(`${root}/Sub/B.md`)!
         expect(a.forelinks).toEqual([b.uuid])
+
+        watchFs.mockResolvedValueOnce(vi.fn())
+        await index.startWatcher(root)
+        const send = watchFs.mock.calls[0]![1]
+        files[`${root}/Sub/New.md`] = files[`${root}/Sub/B.md`]!
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        delete files[`${root}/Sub/B.md`]
+        files[`${root}/Sub/Deep/D.md`] = ''
+        send({type: {modify: {kind: 'rename'}}, paths: [`${root}\\Sub\\B.md`, `${root}\\Sub\\New.md`]})
+        send({type: {create: {kind: 'file'}}, paths: [`${root}\\Sub\\Deep\\D.md`]})
+        await vi.runAllTimersAsync()
+        expect(batches).toMatchObject([[{type: 'rename', uuid: b.uuid, path: 'Sub/New.md'}, {type: 'create', path: 'Sub/Deep/D.md'}, {type: 'modify', path: 'A.md', unresolved: true}]])
+        expect(shape(index.fileTree.value)).toEqual(['A.md', ['Sub', [['Sub/Deep', ['Sub/Deep/C.md', 'Sub/Deep/D.md']], 'Sub/New.md']]])
     })
 
     it('publishes a shared tab save once, distinguishing prose, body tags, frontmatter and unresolved targets', async () => {
@@ -174,6 +193,34 @@ describe('committed workspace changes', () => {
             {type: 'create', path: 'B.md', links: true},
         ]])
         expect(index.getFileByPath('/v/B.md')!.backlinks).toEqual([index.getFileByPath('/v/new/A.md')!.uuid])
+    })
+
+    it('takes a new file that macOS names only by its second name for a rename', async () => {
+        vi.useFakeTimers()
+        const files: Record<string, string | null> = {'/v/A.md': '', '/v/Sub': null}
+        const {index, batches} = await build(files)
+        watchFs.mockResolvedValueOnce(vi.fn())
+        await index.startWatcher('/v')
+        const send = (path: string) => watchFs.mock.calls[0]![1]({type: {create: {kind: 'file'}}, paths: [path]})
+        files['/v/Untitled.md'] = ''
+        send('/v/Untitled.md')
+        await vi.advanceTimersByTimeAsync(200)
+        const {uuid} = index.getFileByPath('/v/Untitled.md')!
+        delete files['/v/Untitled.md']
+        files['/v/Sub/Named.md'] = '#kept'
+        send('/v/Sub/Named.md')
+        await vi.advanceTimersByTimeAsync(200)
+        expect(batches[1]).toMatchObject([{type: 'rename', uuid, oldPath: 'Untitled.md', path: 'Sub/Named.md', tags: true}])
+        expect(index.getFileByPath('/v/Untitled.md')).toBeUndefined()
+
+        // Two at once can't be told apart: both go, both come.
+        for (const name of ['B', 'C']) { files[`/v/${name}.md`] = ''; send(`/v/${name}.md`) }
+        await vi.advanceTimersByTimeAsync(200)
+        delete files['/v/B.md']
+        delete files['/v/C.md']
+        for (const name of ['D', 'E']) { files[`/v/${name}.md`] = ''; send(`/v/${name}.md`) }
+        await vi.advanceTimersByTimeAsync(200)
+        expect(index.fileTree.value.map(n => n.fileName)).toEqual(['A.md', 'D.md', 'E.md', 'Sub'])
     })
 
     it('distinguishes a save echo from an immediate external overwrite in the same watcher window', async () => {

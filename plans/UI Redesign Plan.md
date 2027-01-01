@@ -681,13 +681,32 @@ Every check from the earlier phases that this Mac can do by itself is done.
 In ms, one run each, in a test build. Opening a workspace looked slower, so it was timed eleven times in three versions, one after the other: 680 now, 684 before UX9, 704 before the last motion work. The code isn't slower; this Mac was busier.
 With nothing going on, Vertex draws nothing and uses about 0.01 s of processor time a second.
 
-**Needs you:** a real press of the keys over an app in full screen and on a second display; your own input method; a real login with the installed app.
-**Needs another computer:** Windows at 150%, its caption buttons and remaining edges, Linux's window controls, the tray on both, a screen reader.
+What needed real hands or other computers is in [section 21](#21-one-row-on-windows-and-linux-and-three-whole-computers-1-jan-2027).
 
 Repeat with `node scripts/ux1/run.mjs --record --hands`. It switches neither keyboard layout nor input method: it reads the layouts and stands in for the input method.
 A key in the menu bar is found by its place in the layout the Mac is on, so menu keys were only tried where both layouts have them in the same place.
 
-## 21. Left out
+## 21. One row on Windows and Linux, and three whole computers (1 Jan 2027)
+
+[Windows](assets/ux0/windows.webp) · [Its menus](assets/ux0/menu.webp) · [Linux](assets/ux0/linux.webp)
+
+**Your report:** the system's title bar and menu bar made Vertex ugly there. Both are gone. The header is one row, as on macOS: ☰ with the menus on the left, the window's buttons on the right, 48 px always free to drag by.
+This undoes UX0's native captions, which had fixed dragging at the price of the looks. Now both work. ☰ has all commands with their keys, but not Undo, Cut, Copy and Paste: those are keys and the note's own menu.
+
+Real keys, mouse, displays and logins were then tried on GitHub's own macOS 15, Windows Server 2025 and Ubuntu 24.04 machines, with `scripts/desktop/system.mjs`. All of it passes on all three now. It found:
+
+- **Windows: Files listed every note twice,** once in its folder and once at the top. Windows writes paths with `\`; now every path gets `/` where it comes in.
+- **Linux: switching between day and night crashed Vertex** for those who turn off WebKit's fast graphics (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, a common remedy for NVIDIA cards). WebKit dies on the fade, so colours change at once on Linux.
+- **Linux: the keys for Search Open Workspaces opened it again** instead of closing it.
+- **macOS: a file made in another app and named right away** stayed in Files under both names.
+- **macOS: a window of a single file,** or one full of tabs, left almost nothing to drag it by.
+- **A single file said "Workflows couldn't start".**
+
+**Not checked:** a second display on macOS and Windows (only calculated), snapping and its menu on Windows, Wayland, the installed app's own login, a screen reader.
+
+Start it by hand from GitHub's Actions once the workflow is on `dev`: it isn't part of the checks on every push.
+
+## 22. Left out
 
 - **New features.** This changes the look and repairs what broke.
 - **A redesign of notes themselves** (headings, properties, callouts). Readability inside the note deserves its own pass.

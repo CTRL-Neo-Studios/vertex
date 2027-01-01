@@ -1,6 +1,5 @@
 import {copyFile, exists, mkdir, readDir, readTextFile, remove, rename, stat, writeFile, writeTextFile} from "@tauri-apps/plugin-fs"
 import {vertexInvoke} from "~/utils/vertexInvoke"
-import {dirname, join} from "@tauri-apps/api/path"
 import {linkExtractorFor, useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {ActiveWorkspaceFileIndex} from "#shared/types/active/workspace";
@@ -16,7 +15,7 @@ import UpdateLinksModal from "~/components/Modals/UpdateLinksModal.vue";
 import FileConflictModal, {type ConflictAction} from "~/components/Modals/FileConflictModal.vue";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
-import {relocatePath, removePath, renamePath} from "~/utils/fs";
+import {dirname, join, relocatePath, removePath, renamePath} from "~/utils/fs";
 import type {OutsideItem} from "~/utils/outsideItems";
 import {useFilesHistory, type FilesStep} from "~/composables/active/useFilesHistory";
 

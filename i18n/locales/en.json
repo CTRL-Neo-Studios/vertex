@@ -6,6 +6,13 @@
 			"view": "View",
 			"help": "Help"
 		},
+		"window": {
+			"menu": "Menu",
+			"minimize": "Minimize",
+			"maximize": "Maximize",
+			"restore": "Restore",
+			"close": "Close"
+		},
 		"pluginInventory": {
 			"description": "A snapshot of plugins and services in this window. Refresh to see changes.",
 			"unavailable": "The plugin runtime isn’t ready yet. Try refreshing in a moment.",

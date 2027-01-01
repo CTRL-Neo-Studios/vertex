@@ -13,8 +13,8 @@ import {comeIn} from "#shared/plugin/motion";
 
 /**
  * One pane of a panel: its view buttons, a row with the view's name and header actions, and the view. On a side: a
- * grid or list on the left, pills on the right (the strips hold them in the `strip` style), and the right side's first pane
- * has its buttons, name and actions in the panel's header instead (`inHeader`), drawn by `DashboardSidePanel`. At the
+ * grid or list on the left, pills on the right (the strips hold them in the `strip` style), and on macOS the right side's first
+ * pane has its buttons, name and actions in the panel's header instead (`inHeader`), drawn by `DashboardSidePanel`. At the
  * bottom: one compact row with the pills (the left strip holds them in the `strip` style), name, actions and
  * `#trailing` (the area's collapse button).
  */

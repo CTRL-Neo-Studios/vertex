@@ -61,7 +61,8 @@ const FILLS = {select: fill, selectMenu: fill, inputMenu: fill, inputNumber: fil
         </fieldset>
     </template>
     <div v-else class="flex h-full min-h-0 flex-col bg-default">
-        <header class="mx-auto flex w-full max-w-3xl shrink-0 flex-wrap items-center justify-between gap-2 px-6 py-3" data-tauri-drag-region>
+        <!-- Its actions end before the window's own buttons, if those reach over the page's column. -->
+        <header class="mx-auto flex w-full max-w-3xl shrink-0 flex-wrap items-center justify-between gap-2 ps-6 pe-[max(1.5rem,calc(var(--window-end,0px)+0.5rem-max(0px,(100%-48rem)/2)))] py-3" data-tauri-drag-region>
             <div class="flex items-center gap-1 min-w-0" data-tauri-drag-region>
                 <span class="contents" :data-settings-header="`${id}-leading`"/>
                 <slot name="header-leading"/>

@@ -18,7 +18,7 @@ const def = computed(() => target && pluginWindowDefs.get(`${target.plugin}:${ta
 /** Its manifest's `bare`, which the kernel put in the URL: no bar, nothing behind the plugin's UI. */
 const query = new URL(location.href).searchParams
 const bare = query.get('bare') === '1'
-const showTitle = !bare && platform() === 'macos'
+const mac = platform() === 'macos'
 if (bare) document.documentElement.style.background = document.body.style.background = 'transparent'
 
 /** What it was opened with: a JSON object the kernel put in the URL. */
@@ -39,7 +39,7 @@ onBeforeUnmount(stop)
 onMounted(async () => {
     globalThis.addEventListener('pagehide', stop, {once: true, signal: lifetime.signal})
     try {
-        if (showTitle) title.value = await window.title()
+        if (!bare) title.value = await window.title()
         if (lifetime.signal.aborted) return
         props.value = await windowProps(params(), next => (title.value = next), query.get('instance') ?? '', lifetime)
     } catch (error) {
@@ -53,7 +53,7 @@ onMounted(async () => {
 
 <template>
     <div class="h-screen w-full flex flex-col overflow-hidden" :class="{'bg-default': !bare}">
-        <div v-if="showTitle" class="shrink-0 h-10 px-20 text-center leading-10 text-sm font-medium text-muted truncate select-none" data-tauri-drag-region>{{ title }}</div>
+        <div v-if="!bare" class="shrink-0 text-sm font-medium text-muted truncate select-none" :class="mac ? 'h-10 px-20 text-center leading-10' : 'h-(--window-top) ps-4 pe-(--window-end) leading-(--window-top)'" data-tauri-drag-region>{{ title }}</div>
         <PluginMount v-if="def && props" :ui="def" :props="props" class="min-h-0 flex-1"/>
         <p v-else-if="!def" class="p-6 text-center text-sm text-muted" data-plugin-window-missing>{{ t('app.plugins.windowMissing') }}</p>
     </div>

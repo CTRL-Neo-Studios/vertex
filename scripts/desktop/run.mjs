@@ -1,13 +1,13 @@
 // UX0: use the real generated site and native ACL, a unique application ID and disposable session data.
 // --input is for an isolated desktop only. Without it, no system input is sent.
 import assert from 'node:assert/strict'
-import {execFile, execFileSync, spawn} from 'node:child_process'
+import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {homedir, tmpdir} from 'node:os'
 import {extname, join, resolve, sep} from 'node:path'
-import {promisify} from 'node:util'
+import {drive, pause, until} from './driver.mjs'
 
 const input = process.argv[2] === '--input'
 assert.equal(process.argv.length, input ? 3 : 2, 'usage: node scripts/desktop/run.mjs [--input]')
@@ -66,7 +66,7 @@ function build(origin) {
         const file = join('layers', layer, 'plugin.json')
         if (existsSync(join(root, file))) cpSync(join(root, file), join(lab, file))
     }
-    cpSync(join(root, 'shared/plugin/permissions.json'), join(lab, 'shared/plugin/permissions.json'))
+    for (const path of ['shared/plugin/permissions.json', 'i18n/locales']) cpSync(join(root, path), join(lab, path), {recursive: true})
     mkdirSync(join(lab, '.output/public'), {recursive: true})
     const config = JSON.parse(read(join(root, 'src-tauri/tauri.conf.json')))
     config.identifier = id
@@ -75,25 +75,44 @@ function build(origin) {
     run(native, 'cargo', ['build', '--quiet', '--locked', '--offline', '--target-dir', target, '--bin', 'Vertex'])
 }
 
-async function pointer({tab, file, scale, height, grip}) {
+async function pointer({tab, file, grip, origin, scale}) {
     assert(!attempted && app && app.exitCode === null)
     attempted = true
     if (!input) return 'not requested'
-    const [program, ...args] = windows ? ['pwsh', '-NoProfile', '-File', 'windows.ps1'] : mac ? ['swift', 'macos.swift'] : ['bash', 'linux.sh']
-    const coordinates = mac ? [...grip, ...tab, ...file] : [...tab, ...file, scale]
-    assert(coordinates.every(n => Number.isFinite(n) && n > 0) && Number.isInteger(height))
-    try {
-        const {stdout} = await promisify(execFile)(program, [...args, String(app.pid), 'Vertex UX0', ...coordinates.map(String)], {
-            cwd: import.meta.dirname, timeout: 45000, env: {...process.env, VERTEX_WEBVIEW_HEIGHT: String(height)},
-        })
-        console.log(stdout)
-        return 'passed'
-    } catch (error) {
-        console.error(error.stdout, error.stderr)
-        if (error.code !== 77) throw error
-        console.warn('::warning::Native input unavailable. Manual verification required.')
-        return 'manual'
+    const {sys, close} = drive(lab), k = mac ? 1 : scale
+    const bounds = async () => (await sys('windows', {pid: app.pid})).find(w => w.w > 400 * k)
+    const first = await bounds(), inset = mac ? [0, 0] : [origin.x - first.x, origin.y - first.y]
+    /** A place of the page, on the screen. */
+    const at = (box, [x, y]) => ({x: Math.round(box.x + inset[0] + x * k), y: Math.round(box.y + inset[1] + y * k)})
+    async function drag(name, point, dx, dy) {
+        const before = await bounds()
+        await sys('drag', {...at(before, point), dx: Math.round(dx * k), dy: Math.round(dy * k)})
+        await pause(400)
+        const after = await bounds()
+        console.log(`${name}: dragged by ${dx},${dy}; window ${before.x},${before.y} -> ${after.x},${after.y}`)
+        assert.deepEqual([after.w, after.h], [before.w, before.h], `${name}: the window's size changed`)
+        return [before, after]
     }
+    try {
+        for (const [name, point, dx, dy] of [['Files', file, 0, 55], ['tab', tab, 48, 0]]) {
+            const [before, after] = await drag(name, point, dx, dy)
+            assert.deepEqual([after.x, after.y], [before.x, before.y], `${name} moved the window`)
+        }
+        // WebKit hears no press until a dropped tab is back in its place.
+        await pause(1000)
+        const [before, after] = await drag('header', grip, 24, 40)
+        assert(after.x > before.x && after.y > before.y, 'the header did not move the window')
+        // A double-click fills the screen, and another one there undoes it.
+        await sys('click', {...at(after, grip), count: 2})
+        const filled = await until(async () => { const now = await bounds(); return now.w > after.w + 50 && now }, 'a double-click on the header')
+        await pause(700)
+        await sys('click', {...at(filled, [grip[0] + (filled.w - after.w) / k, grip[1]]), count: 2})
+        await until(async () => Math.abs((await bounds()).w - after.w) < 3, 'a double-click on the full header')
+        console.log(`header: double-clicked; ${after.w} -> ${filled.w} -> ${after.w}`)
+    } finally {
+        close()
+    }
+    return 'passed'
 }
 
 const types = {'.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml'}

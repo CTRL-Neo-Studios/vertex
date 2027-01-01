@@ -7,7 +7,7 @@ import {vertexInvoke} from "~/utils/vertexInvoke"
 import {defaultActiveWorkspaceFileIndex} from "#shared/utils/defaults/actives";
 import type {PossiblyRef} from "#shared/types/types";
 import type {ActiveSession} from "#shared/types/active/sessions";
-import {getFileExtensionFromPath, isPlainTextFile, isUnreadableAsText, isYamlFile, workspaceRelativePath} from "#shared/utils/fs/filenames";
+import {getFileExtensionFromPath, isPlainTextFile, isUnreadableAsText, isYamlFile, slashed, workspaceRelativePath} from "#shared/utils/fs/filenames";
 import {type ContentParsers, isPropertiesFile, parentPathOf, parseLinkTargets, parseNoteMeta, parseProperties, PROPERTIES_FILE_NAMES} from "#shared/utils/index/parse";
 import {LinkGraph} from "#shared/utils/index/linkGraph";
 import {RecentWrites} from "#shared/utils/index/selfWrites";
@@ -42,6 +42,8 @@ class SessionRuntime {
     unresolved = new Map<string, string[]>()
     byExtension = new Map<string, Set<string>>()
     selfWrites = new RecentWrites()
+    /** When each new path was indexed, for as long as it's `LATELY`. */
+    arrived = new Map<string, number>()
     /** True after `buildIndex` scanned the whole folder; a singlespace session only tracks its one file. */
     wholeFolder = false
     stopExtractors?: WatchStopHandle
@@ -90,6 +92,9 @@ function fileExtOf(fileName: string) {
 }
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/** How long macOS goes on calling a file new: it says so again with the file's next changes. */
+const LATELY = 60_000
 
 /** How long the watcher waits with no event before it applies what it gathered (Watcher Plan, W3): a `git checkout` is one batch. */
 const BATCH_QUIET = 100
@@ -264,7 +269,7 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         rt.wholeFolder = true
         const started = Date.now()
 
-        const entries = await vertexInvoke<ScannedEntry[]>('scan_directory_recursive', {rootPath: root})
+        const entries = await scan(root)
         const texts = await readTexts([], entries)
         if (runtimes.get(scope) !== rt) return
         rt.graph = new LinkGraph(id => rt.touched.add(id))
@@ -277,6 +282,16 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         publish()
         followExtractors()
         console.log(`[index] ${entries.length} entries, ${texts.size} parsed in ${Date.now() - started}ms`)
+    }
+
+    /** A folder's contents. Every path in the index has `/`, so a name's folder is what's before its last one. */
+    async function scan(rootPath: string) {
+        const entries = await vertexInvoke<ScannedEntry[]>('scan_directory_recursive', {rootPath})
+        for (const entry of entries) {
+            entry.path = slashed(entry.path)
+            entry.children = entry.children.map(slashed)
+        }
+        return entries
     }
 
     /** A newly registered extractor only reads files with an affected extension. */
@@ -408,7 +423,7 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         const states = await describePaths(paths)
         const describe = async (entry: ScannedEntry): Promise<ScannedEntry[]> => {
             if (!entry.is_directory) return [entry]
-            const inside = await vertexInvoke<ScannedEntry[]>('scan_directory_recursive', {rootPath: entry.path}).catch((error: unknown): ScannedEntry[] => {
+            const inside = await scan(entry.path).catch((error: unknown): ScannedEntry[] => {
                 console.error(`[index] could not scan ${entry.path}`, error)
                 return []
             })
@@ -419,6 +434,19 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         return (await Promise.all(states.flatMap(s => (s.entry ? [describe(s.entry)] : [])))).flat()
     }
 
+    function arrive({fullPath}: ActiveWorkspaceFileIndex) {
+        const rt = runtime()
+        rt.events.push({type: 'create', path: fullPath})
+        rt.arrived.set(fullPath, Date.now())
+    }
+
+    /** What arrived lately and is no longer there, though the watcher didn't name it. */
+    async function vanished(named: Set<string>) {
+        const {arrived} = runtime(), index = unref(fileIndex)
+        for (const [path, at] of arrived) if (!index[path] || Date.now() - at > LATELY) arrived.delete(path)
+        return (await describePaths([...arrived.keys()].filter(path => !named.has(path)))).filter(({entry}) => !entry)
+    }
+
     /** Indexes arrivals (folders with their contents) in one pass, then raises a `create` for each, parents first. */
     async function addPaths(paths: string[], root: string = runtime().root, uuids?: ReadonlyMap<string, string>) {
         const rt = runtime()
@@ -427,7 +455,7 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         const texts = await readTexts([], entries)
         if (runtimes.get(scope) !== rt) return []
         const added = addEntries(entries, texts, uuids)
-        for (const node of added) rt.events.push({type: 'create', path: node.fullPath})
+        for (const node of added) arrive(node)
         publish()
         return added
     }
@@ -628,6 +656,11 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         const hidden = (path: string) => relativeOf(path).split('/').some(part => part.startsWith('.'))
         const changes = await describePaths([...paths].filter(path => !hidden(path)))
         const index = unref(fileIndex)
+        // A file made and renamed soon after: macOS says only that there's a new one, by its second name.
+        const fresh = changes.filter(({path, entry}) => entry && !index[path])
+        const gone = fresh.length ? await vanished(seen) : []
+        if (gone.length === 1 && fresh.length === 1) renames = [...renames, {from: gone[0]!.path, to: fresh[0]!.path}]
+        else changes.push(...gone)
         const plan = planBatch({renames, changes}, {has: path => !!index[path]}, {root: rt.root, wholeFolder: rt.wholeFolder, isSelfWrite: () => false})
         const entries = plan.adds.length ? await arrivals(plan.adds) : []
         // A rename can switch parsers without writing any text. Read it in this batch, not a later one.
@@ -656,7 +689,7 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
             modified(path, texts.get(path))
             rt.events.push({type: 'modify', path})
         }
-        if (entries.length) for (const node of addEntries(entries, texts)) rt.events.push({type: 'create', path: node.fullPath})
+        if (entries.length) for (const node of addEntries(entries, texts)) arrive(node)
         publish()
     }
 
@@ -683,13 +716,14 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         const unwatch = await watch(root, (event: WatchEvent) => {
             const type = event.type
             if (typeof type !== 'object' || type === null || !event.paths.length || 'access' in type || 'metadata' in type) return
-            for (const path of event.paths) seen.add(path)
-            const [from, to] = event.paths
-            if ('modify' in type && type.modify.kind === 'rename' && event.paths.length === 2 && from && to) {
+            const named = event.paths.map(slashed)
+            for (const path of named) seen.add(path)
+            const [from, to] = named
+            if ('modify' in type && type.modify.kind === 'rename' && named.length === 2 && from && to) {
                 // One onto a path the app just wrote is the app's own (a rename, an undo out of the trash).
                 if (!rt.selfWrites.structural(to)) renames.push({from, to})
             } else {
-                for (const path of event.paths) if (!rt.selfWrites.structural(path)) paths.add(path)
+                for (const path of named) if (!rt.selfWrites.structural(path)) paths.add(path)
             }
             clearTimeout(timer)
             timer = setTimeout(flush, BATCH_QUIET)

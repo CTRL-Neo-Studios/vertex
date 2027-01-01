@@ -3,6 +3,7 @@ import type {AppSession, AppSessionContext, SavedTab} from "#shared/types/app/se
 import {defaultAppAdvancedThemeConfig, defaultAppThemeConfig} from "#shared/utils/defaults/themes";
 import {currentViewId, isPanelViewId, normalizePanelLayout} from "#shared/utils/panelLayout";
 import {withMovedPaths} from "#shared/utils/settings/legacy";
+import {slashed} from "#shared/utils/fs/filenames";
 import type {DeepPartial} from "#shared/types/types";
 
 const RECOVERY_MODES: readonly SessionRecoveryMode[] = ['none', 'workspaces', 'singlespaces', 'both']
@@ -85,7 +86,7 @@ type LegacyContext = Partial<AppSessionContext> & {
 }
 
 export function defaultAppSession(data?: LegacySession): AppSession {
-    const root = data?.rootFileOrFolderAbsolutePath || ''
+    const root = slashed(data?.rootFileOrFolderAbsolutePath || '')
     return {
         uuid: data?.uuid || crypto.randomUUID(),
         sessionType: data?.sessionType || 'workspace',
@@ -112,7 +113,7 @@ function savedTab(value: unknown): SavedTab | undefined {
 
 /** `root`: the workspace root, to turn old absolute paths into relative ones (the index's `relativePath`); others are dropped. */
 export function defaultAppSessionContext(data?: LegacyContext, root = ''): AppSessionContext {
-    const relative = (path: string) => root && path.length > root.length && path.startsWith(root) && /[\\/]/.test(path[root.length]!)
+    const relative = (path: string) => root && path.length > root.length && slashed(path).startsWith(root) && /[\\/]/.test(path[root.length]!)
         ? path.slice(root.length + 1)
         : undefined
     const paths = (current: string[] | undefined, legacy: string[] | undefined) =>

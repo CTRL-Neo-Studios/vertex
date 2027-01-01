@@ -129,7 +129,8 @@ export function glided(area: HTMLElement, by: number) {
 
 /** Draws what changes every colour, and has the window fade over to it (main.css). */
 export function fadeOver(draw: () => void) {
-    if (!moves() || !document.startViewTransition) return draw()
+    // WebKitGTK 2.52 crashes the app on one, with WEBKIT_DISABLE_DMABUF_RENDERER=1 (people set it for NVIDIA cards).
+    if (!moves() || !document.startViewTransition || navigator.platform.startsWith('Linux')) return draw()
     const {ready, finished} = document.startViewTransition(async () => {
         draw()
         await new Promise(resolve => setTimeout(resolve))

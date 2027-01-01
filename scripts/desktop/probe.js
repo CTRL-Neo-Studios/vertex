@@ -38,16 +38,16 @@ function grip() {
             if (length >= 48) return [x + 24, y]
         }
     }
-    throw new Error(`No clear macOS title-bar grip at ${innerWidth} × ${innerHeight}`)
+    throw new Error(`Nothing free to drag the window by at ${innerWidth} × ${innerHeight}`)
 }
 
 async function inspect(scenario) {
     await frame()
     const bare = label.includes(':bare:')
     const decorated = await win.isDecorated()
-    check(decorated === (mac || !bare), `unexpected frame: ${decorated}`)
+    check(decorated === mac, `unexpected frame: ${decorated}`)
     check(!find('[data-tauri-decorum-tb]'), 'an overlay covers the app')
-    const point = mac && !bare ? grip() : undefined
+    const point = bare ? undefined : grip()
     await report({scenario, decorated, grip: point, width: innerWidth, height: innerHeight, scale: await win.scaleFactor()})
     return point
 }
@@ -120,11 +120,14 @@ async function workspace() {
     const targets = new Set()
     document.addEventListener('pointerdown', e => {
         if (!e.isTrusted) return
-        if (e.composedPath().includes(tab)) targets.add('tab')
-        if (e.composedPath().includes(row)) targets.add('file')
+        // Any of them: both lists draw theirs again meanwhile.
+        for (const {dataset} of e.composedPath()) {
+            if (dataset?.part === 'tab') targets.add('tab')
+            if (dataset?.id) targets.add('file')
+        }
     }, true)
     const point = center(tab.getBoundingClientRect())
-    const input = await report({tab: point, file, grip: handle, height: innerHeight, scale: await win.scaleFactor()})
+    const input = await report({tab: point, file, grip: handle, origin: await win.innerPosition(), scale: await win.scaleFactor()})
     if (input === 'passed') check(targets.has('tab') && targets.has('file'), `missed webview input: ${[...targets]}`)
     else await webviewDrags(point, file)
     const selected = document.querySelectorAll('[role="treeitem"][aria-selected="true"]').length
@@ -144,7 +147,7 @@ async function run() {
     if (label === 'session-work') return workspace()
     if (label.startsWith('plugin:')) {
         await until(() => document.body.innerText.includes('Fixture '), 'plugin view')
-        check(!!find('[data-tauri-drag-region]') === (mac && label.includes(':frame:')), 'wrong plugin header')
+        check(!!find('[data-tauri-drag-region]') === label.includes(':frame:'), 'wrong plugin header')
     } else {
         const selector = {settings: '[data-settings-search]', about: 'h1', 'session-single': '.cm-content', 'session-empty': '[data-tauri-drag-region="deep"]'}[label]
         await until(() => find(selector), label)

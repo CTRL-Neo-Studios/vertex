@@ -201,7 +201,7 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
             >
                 <div
                     class="flex shrink-0 items-center gap-2 pb-2"
-                    :class="narrow ? ['pt-2', mac && 'ps-20'] : 'flex-wrap'"
+                    :class="narrow ? ['pt-2 pe-(--window-end)', mac ? 'ps-20' : 'ps-8'] : 'flex-wrap'"
                     data-tauri-drag-region
                 >
                     <UButton
@@ -215,7 +215,7 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
                         @click="showList()"
                     />
                     <!-- Beside the window's buttons, not under an empty strip. -->
-                    <div class="flex gap-1.5 items-center text-xs font-medium text-toned" :class="!narrow && ['w-full', mac ? 'h-11 ps-17' : 'pt-2']" data-tauri-drag-region>
+                    <div class="flex gap-1.5 items-center text-xs font-medium text-toned" :class="!narrow && ['w-full', mac ? 'h-11 ps-17' : 'h-12 ps-8']" data-tauri-drag-region>
                         <span v-if="!detailOnly" data-tauri-drag-region>{{ t('app.settings.scope.label') }}</span>
                         <SettingsInfo :text="t('app.settings.scope.help')" :subject="t('app.settings.scope.label')"/>
                     </div>
@@ -288,7 +288,7 @@ watch(() => $route.fullPath, async (_, __, onCleanup) => {
 
             <SplitterPanel
                 id="settings-content" v-show="!settingsListVisible" :order="1" :min-size="40"
-                class="min-h-0 min-w-0" :class="narrow && 'flex-1!'"
+                class="min-h-0 min-w-0" :class="narrow && 'flex-1! [--window-end:0px]'"
                 data-flow :data-flow-from="from"
                 :inert="!scope.loaded.value"
             >

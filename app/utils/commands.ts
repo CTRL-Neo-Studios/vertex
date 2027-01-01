@@ -5,14 +5,14 @@ import {type AddContribution, createRegistry} from '~/utils/registry'
 import {keyCaps, resolveShortcuts, type Shortcut} from '~/utils/shortcuts'
 
 /**
- * App commands: the single source for the native menu and the palette's Commands group.
+ * App commands: the single source for the menu (macOS's menu bar, ☰ elsewhere) and the palette's Commands group.
  *
  * The kernel's menu items are `MENU_LAYOUT`; components register the handlers they can actually perform while mounted
  * (`useCommands`), so an item is only enabled when something handles it. Plugins register whole commands
  * (`registerCommand`, through `ctx.commands`), placed in the kernel's groups after the kernel's items.
  *
  * `accelerator` is what a command comes with; what works is `shortcuts`, with the user's choices (Settings → Shortcuts).
- * One thing answers each command's keys, so none runs twice: the native menu for what's in it, `useShortcuts` for the rest.
+ * One thing answers each command's keys, so none runs twice: macOS's menu bar for what's in it, `useShortcuts` for the rest.
  */
 export type {MenuSection}
 
@@ -61,6 +61,15 @@ export const MENU_LAYOUT: {id: string, section: MenuSection, group: number, labe
     {id: 'help.reportIssue', section: 'help', group: 0, label: 'app.commands.reportIssue', icon: 'i-lucide-bug'},
     {id: 'help.repo', section: 'help', group: 0, label: 'app.commands.repo', icon: 'i-lucide-square-arrow-out-up-right'},
 ]
+
+/** The menu's sections in order, with their titles. */
+export const MENU_SECTIONS: Record<MenuSection, string> = {
+    app: 'Vertex',
+    file: 'app.menu.file',
+    edit: 'app.menu.edit',
+    view: 'app.menu.view',
+    help: 'app.menu.help',
+}
 
 export type CommandHandlers = Record<string, Pick<Command, 'run' | 'enabled'>>
 

@@ -369,7 +369,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 match event {
                     WindowEvent::Destroyed => windows::destroyed(app, label),
                     WindowEvent::Focused(true) if label.starts_with(SESSION_WINDOW_PREFIX) => windows::session_focused(app),
-                    WindowEvent::Focused(false) if label == desktop::DESKTOP_WINDOW => desktop::hide(app),
+                    WindowEvent::Focused(false) if label == desktop::DESKTOP_WINDOW => desktop::left(app),
                     WindowEvent::CloseRequested { api, .. } if label == desktop::DESKTOP_WINDOW => {
                         api.prevent_close();
                         desktop::hide(app);

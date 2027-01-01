@@ -51,7 +51,7 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_drag::init());
     }
 
-    // Only the macOS traffic-light positioner. Windows and Linux keep their native caption and resize edges.
+    // Only the macOS traffic-light positioner. On Windows and Linux the page draws the window's buttons (`WindowFrame.vue`).
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_plugin_decorum::init());
 

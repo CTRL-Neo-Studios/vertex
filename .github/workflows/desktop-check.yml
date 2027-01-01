@@ -28,7 +28,7 @@ jobs:
                   sudo apt-get update
                   sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
                       libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev \
-                      xvfb xauth x11-utils openbox xdotool dbus-daemon fonts-dejavu-core libgl1-mesa-dri
+                      xvfb xauth x11-utils openbox xdotool wmctrl dbus-daemon fonts-dejavu-core libgl1-mesa-dri
             - uses: dtolnay/rust-toolchain@stable
             - uses: Swatinem/rust-cache@v2
               with:
@@ -80,3 +80,19 @@ jobs:
                   trap 'kill "$wm"' EXIT
                   node scripts/desktop/run.mjs --input
                   BASH
+            # Only when started by hand: real keys over other apps, full screen, the Dock or tray, a logout and login.
+            - name: Play a user on the whole desktop
+              if: github.event_name == 'workflow_dispatch'
+              env:
+                  SHOTS: ${{ github.workspace }}/shots
+              run: |
+                  case "$RUNNER_OS" in
+                      Linux) bash scripts/desktop/linux.sh ;;
+                      Windows) pwsh -Command 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'; node scripts/desktop/system.mjs ;;
+                      *) node scripts/desktop/system.mjs ;;
+                  esac
+            - uses: actions/upload-artifact@v4
+              if: always() && github.event_name == 'workflow_dispatch'
+              with:
+                  name: desktop-${{ runner.os }}
+                  path: shots

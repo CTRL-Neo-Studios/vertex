@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, Webview, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
@@ -51,6 +51,8 @@ struct State {
     /// Summoned before its page was there, with what to look for.
     wanted: Option<String>,
     shown: bool,
+    /// When it last went because something else got the keyboard.
+    left: Option<Instant>,
     /// The session windows that answer, by label.
     serving: HashMap<String, Channel<Value>>,
     search: Option<Search>,
@@ -190,7 +192,10 @@ fn show<R: Runtime>(app: &AppHandle<R>, query: &str) {
     #[cfg(target_os = "macos")]
     macos::show(&window);
     #[cfg(not(target_os = "macos"))]
-    if let Err(e) = place(app, &window).and_then(|()| window.show()).and_then(|()| window.set_focus()) {
+    if let Err(e) = place(app, &window).and_then(|()| window.show()).and_then(|()| {
+        // X11's window managers put a window that comes back where it was.
+        if cfg!(target_os = "linux") { place(app, &window) } else { Ok(()) }
+    }).and_then(|()| window.set_focus()) {
         eprintln!("[desktop] {e}");
     }
 }
@@ -199,7 +204,9 @@ fn show<R: Runtime>(app: &AppHandle<R>, query: &str) {
 pub(crate) fn toggle<R: Runtime>(app: &AppHandle<R>, query: Option<String>) {
     let (shown, ready) = {
         let mut state = state(app);
-        let shown = query.is_none() && (state.shown || state.wanted.take().is_some());
+        // X11 takes the keyboard from it for its own keys, before they're heard here: they mustn't bring it back.
+        let by_keys = cfg!(target_os = "linux") && state.left.take().is_some_and(|at| at.elapsed() < Duration::from_millis(300));
+        let shown = query.is_none() && (state.shown || by_keys || state.wanted.take().is_some());
         let ready = state.page.is_some();
         if !shown && !ready {
             state.wanted = Some(query.clone().unwrap_or_default());
@@ -211,6 +218,15 @@ pub(crate) fn toggle<R: Runtime>(app: &AppHandle<R>, query: Option<String>) {
         (false, true) => show(app, query.as_deref().unwrap_or_default()),
         (false, false) => prepare(app, Duration::ZERO),
     }
+}
+
+/// Something else got the keyboard.
+pub(crate) fn left<R: Runtime>(app: &AppHandle<R>) {
+    {
+        let mut state = state(app);
+        state.left = state.shown.then(Instant::now);
+    }
+    hide(app);
 }
 
 /// Hides the palette and ends its search. The app that was in front never left it, so it has the keyboard again.

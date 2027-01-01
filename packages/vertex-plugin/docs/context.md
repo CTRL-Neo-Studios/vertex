@@ -77,7 +77,7 @@ ctx.commands.register({
 })
 ```
 
-Registered as `<plugin id>:<id>`. `menu` puts it in the menu bar's section (`app`, `file`, `edit`, `view`, `help`),
+Registered as `<plugin id>:<id>`. `menu` puts it in the menu bar's (☰ on Windows and Linux) section (`app`, `file`, `edit`, `view`, `help`),
 after Vertex's items; `group` (default 100: the end) places it among Vertex's groups. `palette` lists it in the command
 palette's Commands. `enabled` is asked whenever the menu or the palette is drawn.
 

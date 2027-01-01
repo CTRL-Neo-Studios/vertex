@@ -305,8 +305,9 @@ function navigate(event: KeyboardEvent, index: number) {
                     </div>
                 </UScrollArea>
                 </UContextMenu>
+                <!-- Never the whole row: on macOS a window is dragged by what's free beside it. -->
                 <UDashboardSearchButton
-                    v-else class="flex-1 min-w-0 truncate" :kbds="keysOf('palette:open')" variant="subtle"
+                    v-else class="flex-1 min-w-0 max-w-80 mx-auto truncate" :kbds="keysOf('palette:open')" variant="subtle"
                     :label="items[0]?.label" :icon="items[0]?.icon" size="sm"
                 />
             </template>

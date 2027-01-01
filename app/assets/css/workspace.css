@@ -73,11 +73,14 @@
 
 [data-part=workspace] {
     --strip: 0px;
+    /* What lies over the header's ends: macOS's traffic lights, elsewhere `WindowFrame`'s ☰ and window buttons. */
     --lights: 0px;
+    --controls: 0px;
+    /* Always free in a full row of tabs, to drag the window by. */
+    --spare: 48px;
     --toggle: 2.25rem;
     --header-start: calc(var(--lights) + var(--toggle) + 8px);
     --header-end: 8px;
-    --grip: 0px;
     --desk-min: 240px;
     --side-limit: calc(100vw - 2 * var(--strip) - var(--desk-min));
     background: var(--ui-bg);
@@ -98,9 +101,12 @@
     }
     & > [data-strip-side] { position: relative; background: var(--ui-bg); }
 
-    &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); --grip: 40px; }
+    --grip: 40px;
+    &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); }
+    &[data-mac=false] { --lights: max(0px, var(--window-start) - var(--strip)); --controls: max(0px, var(--window-end) - var(--strip)); }
+    &[data-rail] { --spare: 0px; }
     &[data-strip=true] { --strip: 2.75rem; --toggle: 0px; }
-    &[data-right=false] { --header-end: calc(8px + var(--toggle)); --desk-min: calc(240px + var(--toggle)); }
+    &[data-right=false] { --header-end: calc(8px + var(--toggle) + var(--controls) + var(--spare)); --desk-min: calc(240px + var(--toggle) + var(--controls)); }
     &[data-left=false] { --desk-min: calc(300px + var(--header-start)); }
     &[data-rail] { --desk-min: 400px; }
     &[data-left=true][data-right=true] { --side-limit: calc(50vw - var(--strip) - var(--desk-min) / 2); }
@@ -116,7 +122,7 @@
         transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
         &[aria-expanded=true] { color: var(--ui-text-highlighted); }
         &[data-panel-toggle=left] { left: calc(var(--lights) + 3px); }
-        &[data-panel-toggle=right] { right: 8px; }
+        &[data-panel-toggle=right] { right: calc(8px + var(--controls)); }
     }
     & :is([data-panel-toggle], [data-part=tab] button):focus-visible {
         outline: 2px solid var(--ui-primary);
@@ -141,7 +147,7 @@
             & [data-workspace-name] { display: none; }
         }
     }
-    & > [data-part=right] > [data-slot=header] > * { padding-right: calc(8px + var(--toggle)); }
+    & > [data-part=right] > [data-slot=header] > * { padding-right: calc(8px + var(--toggle) + var(--controls)); }
     & [data-part=bottom][data-open=false] { max-height: 0; }
     & [role=separator][inert] { visibility: hidden; }
     & [data-part=desk] > [data-slot=body] { background: var(--ui-bg); }

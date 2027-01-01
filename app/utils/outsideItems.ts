@@ -1,5 +1,6 @@
 import {readDir, stat} from "@tauri-apps/plugin-fs";
-import {join} from "@tauri-apps/api/path";
+import {join} from "~/utils/fs";
+import {slashed} from "#shared/utils/fs/filenames";
 import {startDrag} from "@crabnebula/tauri-plugin-drag";
 
 /** What a drag from the Files tree carries besides its own state: the rows' workspace-relative paths, a folder's ending in `/`. */
@@ -101,7 +102,7 @@ export async function outsideItemsAt(paths: string[]): Promise<OutsideItem[]> {
             : []
         return {name, isFolder: info.isDirectory, size: info.size, modified, children: () => children, source: path, path}
     }
-    return (await Promise.all(paths.map(p => at(p, p.split(/[\\/]/).pop() ?? p)))).filter(i => !!i)
+    return (await Promise.all(paths.map(slashed).map(p => at(p, p.split('/').pop() ?? p)))).filter(i => !!i)
 }
 
 /** Image data with no file behind it (a screenshot), named as Obsidian names a pasted image: `Pasted image 20261111143012.png`. */

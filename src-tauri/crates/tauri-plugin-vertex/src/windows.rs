@@ -312,8 +312,9 @@ pub(crate) fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result
         .center()
         // On macOS every window keeps its frame: decorum (the app's title bar plugin) places every window's traffic
         // lights, on opening and on each resize, and dereferences null on a window that has none. A bare window
-        // hides them instead (`hide_window_buttons`), its title bar see-through like the rest.
-        .decorations(!plan.bare || cfg!(target_os = "macos"))
+        // hides them instead (`hide_window_buttons`), its title bar see-through like the rest. Elsewhere the page draws
+        // the window's buttons and menu in its own header (`WindowFrame.vue`), and Tauri resizes it by its edges.
+        .decorations(cfg!(target_os = "macos"))
         .transparent(true)
         // Tauri's own file-drop handler would take every drop, so the page's HTML5 drag and drop (Files, the
         // editor, chat) would never get one; `tauri.conf.json` says the same for `main`.
@@ -412,7 +413,7 @@ fn build_main<R: Runtime>(app: &AppHandle<R>, query: &str) -> Result<(), String>
         config.url = WebviewUrl::App(format!("/?{query}").into());
     }
     crate::grants::grant_window(app, MAIN_WINDOW)?;
-    WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.visible(false).build()).map(|_| ()).map_err(|e| e.to_string())
+    WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.visible(false).decorations(cfg!(target_os = "macos")).build()).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// The same while Vertex runs. Off the main thread, which building a window waits on.

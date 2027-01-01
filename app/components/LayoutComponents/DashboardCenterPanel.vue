@@ -7,10 +7,8 @@ import SidebarCollapserButton from "~/components/SidebarCollapserButton.vue";
 import {SESSION_PANELS} from "~/composables/active/usePanels";
 import {panelViews} from "~/utils/panelViews";
 import type {ThemeLayout} from "#shared/utils/themeLayout";
-import {platform} from "@tauri-apps/plugin-os";
 
 defineProps<{bottomPresent: boolean, layout: ThemeLayout, dockWorkspace: boolean}>()
-const mac = platform() === 'macos'
 const emit = defineEmits<{'resize-start': []}>()
 const {t} = useI18n()
 const {areas, style} = inject(SESSION_PANELS)!
@@ -33,7 +31,7 @@ const showBottom = computed(() => t('app.panels.showBottom', {
     >
         <template #header>
             <!-- Tabs in a rail leave the caption without them; in a row, the tab bar has its own. -->
-            <div v-if="mac && layout.navigation.kind === 'rail'" data-window-grip data-tauri-drag-region class="absolute top-0 z-20 cursor-grab"/>
+            <div v-if="layout.navigation.kind === 'rail'" data-window-grip data-tauri-drag-region class="absolute top-0 z-20 cursor-grab"/>
             <TabsHeaderComponent :layout :dock-workspace/>
         </template>
         <template #body>

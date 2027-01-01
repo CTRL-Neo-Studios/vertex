@@ -9,12 +9,14 @@ import PanelPane from "~/components/LayoutComponents/PanelPane.vue";
 import {SESSION_PANELS} from "~/composables/active/usePanels";
 import {PANEL_DRAG, usePanelDrag} from "~/composables/utility/usePanelDrag";
 import type {PanelViewAction} from "#shared/plugin/api";
+import {onMac} from "~/utils/commands";
 import {panelViews} from "~/utils/panelViews";
 
 /**
  * One side panel (left or right): its panes stacked (split by the layout's `split` slots, resized by dragging between
  * them), each showing one view from the registry (`app/utils/panelViews.ts`, see `PanelPane`). The left header can
- * host the workspace switcher; the right holds its first pane's buttons (or, with `strip`, its name and actions).
+ * host the workspace switcher; the right holds its first pane's buttons (or, with `strip`, its name and actions), but
+ * only on macOS: elsewhere the window's own buttons are there.
  */
 const props = defineProps<{ side: PanelSide, dockWorkspace?: boolean }>()
 const emit = defineEmits<{'resize-start': []}>()
@@ -34,6 +36,7 @@ const kbds = computed(() => panels.kbdsOf(props.side))
 // Each pane's slot for its view's header actions, by position; owned here so the header can draw the first pane's.
 const actionSlots: ShallowRef<MaybeRefOrGetter<PanelViewAction[]> | undefined>[] = []
 const actionsOf = (index: number) => (actionSlots[index] ??= shallowRef())
+const inHeader = props.side === 'right' && onMac()
 const first = computed(() => state.value.panes[0])
 const firstActions = computed(() => toValue(actionsOf(0).value) ?? [])
 const firstLabel = computed(() => {
@@ -76,7 +79,7 @@ const firstLabel = computed(() => {
                 <template v-if="side === 'left'">
                     <WorkspaceSwitcher v-if="dockWorkspace"/>
                 </template>
-                <template v-else-if="first">
+                <template v-else-if="inHeader && first">
                     <span v-if="strip" class="ps-1 text-sm font-medium text-toned truncate">{{ firstLabel }}</span>
                     <div class="grow"/>
                     <template v-if="strip">
@@ -110,7 +113,7 @@ const firstLabel = computed(() => {
                         axis="y" gap
                     />
                     <SplitterPanel :id="`${side}-pane-${index}`" :order="index" :min-size="10">
-                        <PanelPane :area="side" :pane :actions="actionsOf(index)" :in-header="side === 'right' && index === 0"/>
+                        <PanelPane :area="side" :pane :actions="actionsOf(index)" :in-header="inHeader && index === 0"/>
                     </SplitterPanel>
                 </template>
             </SplitterGroup>

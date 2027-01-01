@@ -6,6 +6,13 @@
 			"view": "视图",
 			"help": "帮助"
 		},
+		"window": {
+			"menu": "菜单",
+			"minimize": "最小化",
+			"maximize": "最大化",
+			"restore": "还原",
+			"close": "关闭"
+		},
 		"pluginInventory": {
 			"description": "当前窗口中的插件和服务快照。刷新可查看最新状态。",
 			"unavailable": "插件运行环境尚未就绪，请稍后刷新。",

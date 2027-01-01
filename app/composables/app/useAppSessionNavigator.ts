@@ -1,6 +1,6 @@
 import {pickToOpen} from "~/utils/dialogs";
 import {stat} from "@tauri-apps/plugin-fs"
-import {dirname} from "@tauri-apps/api/path"
+import {dirname} from "~/utils/fs"
 import type {AppSession} from "#shared/types/app/sessions";
 import {defaultActiveSession} from "#shared/utils/defaults/actives";
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
