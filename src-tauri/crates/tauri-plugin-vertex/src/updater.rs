@@ -9,7 +9,8 @@ use crate::api::{blocking, install_crypto, keychain_delete, keychain_get, keycha
 const KEYRING_ACCOUNT: &str = "updater-token";
 /// Same host, prefix and app id as the updater endpoint in tauri.conf.json; keep both in sync.
 const CHANNELS_URL: &str = "https://www.ctrl-neo.dev/apps/api/v1/apps/vertex/channels";
-const TOKEN_HEADER: &str = "x-updater-token";
+/// The name our site is set up with, as the channel's in `useAppUpdater.ts`.
+const TOKEN_HEADER: &str = "x-neo-token";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Channel {

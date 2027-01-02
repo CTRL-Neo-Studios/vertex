@@ -21,8 +21,8 @@ export const updaterClient = {
 
 /**
  * Check-for-updates flow against the backend in `plugins.updater` (tauri.conf.json).
- * The selected channel and the saved token are sent as the `x-updater-channel` / `x-updater-token`
- * headers the backend reads. Download + install is the plugin's job; `relaunch()` restarts on
+ * The selected channel and the saved token are sent as the headers our site is set up with (`tauriUpdater.headers` in
+ * CTRL-Neo-Studios/prism). It ignores any others, and then says there's no update. Download + install is the plugin's job; `relaunch()` restarts on
  * macOS/Linux (Windows exits via its installer).
  */
 export function useAppUpdater() {
@@ -34,7 +34,7 @@ export function useAppUpdater() {
     async function headers(): Promise<Record<string, string>> {
         const channel = $settings.config.value?.updateChannel || 'stable'
         const token = await updaterClient.getToken()
-        return {'x-updater-channel': channel, ...(token ? {'x-updater-token': token} : {})}
+        return {'x-neo-channel': channel, ...(token ? {'x-neo-token': token} : {})}
     }
 
     async function checkForUpdates() {
