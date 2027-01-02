@@ -555,6 +555,37 @@ APIs of Vertex's own plugins: `bases` (`registerView`, `Value`), `ai`, `chat`, `
 component takes `BaseViewProps` (`defineProps<BaseViewProps>()`, from `@type32/vertex-plugin`), whose `context` has
 the base's rows (`result`), the view's options (`view`), `commit` for the base and `newItem`.
 
+**Steps for workflows.** `registerNodes` adds steps and values to workflows. A workflow is read as sentences, so a node's
+`label` is one, with its inputs where they belong, and an input's `label` is what its empty place says:
+
+```ts
+import {t} from '@type32/workflows/core'
+
+ctx.whenPlugin('workflows', (workflows, owner) => {
+    owner.onDispose(workflows.registerNodes(language => language
+        .category({id: 'hello.tides', label: 'Tides', color: 'cyan', icon: 'i-lucide-waves', order: -1})
+        .node({
+            type: 'hello.logTide', version: 1, mode: 'exec', category: 'hello.tides', icon: 'i-lucide-waves',
+            label: 'Log a tide of {height} in {note}',
+            description: 'Adds a line at the end.',
+            exec: {out: ['then']},
+            inputs: {height: {type: t('number'), required: true, label: 'height'}, note: {type: t('vertex.Note'), required: true, label: 'note'}},
+            requires: ['fs'],
+            async run(step) {
+                const {height, note} = await step.inputs()
+                await step.effects.fs.append(note, `- ${height} m`)
+                return 'then'
+            },
+        })))
+})
+```
+
+- A step that does something is `mode: 'exec'`; one that only works out a value is `'pure'`, and is chosen inside other steps.
+- `property: true` on a value that's a part of its one required input ("Name of {file}") makes it read "File › name".
+- With several ways on, `exec.labels` names them ("Then", "Otherwise"), and `scopes: {ok: ['note']}` says which results
+  exist only on one of them. A way called `done` is what follows all others.
+- An error's message is shown to the user as it is, on the step and in the run's report: write it as a sentence.
+
 **Community contracts.** A provider can distribute declarations separately, without a Vertex SDK release or any
 provider code in the consumer. For example, `npm pack` in Furball's `api/` produces `type32-vertex-furball-api-1.0.0.tgz`.
 Install that archive as a dev dependency. In `plugin.json` use `"requires": ["companion@1?"]`, then:

@@ -17,6 +17,8 @@ const props = defineProps<{
     capabilities: CapabilityDef[],
     /** Absent for a program that asks questions: it isn't dry-run before the prompt. */
     plan?: RunOutcome,
+    /** Why the plan ends early, when it does. */
+    stopped?: string,
     /** Absolute paths: the workflow's file and its workspace's root. */
     file: string,
     root: string,
@@ -57,6 +59,7 @@ const folders = computed<DropdownMenuItem[]>(() => {
                             variant="soft"
                             :icon="c.mutates ? 'i-lucide-pencil' : 'i-lucide-eye'"
                             :label="c.label"
+                            :title="c.description"
                         />
                         <span v-if="!props.capabilities.length" class="text-sm text-muted">{{ t('plugins.workflows.trust.nothing') }}</span>
                     </div>
@@ -66,11 +69,11 @@ const folders = computed<DropdownMenuItem[]>(() => {
                     <p v-if="!props.plan" class="text-sm text-muted">{{ t('plugins.workflows.trust.noPlan') }}</p>
                     <template v-else>
                         <UAlert
-                            v-if="props.plan.result.fault"
+                            v-if="props.stopped"
                             color="warning"
                             variant="soft"
                             icon="i-lucide-triangle-alert"
-                            :title="t('plugins.workflows.trust.dryRunFault', {message: props.plan.result.fault.message})"
+                            :title="t('plugins.workflows.trust.dryRunFault', {message: props.stopped})"
                         />
                         <div class="max-h-72 overflow-y-auto">
                             <WorkflowOps :ops="props.plan.ops"/>

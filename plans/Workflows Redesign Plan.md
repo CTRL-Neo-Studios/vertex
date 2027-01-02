@@ -1,6 +1,6 @@
 # UX17: Workflows you can read
 
-Written 1 Jan 2027. Status: proposed. Follows [the redesign](UI%20Redesign%20Plan.md) and its [rules](UI%20Redesign%20Plan.md#2-the-rules), and the
+Written 1 Jan 2027. **Status: agreed and [built](#7-results-and-limits-1-jan-2027); waits for your eye, and for `@type32/workflows` 0.2.0.** Follows [the redesign](UI%20Redesign%20Plan.md) and its [rules](UI%20Redesign%20Plan.md#2-the-rules), and the
 [Node Engine Spec](Node%20Engine%20Spec.md), whose engine and file format stay as they are.
 
 **A workflow opens as a page of plain sentences that you write like a note. The canvas with its wires stays, one click away, and gets quieter.**
@@ -119,3 +119,37 @@ UX17.0 → 17.1 → 17.2 → 17.3 → 17.4. Each ends with pictures beside today
 - **Writing a workflow with AI.** Easier once it is sentences.
 - **Snapping blocks together,** as Scratch does. Steps give the same order without moving pieces.
 - **Names for values,** see UX17.D7.
+
+## 7. Results and limits, 1 Jan 2027
+
+All five parts are built. Pictures from the real app, in a scratch workspace:
+[Yours, built by keys alone](assets/workflows/built-built.webp) · [Adding a step](assets/workflows/built-add.webp) · [Putting in a value](assets/workflows/built-values.webp) ·
+[Picking a file](assets/workflows/built-pick.webp) · [A loop with a question](assets/workflows/built-steps.webp) · [The same at 900 × 600](assets/workflows/built-small.webp) ·
+[As a canvas](assets/workflows/built-canvas.webp) · [Preview](assets/workflows/built-preview.webp) · [First run](assets/workflows/built-trust.webp) · [After a run](assets/workflows/built-ran.webp) ·
+[Step by step](assets/workflows/built-stepping.webp) · [A step that fails](assets/workflows/built-fault.webp) · [Chinese](assets/workflows/built-chinese.webp) ·
+by day, [steps](assets/workflows/built-day.webp) and [canvas](assets/workflows/built-canvas-day.webp).
+
+**Checked in the app** (`UX_LOCAL="../workflows" node scripts/ux1/run.mjs --record --workflows`): your workflow built from nothing by keyboard alone; a loop with a question, both ways,
+with nothing cut off at 900 × 600 and not a byte written by looking; Preview leaves every file as it was; a run asks first, makes the same 5 changes, and Undo puts every file back;
+a run stopped halfway says "Made 1 change" and undoes it; a step that fails says why on the step and below, in English and Chinese, without codes. Every icon shows.
+
+**Checked in a browser** with Vertex's real steps: 73 of the 74 can be added from Steps or chosen as a value. Moving by the grip and by keys, copying, blocks, variables, values inside values.
+A letter typed among 150 steps shows within 50 ms; a card among 200 moves in 20 ms (a development build).
+
+**Different from the plan**
+- "One after another" (Sequence) is offered on the canvas only. Steps already come one after another.
+- A value inside a value shows its own sentence once. Deeper, and inside a text, it's a chip with its name, and its fields are in its menu.
+- On the canvas the cards still have a row per input, for the wire. What's typed is only in the sentence.
+- Steps added on the page, or after Tidy up, are laid out each time; their places are stored once you drag one.
+
+**Found on the way, and fixed**
+- In every *built* app, icons that Vertex doesn't use itself were missing: most of the workflow steps', and a community plugin's. The loader looked in the wrong folder; development hid it.
+- A property of a note couldn't be compared with typed text ("status of Note = done").
+
+**Not done or not checked**
+- **VoiceOver.** Steps are a list, each has its sentence as its name, and fields and buttons have names, but nobody has listened to it.
+- Workflows by hand on Windows and Linux.
+- A property can't be compared as a number ("rating > 3"): it may be text. That was so before, too.
+- The Chinese sentences are mine. Someone who reads it daily should.
+
+**You need to** publish `@type32/workflows` 0.2.0, then `bun install` here. Until then Vertex can't open a `.workflow` file, as its viewer uses the new version.

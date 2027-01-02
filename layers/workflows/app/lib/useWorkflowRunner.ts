@@ -11,16 +11,17 @@ import TrustModal from "../components/TrustModal.vue"
 import {workflowsContext} from "../plugin"
 import {language} from "./language"
 import {useNotify} from "./notify"
+import {useWorkflowWords} from "./words"
 import {useWorkflowManifest} from "./useWorkflowManifest"
 
 export const RUN_EVENT = 'vertex.onManual'
 
-/** A new workflow: On Run, ready to wire. */
+/** A new workflow: it starts when it's run, and does nothing yet. */
 export const newWorkflow = (): DocumentV1 => ({
     format: DOCUMENT_FORMAT,
     language: {id: 'vertex', version: 1},
     program: {graph: {nodes: [{id: 'n1', type: RUN_EVENT, version: 1}], edges: []}, variables: [], functions: []},
-    view: {positions: {n1: {x: 0, y: 0}}, groups: []},
+    view: {positions: {}, groups: []},
 })
 
 /** A `.workflow` file's text as a document. The file is untrusted JSON, so it's loaded through `migrate`. */
@@ -47,10 +48,6 @@ export interface RunContext {
 /** What the editor's live run (`editor.run`) passes along: its trace, cancel signal and step control. */
 export type LiveOptions = Pick<RunOptions<unknown>, 'onTrace' | 'signal' | 'beforeStep'>
 
-/** A message for a run that couldn't start: the first compile diagnostic, or the error's own. */
-export const failureOf = (error: unknown) =>
-    error instanceof CompileError ? error.diagnostics[0]?.message ?? error.message : error instanceof Error ? error.message : String(error)
-
 /**
  * Runs workflow documents against a workspace. A dry run executes the same effects over an in-memory overlay;
  * a real run of a workflow outside the trusted folders and files first shows what it can do (§11).
@@ -64,6 +61,7 @@ export function useWorkflowRunner(session: SessionContext) {
     // Not `useI18n`: chats run workflows outside a component's setup.
     const {t} = useNuxtApp().$i18n
     const notify = useNotify()
+    const words = useWorkflowWords()
     const $toast = useToast()
     const manifest = useWorkflowManifest()
     const overlay = useOverlay()
@@ -111,7 +109,7 @@ export function useWorkflowRunner(session: SessionContext) {
         }
     }
 
-    /** Compiles (throws CompileError on any error diagnostic) and dispatches the On Run event. */
+    /** Compiles (throws CompileError on any error diagnostic) and dispatches the event a run starts with. */
     async function execute(doc: DocumentV1, name: string, dry: boolean, context: RunContext, live: LiveOptions = {}): Promise<RunOutcome> {
         const program = compile(doc, language())
         const {maxLoopIterations, maxStackDepth, wallClockTimeoutMs} = config.value
@@ -143,7 +141,8 @@ export function useWorkflowRunner(session: SessionContext) {
         const used = compile(doc, language()).capabilities
         const capabilities = manifest.value.capabilities.filter(c => used.has(c.id))
         const plan = used.has('ui') ? undefined : await dryRun(doc, name)
-        const answer = await trustModal.open({name, capabilities, plan, file, root}).result
+        const stopped = plan?.result.fault && (await tell(doc, plan)).description
+        const answer = await trustModal.open({name, capabilities, plan, stopped, file, root}).result
         if (!answer) return false
         if (answer.kind === 'file') await trust.trustFile(file, hash)
         // What's running may be ahead of the disk (unsaved edits); pin that, the program the user just trusted. A
@@ -175,13 +174,51 @@ export function useWorkflowRunner(session: SessionContext) {
         return result
     }
 
+    /** The editor's own words for `doc`, which load only when something has to be said. */
+    async function editorOf(doc: DocumentV1) {
+        const {defaultMessages, useWorkflowEditor} = await import("@type32/workflows/vue")
+        const scope = effectScope(true)
+        const editor = scope.run(() => useWorkflowEditor(manifest.value, doc, {messages: words.messages(defaultMessages), problem: words.problem, show: words.show}))!
+        return {editor, done: () => scope.stop()}
+    }
+    /** Why a run couldn't start, in words: the first thing that's wrong in `doc`, and with which step. */
+    async function failureOf(error: unknown, doc?: DocumentV1): Promise<string> {
+        const [first] = error instanceof CompileError ? error.diagnostics : []
+        if (first && doc) {
+            const {editor, done} = await editorOf(doc)
+            const at = first.at?.node
+            const text = `${at ? `${editor.said(at)}: ` : ''}${editor.explain(first)}`
+            done()
+            return text
+        }
+        const message = error instanceof Error ? error.message : String(error)
+        return words.problem(message) ?? message
+    }
+
+    /** What a run came to, in two lines: how it ended, and what it changed or why it stopped. */
+    async function tell(doc: DocumentV1, {dry, result, ops}: RunOutcome): Promise<{ title: string, description: string }> {
+        const counted = t(dry ? 'plugins.workflows.workflow.wouldChangeCount' : 'plugins.workflows.workflow.changedCount', {count: ops.length}, ops.length)
+        if (result.status === 'ok') return {title: t('plugins.workflows.workflow.ok'), description: counted}
+        if (result.status === 'aborted' || !result.fault) return {title: t('plugins.workflows.workflow.aborted'), description: counted}
+        const {editor, done} = await editorOf(doc)
+        const {fault} = result
+        const step = fault.node && editor.said(fault.node)
+        const told = {
+            title: step ? t('plugins.workflows.workflow.fault', {step}) : t('plugins.workflows.workflow.faultPlain'),
+            description: editor.explainFault(fault),
+        }
+        done()
+        return told
+    }
+
     /** A run's result as a toast, with Undo for a real run's changes. */
-    function report(name: string, {dry, result, ops}: RunOutcome) {
-        const prefix = dry ? `${t('plugins.workflows.workflow.dryRun')} · ` : ''
+    async function report(name: string, doc: DocumentV1, outcome: RunOutcome) {
+        const {dry, result, ops} = outcome
         const ok = result.status === 'ok'
+        const {title, description} = await tell(doc, outcome)
         $toast.add({
-            title: `${name}: ${prefix}${ok ? t('plugins.workflows.workflow.ok', {steps: result.steps}) : result.status === 'aborted' ? t('plugins.workflows.workflow.aborted') : t('plugins.workflows.workflow.fault', {code: result.fault?.code ?? ''})}`,
-            description: result.fault?.message ?? t(dry ? 'plugins.workflows.workflow.wouldChangeCount' : 'plugins.workflows.workflow.changedCount', {count: ops.length}),
+            title: `${name}: ${dry ? `${t('plugins.workflows.workflow.dryRun')} · ` : ''}${title}`,
+            description,
             color: ok ? 'success' : 'error',
             icon: ok ? 'i-lucide-circle-check' : 'i-lucide-octagon-alert',
             ...(!dry && ops.length && {
@@ -192,7 +229,7 @@ export function useWorkflowRunner(session: SessionContext) {
                     variant: 'outline' as const,
                     onClick: async () => {
                         const undone = await undo()
-                        notify.success(t('plugins.workflows.workflow.undone', {count: undone.undone}))
+                        notify.success(t('plugins.workflows.workflow.undone', {count: undone.undone}, undone.undone))
                     },
                 }],
             }),
@@ -201,34 +238,32 @@ export function useWorkflowRunner(session: SessionContext) {
 
     /**
      * Runs the `.workflow` file at `path` (vault-relative): for real (asking for trust; `undefined` when declined,
-     * reported in a toast) or dry. Throws a plain `Error` for a file that isn't a valid workflow or doesn't compile.
+     * reported in a toast) or dry (reported only with `tellDry`). Throws a plain `Error` for a file that isn't a valid workflow or doesn't compile.
      */
-    async function runPath(path: string, dry: boolean, context: RunContext = {}) {
+    async function runPath(path: string, dry: boolean, context: RunContext = {}, tellDry = false) {
         const name = baseNameOf(path).replace(/\.workflow$/i, '')
         const {doc, problems} = parseWorkflow(await vault.read(path))
-        if (!doc) throw new Error(problems[0]?.message ?? t('plugins.workflows.workflow.invalid'))
+        if (!doc) throw new Error(t('plugins.workflows.workflow.invalid'), {cause: problems[0]})
         try {
             if (dry && context.quiet && compile(doc, language()).capabilities.has('ui')) return undefined
             const outcome = dry ? await dryRun(doc, name, context) : await run(doc, name, path, context)
-            if (outcome && !dry) report(name, outcome)
+            if (outcome && (!dry || tellDry)) await report(name, doc, outcome)
             return outcome
         } catch (error) {
-            throw new Error(failureOf(error), {cause: error})
+            throw new Error(await failureOf(error, doc), {cause: error})
         }
     }
 
-    /** `runPath` from a menu (file tree, command palette, a note's menu): a dry run reported too, failures toasted. */
+    /** `runPath` from a menu (file tree, command palette, a note's menu): a preview reported too, failures toasted. */
     async function runFile(path: string, dry: boolean, context: RunContext = {}) {
         try {
-            const outcome = await runPath(path, dry, context)
-            if (!outcome) return notify.info(t('plugins.workflows.workflow.declined'))
-            if (dry) report(baseNameOf(path).replace(/\.workflow$/i, ''), outcome)
+            if (!await runPath(path, dry, context, true)) notify.info(t('plugins.workflows.workflow.declined'))
         } catch (error) {
-            notify.error(t('plugins.workflows.workflow.failed'), failureOf(error))
+            notify.error(t('plugins.workflows.workflow.failed'), await failureOf(error))
         }
     }
 
-    return {dryRun, askTrust, followEdit, run, runPath, runFile, report, undo, canUndo: computed(() => undoable.value.length > 0)}
+    return {dryRun, askTrust, followEdit, run, runPath, runFile, failureOf, undo, canUndo: computed(() => undoable.value.length > 0)}
 }
 
 export type WorkflowRunner = ReturnType<typeof useWorkflowRunner>

@@ -23,22 +23,22 @@ function changedLines(before: string, after: string, max = 4) {
 const rows = computed(() => props.ops.map(op => {
     if (op.kind === 'write') return {icon: ICONS[op.why], label: t(`plugins.workflows.workflow.ops.${op.why}`), path: op.path, detail: '', lines: changedLines(op.before, op.after)}
     if (op.kind === 'create') return {icon: ICONS[op.why], label: t(`plugins.workflows.workflow.ops.${op.why}`), path: op.path, detail: '', lines: op.text ? changedLines('', op.text) : []}
-    const detail = op.why === 'rename' ? `→ ${baseNameOf(op.to)}` : op.why === 'move' ? `→ ${parentOf(op.to) || '/'}` : ''
+    const detail = op.why === 'rename' ? `→ ${baseNameOf(op.to)}` : op.why === 'move' ? `→ ${parentOf(op.to) || t('app.editor.ui.vaultPicker.root')}` : ''
     return {icon: ICONS[op.why], label: t(`plugins.workflows.workflow.ops.${op.why}`), path: op.from, detail, lines: []}
 }))
 </script>
 
 <template>
     <p v-if="!rows.length" class="text-sm text-muted">{{ t('plugins.workflows.workflow.noChanges') }}</p>
-    <ul v-else class="space-y-1 text-xs">
-        <li v-for="(row, i) in rows" :key="i" class="flex flex-col gap-1 rounded-md bg-elevated/60 p-2">
-            <div class="flex items-center gap-1.5 min-w-0">
-                <UIcon :name="row.icon" class="size-3.5 shrink-0 text-muted"/>
-                <span class="text-toned shrink-0">{{ row.label }}</span>
-                <code class="truncate text-highlighted">{{ row.path }}</code>
-                <span v-if="row.detail" class="truncate text-primary">{{ row.detail }}</span>
+    <ul v-else class="space-y-1.5 text-sm">
+        <li v-for="(row, i) in rows" :key="i" class="flex flex-col gap-1">
+            <div class="flex items-center gap-2 min-w-0" :title="row.path">
+                <UIcon :name="row.icon" class="size-4 shrink-0 text-muted"/>
+                <span class="shrink-0 text-muted">{{ row.label }}</span>
+                <span class="truncate text-highlighted">{{ baseNameOf(row.path) }}</span>
+                <span v-if="row.detail" class="truncate text-muted">{{ row.detail }}</span>
             </div>
-            <pre v-if="row.lines.length" class="ps-5 font-mono whitespace-pre-wrap break-all"><span
+            <pre v-if="row.lines.length" class="ps-6 font-mono text-xs whitespace-pre-wrap break-all"><span
                 v-for="(line, j) in row.lines" :key="j" :class="line.sign === '+' ? 'text-success' : 'text-error'"
             >{{ line.sign }} {{ line.text }}
 </span></pre>

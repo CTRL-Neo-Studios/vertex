@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, it} from 'vitest'
-import {t} from '@type32/workflows/core'
+import {parseLabel, t} from '@type32/workflows/core'
 import {buildDocument, run} from '@type32/workflows/core/testing'
 import {frontmatterRange, parseFrontmatter} from '@type32/codemirror-rich-obsidian-editor'
 import {getInternalLinks} from '#shared/plugin/links'
@@ -11,6 +11,9 @@ import {LinkGraph} from '#shared/utils/index/linkGraph'
 import {overlayVault} from './dryRun'
 import {createVertexEffects, undoOps, type Op} from './effects'
 import {hasTag, matchesPattern, obsidianYaml, removeFrontmatterProperty, retag, setFrontmatterProperty, vaultPath, type Vault, type VaultEntry} from '#shared/plugin/vault'
+import en from '../i18n/locales/en.json'
+import zh from '../i18n/locales/zh-CN.json'
+import {problemOf} from './problems'
 import {buildLanguage, vertexBuilder, type VertexEffects, type VertexExtension} from './vertex'
 
 const vertexLanguage = vertexBuilder().build()
@@ -437,5 +440,47 @@ describe('helpers', () => {
         expect(retag({tags: ['A']}, 'a', true)).toBeUndefined()
         expect(retag({tags: ['a', 'a/b']}, 'A', false)).toEqual({key: 'tags', tags: ['a/b']})
         expect(() => retag({}, 'two words', true)).toThrow()
+    })
+})
+
+describe('words', () => {
+    it('what a step can stop with has a text in both languages', async () => {
+        const bad = 'Notes/broken.md'
+        await vault.create(bad, '---\ntags: [draft\n# No end\n')
+        const {effects: {index, fs}} = createVertexEffects(vault, {yaml, runId: 'run1', ui: stubUi()})
+        const {effects: planned} = createVertexEffects(overlayVault(vault, yaml), {yaml, runId: 'run1', ui: stubUi()})
+        const stops: [string, string, () => Promise<unknown>][] = [
+            ['gone', 'nope.md', () => index.read('Notes/nope.md')],
+            ['taken', 'b.md', () => fs.rename('Notes/a.md', 'b')],
+            ['taken', 'b.md', () => planned.fs.rename('Notes/a.md', 'b')],
+            ['taken', 'Archive', () => fs.createFolder('', 'Archive')],
+            ['fileName', 'a/b', () => fs.createNote('', 'a/b')],
+            ['isFolder', 'Notes', () => index.read('Notes')],
+            ['notFolder', 'c.md', () => fs.move('Notes/a.md', 'c.md')],
+            ['inside', 'Notes', () => fs.move('Notes', 'Notes')],
+            ['outside', '..', () => index.read('..')],
+            ['outside', '.vertex/state.json', () => index.read('.vertex/state.json')],
+            ['properties', '', () => fs.setProperty(bad, 'state', 'done')],
+            ['findWhat', '', () => index.find(' ')],
+        ]
+        for (const [key, name, stop] of stops) {
+            const message = await stop().then(() => 'nothing stopped', (error: Error) => error.message)
+            expect(problemOf(message), message).toEqual({key, name})
+            for (const {plugins: {workflows: {problems}}} of [en, zh]) expect(problems).toHaveProperty(key)
+        }
+        expect(problemOf('The tide is out')).toBeUndefined()
+    })
+
+    it('both languages say every step with the same places to fill in, and name each of them', () => {
+        for (const {plugins: {workflows: {language}}} of [en, zh]) {
+            const nodes = language.nodes as unknown as Record<string, Record<string, {label: string, ports?: Record<string, string>}>>
+            for (const node of vertexLanguage.manifest.nodes) {
+                const [space, name] = node.type.split('.') as [string, string]
+                const said = nodes[space]?.[name]
+                const places = (label: string) => parseLabel(label).flatMap(p => ('input' in p ? [p.input] : [])).sort()
+                expect(places(said?.label ?? ''), node.type).toEqual(places(node.label))
+                expect(Object.keys(said?.ports ?? {}), node.type).toEqual(expect.arrayContaining([...Object.keys(node.inputs ?? {}), ...Object.keys(node.outputs ?? {})]))
+            }
+        }
     })
 })

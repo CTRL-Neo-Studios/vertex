@@ -6,7 +6,8 @@ import {getIconData} from '@iconify/utils'
  * any other (a community plugin's `i-lucide-…`) would be fetched from the Iconify API, which a desktop app can't count
  * on, so it's read from its installed set instead, each set loaded the first time one of its icons is.
  */
-const sets = import.meta.glob<IconifyJSON>('/node_modules/@iconify-json/*/icons.json', {import: 'default'})
+// From this file: a path from the root is the app folder's, where there's no node_modules.
+const sets = import.meta.glob<IconifyJSON>('../../node_modules/@iconify-json/*/icons.json', {import: 'default'})
 
 export default defineNuxtPlugin(() => {
     for (const [path, load] of Object.entries(sets)) {

@@ -5,7 +5,8 @@ import {VaultPicker} from "~/plugin/ui"
 
 /**
  * The literal editor for Entry, File, Note and Folder inputs (Appendix A #68): the picked path, opening a
- * VaultPicker. The node checks it still exists, and is the right kind, when it runs.
+ * VaultPicker, or that picker itself where a menu is open already. The node checks it still exists, and is the right
+ * kind, when it runs.
  */
 const props = defineProps<{
     sessionId: string,
@@ -14,6 +15,7 @@ const props = defineProps<{
     value: Json | undefined,
     fallback: Json | undefined,
     update: (value: Json | undefined) => void,
+    embedded?: boolean,
 }>()
 const {t} = useI18n()
 const open = ref(false)
@@ -30,11 +32,12 @@ const picked = computed({
 </script>
 
 <template>
-    <UPopover v-model:open="open" modal>
+    <VaultPicker v-if="props.embedded" v-model="picked" class="w-full" :session-id="props.sessionId" :kind="props.kind" :extensions="props.extensions"/>
+    <UPopover v-else v-model:open="open" modal>
         <UButton
             size="xs"
             color="neutral"
-            variant="outline"
+            variant="soft"
             :icon="props.kind === 'folder' ? 'i-lucide-folder' : 'i-lucide-file'"
             :label="label"
             :title="path"

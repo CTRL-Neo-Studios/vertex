@@ -944,9 +944,9 @@
 					"selectAll": "Select all"
 				},
 				"vaultPicker": {
-					"search": "Search the vault",
+					"search": "Search the workspace",
 					"nothing": "Nothing to pick here",
-					"root": "Vault root",
+					"root": "Workspace root",
 					"choose": "Choose…",
 					"picked": "{count} picked"
 				},

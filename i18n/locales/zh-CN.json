@@ -944,9 +944,9 @@
 					"selectAll": "全选"
 				},
 				"vaultPicker": {
-					"search": "搜索仓库",
+					"search": "搜索工作区",
 					"nothing": "这里没有可选的内容",
-					"root": "仓库根目录",
+					"root": "工作区根目录",
 					"choose": "选择…",
 					"picked": "已选择 {count} 项"
 				},

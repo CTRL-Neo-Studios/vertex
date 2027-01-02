@@ -1,4 +1,4 @@
-// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent | --desktop | --background | --hands] · macOS, local dependencies and built sibling Navigator.
+// node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent | --desktop | --background | --hands | --workflows] · macOS, local dependencies and built sibling Navigator.
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -12,13 +12,13 @@ import {fixturePaths, packages, publish} from './packageFixture.mjs'
 import restFiles from './restFiles.mjs'
 
 assert.equal(process.platform, 'darwin', 'UX2 uses APFS clones and macOS application data paths')
-assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look', '--palette', '--rest', '--keys', '--motion', '--silent', '--desktop', '--background', '--hands'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent | --desktop | --background | --hands]')
+assert(process.argv.slice(2).every(arg => ['--record', '--large', '--settings', '--packages', '--author', '--look', '--palette', '--rest', '--keys', '--motion', '--silent', '--desktop', '--background', '--hands', '--workflows'].includes(arg)), 'usage: node scripts/ux1/run.mjs [--record] [--large | --settings | --packages | --look | --palette | --rest | --keys | --motion | --silent | --desktop | --background | --hands | --workflows]')
 const record = process.argv.includes('--record')
 const large = process.argv.includes('--large')
 const settings = process.argv.includes('--settings')
 const author = process.argv.includes('--author'), reader = process.argv.includes('--packages')
-const only = ['look', 'palette', 'rest', 'keys', 'motion', 'silent', 'desktop', 'background', 'hands'].find(name => process.argv.includes(`--${name}`))
-assert(!only || (record && !settings && !author && !reader), 'use --look, --palette, --rest, --keys, --motion, --silent, --desktop, --background or --hands with --record')
+const only = ['look', 'palette', 'rest', 'keys', 'motion', 'silent', 'desktop', 'background', 'hands', 'workflows'].find(name => process.argv.includes(`--${name}`))
+assert(!only || (record && !settings && !author && !reader), 'use --look, --palette, --rest, --keys, --motion, --silent, --desktop, --background, --hands or --workflows with --record')
 assert(!(author || reader) || (record && !large && !settings && author !== reader))
 assert(!settings || (record && !large), 'use --settings with --record on the small fixture')
 const here = import.meta.dirname
@@ -78,7 +78,7 @@ function prepare() {
                 writeFileSync(join(site, `node_modules/@tauri-apps/plugin-${plugin}/dist-js/index.js`), `const nothing = async () => null\nexport {${names.map(name => `nothing as ${name}`).join(', ')}}\n`)
             }
         }
-        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'design', 'settingsFlow', 'packages', 'look', 'controls', 'palette', 'rest', 'keys', 'motion', 'silent', 'desktop', 'background', 'hands']) {
+        for (const name of ['home', 'tabs', 'files', 'overlays', 'saves', 'writing', 'themes', 'studio', 'design', 'settingsFlow', 'packages', 'look', 'controls', 'palette', 'rest', 'keys', 'motion', 'silent', 'desktop', 'background', 'hands', 'workflows']) {
             cpSync(join(here, `${name}.js`), join(site, `app/ux-${name}.js`))
         }
         patch('src-tauri/crates/tauri-plugin-vertex/src/lib.rs', 'let root = Path::new(&root_path);', `let root = Path::new(&root_path);
@@ -255,6 +255,7 @@ try {
             Object.assign(enabled, {workflows: true, 'ai-assistant': true})
             restFiles(lab, join(root, 'public/icon.png'))
         } else run(join(lab, 'Estuary'), 'git', 'init', '--quiet')
+        if (only === 'workflows') enabled.workflows = true
         if (only === 'desktop') {
             // Harbour has notes at the same paths as Estuary, and one of its own. The Locker is never opened.
             for (const [path, body] of Object.entries({
