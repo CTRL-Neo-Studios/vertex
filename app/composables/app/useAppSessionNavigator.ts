@@ -1,7 +1,7 @@
-import {open} from "@tauri-apps/plugin-dialog";
+import {pickToOpen} from "~/utils/dialogs";
 import {stat} from "@tauri-apps/plugin-fs"
-import {dirname} from "@tauri-apps/api/path"
-import type {ActiveSession} from "#shared/types/active/sessions";
+import {dirname} from "~/utils/fs"
+import type {AppSession} from "#shared/types/app/sessions";
 import {defaultActiveSession} from "#shared/utils/defaults/actives";
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useActiveTabs} from "~/composables/active/useActiveTabs";
@@ -24,19 +24,13 @@ export function useAppSessionNavigator() {
     const $navi = useAppNavigator()
 
     function pickPath(asFile: boolean) {
-        return open(asFile ? {directory: false, filters: FILE_PICKER_FILTERS} : {directory: true})
+        return pickToOpen(asFile ? {filters: FILE_PICKER_FILTERS} : {directory: true})
     }
 
-    async function openFolderOrFileFromPath(absolutePath: PossiblyRef<string>): Promise<{
-        redirect: 'workspace' | 'singlespace',
-        workingSession: ActiveSession
-    } | undefined> {
-        const path = unref(absolutePath)
+    async function openFolderOrFileFromPath(path: string, type: AppSession['sessionType']) {
         const info = await stat(path)
-        if (info.isSymlink) {
-            console.error(`[useAppSessionNavigator] refusing to open symlink: ${path}`)
-            return
-        }
+        // Don't restore a former workspace as a file or vice versa with the wrong grants.
+        if (info.isSymlink || !(type === 'workspace' ? info.isDirectory : info.isFile)) return
         const uuid = crypto.randomUUID()
 
         if (info.isDirectory) {

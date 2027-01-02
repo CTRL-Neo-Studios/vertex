@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type {PanelSide} from "#shared/types/app/settings";
 import PanelButtons from "~/components/LayoutComponents/PanelButtons.vue";
-import {useActiveSessions} from "~/composables/active/useActiveSessions";
-import {usePanels} from "~/composables/active/usePanels";
+import {SESSION_PANELS} from "~/composables/active/usePanels";
 import {PANEL_DRAG, usePanelDrag} from "~/composables/utility/usePanelDrag";
 
 /**
@@ -12,9 +11,7 @@ import {PANEL_DRAG, usePanelDrag} from "~/composables/utility/usePanelDrag";
  * centred: it centres in the space between them and the panels.
  */
 const props = defineProps<{ side: PanelSide }>()
-const $route = useRoute()
-const session = useActiveSessions().getSession(computed(() => $route.params.sessionId as string))
-const panels = usePanels(session)
+const panels = inject(SESSION_PANELS)!
 const drag = inject(PANEL_DRAG, () => usePanelDrag(panels.move), true)
 const state = computed(() => panels.areas.value[props.side])
 const bottom = computed(() => (props.side === 'left' && panels.areas.value.bottom.slots.length ? panels.areas.value.bottom : undefined))
@@ -22,7 +19,8 @@ const bottom = computed(() => (props.side === 'left' && panels.areas.value.botto
 
 <template>
     <div
-        :class="['w-11 shrink-0 flex flex-col items-center duration-300 transition', side === 'left' ? 'border-e' : 'border-s', !state.open ? 'border-none border-transparent bg-default' : 'bg-submuted border-default']"
+        class="w-11 shrink-0 flex flex-col items-center z-10"
+        :data-strip-side="side"
         data-tauri-drag-region
     >
         <!-- The header's height: the title bar (and the traffic lights, on the left). -->

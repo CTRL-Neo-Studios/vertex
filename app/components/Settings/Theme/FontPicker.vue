@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {BUNDLED_FONTS, cssFontName, loadSystemFonts, type FontFamily} from "~/composables/app/useAppTheme";
+import {BUNDLED_FONTS, loadSystemFonts, type FontFamily} from "~/composables/app/useAppTheme";
+import {cssFontName} from '~/utils/themeStyle'
 
 /**
  * A font family picker (after Nuxt UI's ThemeStudioToolbarFontPicker): the bundled fonts first, then every
@@ -80,7 +81,7 @@ function faceOf(value?: string) {
         :search-input="{ placeholder: t('app.settings.theme.searchFonts'), icon: 'i-lucide-search' }"
         :aria-label="ariaLabel"
         class="w-52"
-        :ui="{ content: 'w-72', trailingIcon: ['transition-transform duration-200', open && 'rotate-180'] }"
+        :ui="{ content: 'w-72', trailingIcon: ['transition-transform', open && 'rotate-180'] }"
     >
         <template #default>
             <span class="truncate">{{ model }}</span>

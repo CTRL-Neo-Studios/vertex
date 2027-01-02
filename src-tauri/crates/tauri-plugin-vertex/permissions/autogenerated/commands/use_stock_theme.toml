@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-use-stock-theme"
+description = "Enables the use_stock_theme command without any pre-configured scope."
+commands.allow = ["use_stock_theme"]
+
+[[permission]]
+identifier = "deny-use-stock-theme"
+description = "Denies the use_stock_theme command without any pre-configured scope."
+commands.deny = ["use_stock_theme"]

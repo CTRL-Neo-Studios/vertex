@@ -16,15 +16,39 @@ describe('normalizePanelLayout', () => {
     it('keeps unknown ids in place, drops malformed ones, keeps a view where it first appears (hidden wins), and tidies separators', () => {
         expect(normalizePanelLayout({
             left: ['separator', 'chat', 'plugin:view', 'separator', 'separator', 'files', 'toc', 'separator'],
-            right: ['files', 42, '', 'has space', '../up', 'separator', 'forelinks'],
+            right: ['files', 42, '', 'has space', '../up', 'separator', 'links'],
             hidden: ['toc', 'toc', 'gone'],
         })).toEqual({
             // Missing built-in views go back to the end of their stock side.
             left: ['chat', 'plugin:view', 'separator', 'files', 'chats', 'search'],
-            right: ['forelinks', 'backlinks', 'writersTools'],
+            right: ['links', 'writersTools'],
             bottom: [],
             hidden: ['toc', 'gone'],
         })
+    })
+
+    it('reads the two link views as `links`, once, where the first one is', () => {
+        const stock = {left: ['files', 'chats', 'search'], right: ['writersTools', 'toc', 'chat']}
+        const links = (data: Parameters<typeof normalizePanelLayout>[0]) => normalizePanelLayout({...stock, ...data})
+        // The old stock arrangement is the new one.
+        expect(links({right: ['forelinks', 'backlinks', 'writersTools', 'toc', 'chat']})).toEqual(DEFAULT_PANEL_LAYOUT)
+        expect(links({right: ['writersTools', 'backlinks', 'separator', 'toc', 'forelinks', 'chat']}).right).toEqual(['writersTools', 'links', 'separator', 'toc', 'chat'])
+        expect(links({left: ['files', 'backlinks', 'chats', 'search'], bottom: ['forelinks']})).toEqual({left: ['files', 'links', 'chats', 'search'], right: stock.right, bottom: [], hidden: []})
+        expect(links({right: ['writersTools', 'forelinks', 'toc', 'chat']}).right).toEqual(['writersTools', 'links', 'toc', 'chat'])
+        // Already merged, with an old id left over.
+        expect(links({right: ['links', 'writersTools', 'toc', 'backlinks', 'chat']}).right).toEqual(DEFAULT_PANEL_LAYOUT.right)
+    })
+
+    it('hides `links` only if both link views were hidden', () => {
+        const left = ['files', 'chats', 'search']
+        const oneShown = normalizePanelLayout({left, right: ['writersTools', 'forelinks', 'toc', 'chat'], hidden: ['backlinks']})
+        expect([oneShown.right, oneShown.hidden]).toEqual([['writersTools', 'links', 'toc', 'chat'], []])
+        const noneShown = normalizePanelLayout({left, right: ['writersTools', 'toc', 'chat'], hidden: ['backlinks', 'gone', 'forelinks']})
+        expect([noneShown.right, noneShown.hidden]).toEqual([['writersTools', 'toc', 'chat'], ['links', 'gone']])
+        expect(normalizePanelLayout(noneShown)).toEqual(noneShown)
+        // The other one, in no list, was on its stock side.
+        const other = normalizePanelLayout({left, right: ['writersTools', 'toc', 'chat'], hidden: ['backlinks']})
+        expect([other.right, other.hidden]).toEqual([['writersTools', 'toc', 'chat', 'links'], []])
     })
 
     it('never takes a slot keyword as a view id', () => {
@@ -51,7 +75,7 @@ describe('placeMissingViews', () => {
 })
 
 describe('movePanelSlot', () => {
-    const layout = normalizePanelLayout({left: ['files', 'separator', 'chats', 'search'], right: ['forelinks', 'backlinks', 'writersTools', 'toc', 'chat']})
+    const layout = normalizePanelLayout({left: ['files', 'separator', 'chats', 'search'], right: ['links', 'writersTools', 'toc', 'chat']})
 
     it('moves within a side, counting the destination before the slot leaves', () => {
         expect(movePanelSlot(layout, {list: 'left', index: 0}, {list: 'left', index: 4}).left).toEqual(['chats', 'search', 'files'])
@@ -59,8 +83,8 @@ describe('movePanelSlot', () => {
     })
 
     it('moves across sides and to hidden; a separator dropped on hidden goes', () => {
-        const moved = movePanelSlot(layout, {list: 'right', index: 4}, {list: 'left', index: 1})
-        expect([moved.left, moved.right]).toEqual([['files', 'chat', 'separator', 'chats', 'search'], ['forelinks', 'backlinks', 'writersTools', 'toc']])
+        const moved = movePanelSlot(layout, {list: 'right', index: 3}, {list: 'left', index: 1})
+        expect([moved.left, moved.right]).toEqual([['files', 'chat', 'separator', 'chats', 'search'], ['links', 'writersTools', 'toc']])
         expect(movePanelSlot(layout, {list: 'left', index: 2}, {list: 'hidden', index: 0}).hidden).toEqual(['chats'])
         const noSeparator = movePanelSlot(layout, {list: 'left', index: 1}, {list: 'hidden', index: 0})
         expect([noSeparator.left, noSeparator.hidden]).toEqual([['files', 'chats', 'search'], []])
@@ -72,8 +96,8 @@ describe('movePanelSlot', () => {
     })
 
     it('moves into and out of the bottom area', () => {
-        const down = movePanelSlot(layout, {list: 'right', index: 3}, {list: 'bottom', index: 0})
-        expect([down.right, down.bottom]).toEqual([['forelinks', 'backlinks', 'writersTools', 'chat'], ['toc']])
+        const down = movePanelSlot(layout, {list: 'right', index: 2}, {list: 'bottom', index: 0})
+        expect([down.right, down.bottom]).toEqual([['links', 'writersTools', 'chat'], ['toc']])
         expect(panelAreaOf(down, 'toc')).toBe('bottom')
         const back = movePanelSlot(down, {list: 'bottom', index: 0}, {list: 'left', index: 0})
         expect([back.left[0], back.bottom]).toEqual(['toc', []])
@@ -82,9 +106,9 @@ describe('movePanelSlot', () => {
 
 describe('the bottom area', () => {
     it('is empty in layouts saved before it, and keeps its views and splits', () => {
-        expect(normalizePanelLayout({left: ['files', 'chats', 'search'], right: ['forelinks'], hidden: []}).bottom).toEqual([])
-        const layout = normalizePanelLayout({right: ['forelinks', 'backlinks', 'writersTools'], bottom: ['toc', 'split', 'chat', 'split']})
-        expect([layout.right, layout.bottom]).toEqual([['forelinks', 'backlinks', 'writersTools'], ['toc', 'split', 'chat']])
+        expect(normalizePanelLayout({left: ['files', 'chats', 'search'], right: ['links'], hidden: []}).bottom).toEqual([])
+        const layout = normalizePanelLayout({right: ['links', 'writersTools'], bottom: ['toc', 'split', 'chat', 'split']})
+        expect([layout.right, layout.bottom]).toEqual([['links', 'writersTools'], ['toc', 'split', 'chat']])
     })
 })
 

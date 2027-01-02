@@ -1,7 +1,7 @@
-import type {YamlFormData} from "@type32/yaml-editor-form";
+import type {NoteProperties} from "#shared/types/active/workspace";
 import type {FileLink} from "@type32/obsidian-bases-parser";
-import {getFileExtensionFromPath, isCanvasFile, isPlainTextFile, isYamlFile} from "#shared/utils/fs/filenames";
-import {canvasLinkTargets} from "#shared/utils/index/canvasLinks";
+import {getFileExtensionFromPath, isPlainTextFile, isYamlFile} from "#shared/utils/fs/filenames";
+import type {LinkExtractorDef} from "#shared/plugin/contributions";
 import {scanLinks} from "#shared/utils/index/rewriteLinks";
 
 /** Parsers injected by the caller (the editor package's auto-imported utils in the app; stubs in tests). */
@@ -9,6 +9,8 @@ export interface ContentParsers {
     parseYaml: (text: string) => { data?: unknown, error?: unknown }
     parseFrontmatter: (text: string) => { data?: unknown, error?: unknown }
     getInternalLinks: (text: string) => { path: string }[]
+    /** The link extractor reading files of this extension (`linkExtractors`); without one, only notes have links. */
+    linkExtractorFor?: (extension: string) => LinkExtractorDef | undefined
 }
 
 export const PROPERTIES_FILE_NAMES = ['properties.yml', 'properties.yaml'] as const
@@ -26,25 +28,24 @@ export function parentPathOf(path: string) {
  * Properties of a file: YAML body for .yml/.yaml, frontmatter for md/txt, nothing otherwise.
  * Parse errors are reported via `error` instead of silently becoming `{}`.
  */
-export function parseProperties(path: string, content: string, parsers: ContentParsers): { properties: YamlFormData, error?: unknown } {
+export function parseProperties(path: string, content: string, parsers: ContentParsers): { properties: NoteProperties, error?: unknown } {
     const ext = getFileExtensionFromPath(path)
     const parse = isYamlFile(ext) ? parsers.parseYaml : isPlainTextFile(ext) ? parsers.parseFrontmatter : undefined
     // An empty note has no properties (the frontmatter parser throws "No markdown text provided" on it).
     if (!parse || !content.trim()) return {properties: {}}
     try {
         const result = parse(content)
-        return {properties: (result.data ?? {}) as YamlFormData, error: result.error}
+        return {properties: (result.data ?? {}) as NoteProperties, error: result.error}
     } catch (error) {
         return {properties: {}, error}
     }
 }
 
-/** Raw link targets in a document: `[[target]]`s in md/txt, file cards and text cards' links in a canvas. */
+/** Raw link targets in a document: `[[target]]`s in md/txt, what its link extractor finds in another format. */
 export function parseLinkTargets(path: string, content: string, parsers: ContentParsers): string[] {
     const ext = getFileExtensionFromPath(path)
-    if (isCanvasFile(ext)) return canvasLinkTargets(content, parsers.getInternalLinks)
-    if (!isPlainTextFile(ext)) return []
-    return parsers.getInternalLinks(content).map(l => l.path)
+    if (isPlainTextFile(ext)) return parsers.getInternalLinks(content).map(l => l.path)
+    return parsers.linkExtractorFor?.(ext)?.targets(content, parsers.getInternalLinks) ?? []
 }
 
 /** What Bases reads from a note besides its properties (`file.tags`, `file.links`, `file.embeds`). */
@@ -56,8 +57,10 @@ export interface NoteMeta {
     embeds: FileLink[]
 }
 
-// Obsidian's tag characters (the editor's hashtag grammar): no punctuation but `-`, `_` and `/`.
-const TAG = /(?<=^|\s)#([^\u2000-\u206F\u2E00-\u2E7F'!"#$%&()*+,.:;<=>?@^`{|}~[\]\\\s]+)/g
+// Obsidian's tag characters (the editor's hashtag grammar): no punctuation but `-`, `_` and `/`. The space before a
+// tag is matched, not looked behind for: a lookbehind made this the slowest step of a scan (250 ms for 10,000 notes,
+// 16 ms this way, the same matches).
+const TAG = /(?:^|\s)#([^\u2000-\u206F\u2E00-\u2E7F'!"#$%&()*+,.:;<=>?@^`{|}~[\]\\\s]+)/g
 const MARKDOWN_LINK = /(!?)\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"\n]*")?\)/g
 const FRONTMATTER = /^---\r?\n(?:[\s\S]*?\r?\n)?---(?=\r?\n|$)/
 // Fenced code, code spans and HTML comments: no tags or links in them (`%% comments %%` keep theirs).
@@ -69,7 +72,7 @@ function wikiLink(path: string, subpath: string | undefined, display: string | u
 }
 
 /** A note's tags, links and embeds as Obsidian's metadata cache has them (checked against Obsidian 1.15.1). */
-export function parseNoteMeta(content: string, properties: YamlFormData): NoteMeta {
+export function parseNoteMeta(content: string, properties: NoteProperties): NoteMeta {
     const links: FileLink[] = [], embeds: FileLink[] = []
     for (const value of Object.values(properties).flat()) {
         const m = typeof value === 'string' && /^\[\[([^\]]+)\]\]$/.exec(value.trim())

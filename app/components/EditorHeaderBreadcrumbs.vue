@@ -2,7 +2,7 @@
 import type {BreadcrumbItem, DropdownMenuItem} from '@nuxt/ui'
 import {useActiveSessions} from "~/composables/active/useActiveSessions";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
-import {useSettingsScope} from "~/composables/app/useSettingsScope";
+import {pluginSession} from "~/utils/plugins/runtime";
 
 const modelValue = defineModel<string>()
 const props = defineProps<{relativeFilePath: string, renaming?: boolean}>()
@@ -13,7 +13,6 @@ const emit = defineEmits<{
 const $route = useRoute()
 const session = useActiveSessions().getSession(computed(() => $route.params.sessionId as string))
 const {getFileByPath} = useActiveWorkspaceIndex(session)
-const {effective} = useSettingsScope()
 
 /** More crumbs than this (folders + the file) collapse to: first folder / … / file. */
 const MAX_CRUMBS = 3
@@ -28,10 +27,24 @@ const folders = computed(() => {
     })
 })
 
-/** A folder's custom icon (its properties' `icon`), as in the file tree, when custom folder icons are allowed. */
+/** A folder's custom icon (its properties' `icon`), as Files shows it. */
 function folderIcon(path: string) {
-    const icon = effective.value?.viewConfig.fileTree.allowCustomFolderIcons ? getFileByPath(path)?.properties.icon : undefined
+    const icon = getFileByPath(path)?.properties.icon
     return typeof icon === 'string' && icon ? icon : 'i-lucide-folder'
+}
+
+/** The right-clicked part of the path; the file for anything that isn't a folder's name. */
+const target = shallowRef<string>()
+const menuItems = computed(() => target.value ? pluginSession()?.files.menuFor([target.value], {open: true}) ?? [] : [])
+function targetMenu(event: MouseEvent) {
+    // While renaming, the field keeps its own menu.
+    if ((event.target as Element).closest('input')) return event.stopPropagation()
+    const label = (event.target as Element).closest('li')?.textContent?.trim()
+    const file = props.relativeFilePath.startsWith('/') ? props.relativeFilePath : `${session?.rootPath}/${props.relativeFilePath}`
+    target.value = getFileByPath(folders.value.find(folder => folder.label === label)?.path ?? file)?.uuid
+    if (target.value) return
+    event.preventDefault()
+    event.stopPropagation()
 }
 
 const collapsed = computed(() => folders.value.length + 1 > MAX_CRUMBS)
@@ -49,7 +62,8 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
 </script>
 
 <template>
-    <UBreadcrumb :items="breadcrumbItems" size="sm" class="text-sm select-none font-mono">
+    <UContextMenu :items="menuItems" size="sm">
+    <UBreadcrumb :items="breadcrumbItems" size="sm" class="text-sm select-none font-mono" @contextmenu.capture="targetMenu">
         <template #separator>
             <span class="select-none text-muted text-center align-middle">/</span>
         </template>
@@ -65,4 +79,5 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
             </div>
         </template>
     </UBreadcrumb>
+    </UContextMenu>
 </template>

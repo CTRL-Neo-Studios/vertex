@@ -1,3 +1,34 @@
+import {SHARED_PACKAGES} from './shared/plugin/modules'
+
+/**
+ * A Nuxt module whose runtime the app imports as source (its aliases, its components). Pre-bundling `/kit` or `/ext`
+ * gives the app a second copy of the kit: the block handle and other widgets then mount without the app
+ * (`vueContextFacet` unset). Chat's layer still pre-bundles `/comark` (`ofm()`, parsing only).
+ */
+const EDITOR = '@type32/codemirror-rich-obsidian-editor'
+/**
+ * Nuxt UI's composables, which the app's own code gets as source too (auto-imports). Pre-bundled for community plugins
+ * (`SHARED_PACKAGES`), `useOverlay` was a second copy with its own list of overlays in dev: a plugin's modal opened
+ * into a list nothing draws (Navigator Plan, N4).
+ */
+const NUXT_UI_COMPOSABLES = '@nuxt/ui/composables'
+
+/**
+ * The system's Reduce Motion is ignored, on the user's request, in every stylesheet: Vertex's, Nuxt UI's (whose
+ * keyframes and `motion-reduce:` classes follow it) and the packages'.
+ */
+const alwaysMoves = {
+    postcssPlugin: 'vertex-always-moves',
+    AtRule: {
+        media(rule: {params: string}) {
+            if (!rule.params.includes('prefers-reduced-motion')) return
+            rule.params = rule.params
+                .replace(/\(prefers-reduced-motion:\s*reduce\)/g, '(width < 0px)')
+                .replace(/\(prefers-reduced-motion:\s*no-preference\)/g, '(width >= 0px)')
+        },
+    },
+}
+
 export default defineNuxtConfig({
     devtools: {enabled: true},
     $production: {devtools: {enabled: false}},
@@ -8,13 +39,12 @@ export default defineNuxtConfig({
       "@nuxt/icon",
       "@nuxt/fonts",
       "@nuxtjs/i18n",
-      "@type32/codemirror-rich-obsidian-editor",
-      "@type32/dispatcher",
+      "@type32/codemirror-rich-obsidian-editor/nuxt",
       "@type32/nuxt-predicates",
       "@type32/yaml-editor-form",
-      "@nuxt/eslint",
+      // `<Markdown>` and Nuxt UI's prose: the kernel's MarkdownText and Chat's replies.
       "@comark/vue",
-      "@type32/jsoncanvas-editor",
+      "@nuxt/eslint",
     ],
 
 	i18n: {
@@ -29,39 +59,40 @@ export default defineNuxtConfig({
 		]
 	},
 
-    css: ["~/assets/css/main.css", "@type32/workflows/vue/style.css"],
-
-    // The workflow canvas ships compiled SFCs that import Nuxt UI components by path; let Vite process them.
-    build: {transpile: ["@type32/workflows"]},
-
-    hooks: {
-        // @type32/codemirror-rich-obsidian-editor 0.2.3 adds the CommonJS `alfaaz` to build.transpile, which keeps it
-        // out of pre-bundling; served raw, its named imports fail and every window shows a 500. Pre-bundle it again.
-        'vite:extendConfig'(config) {
-            const deps = config.optimizeDeps
-            if (deps?.exclude) deps.exclude = deps.exclude.filter(dep => dep !== 'alfaaz')
-        },
-    },
+    css: ["~/assets/css/main.css", "~/assets/css/workspace.css"],
 
     compatibilityDate: "2026-10-14",
 
     fonts: {
         priority: ['local', 'google'],
         families: [
-            {name: 'SF Pro', provider: 'local'},
-            {name: 'SF Mono', provider: 'local'},
             {name: 'Inter', provider: 'local'},
             {name: 'Inter Variable', provider: 'local'},
-            {name: 'Inter Display', provider: 'local'},
+            // `global`: only named in themes and settings, where the module can't see that it's used.
+            {name: 'Inter Display', provider: 'local', global: true},
+            {name: 'IBM Plex Sans', provider: 'local', global: true},
+            {name: 'IBM Plex Serif', provider: 'local', global: true},
+            {name: 'IBM Plex Mono', provider: 'local', global: true},
             {name: 'Geist', provider: 'local'},
             {name: 'Geist Mono', provider: 'local'},
         ]
     },
 
-    // Model vendor logos (Settings → Assistive AI, `ModelBadges.vue`): picked at runtime, so bundle them.
+    // Model vendor logos (Settings → AI, `ModelBadges.vue`): picked at runtime, so bundle them.
     icon: {
         clientBundle: {
+            scan: true,
             icons: [
+                // Runtime panel names and editor controls also need glyphs on an offline desktop.
+                'lucide:files', 'lucide:notebook-tabs', 'lucide:square-arrow-out-up-right', 'lucide:square-arrow-out-down-left',
+                'lucide:messages-square', 'lucide:message-square', 'lucide:pencil', 'lucide:table-of-contents',
+                'lucide:git-branch', 'lucide:file-check', 'lucide:file-diff', 'lucide:undo-2', 'lucide:redo-2',
+                'lucide:bold', 'lucide:italic', 'lucide:strikethrough', 'lucide:highlighter', 'lucide:tags',
+                'lucide:text', 'lucide:type', 'lucide:list', 'lucide:table', 'lucide:layout-dashboard',
+                ...[1, 2, 3, 4, 5, 6].map(level => `lucide:heading-${level}`),
+                // The palette's commands and its row menu.
+                'lucide:save', 'lucide:maximize', 'lucide:paint-bucket', 'lucide:copy-x', 'lucide:square-x', 'lucide:bug',
+                'lucide:square-chevron-right', 'lucide:pen-line', 'lucide:text-search', 'lucide:layers',
                 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:meta',
                 'simple-icons:mistralai', 'simple-icons:deepseek', 'simple-icons:qwen', 'simple-icons:alibabacloud',
                 'simple-icons:microsoft', 'simple-icons:nvidia', 'simple-icons:perplexity', 'simple-icons:ollama',
@@ -83,6 +114,7 @@ export default defineNuxtConfig({
         // Additional environment variables can be found at
         // https://v2.tauri.app/reference/environment-variables/
         envPrefix: ["VITE_", "TAURI_"],
+        css: {postcss: {plugins: [alwaysMoves]}},
         server: {
             // Tauri requires a consistent port
             strictPort: true,
@@ -96,7 +128,6 @@ export default defineNuxtConfig({
                 "@tauri-apps/plugin-os",
                 "@tauri-apps/plugin-notification",
                 "@tauri-apps/plugin-opener",
-                "@type32/codemirror-rich-obsidian-editor",
                 "compromise",
                 "reka-ui",
                 "@tauri-apps/api/menu",
@@ -107,47 +138,40 @@ export default defineNuxtConfig({
                 "@tauri-apps/plugin-updater",
                 // Files' native drag (app/utils/outsideItems.ts); found at runtime otherwise, which reloads the window.
                 "@crabnebula/tauri-plugin-drag",
-                // Nuxt DevTools' client; discovered late otherwise, which reloads the page.
-                "@vue/devtools-core",
                 "@tauri-apps/api/event",
-                // Bases maps (its worker is set by URL in Bases/Map.vue).
-                "maplibre-gl",
                 "@tauri-apps/api/core",
                 "@tauri-apps/api/dpi",
                 // Imported by pages/settings/index.vue; found at runtime otherwise, which reloads the page mid-load ("head.hooks").
                 "@tauri-apps/api/app",
                 "tailwindcss/colors",
-                "pele",
                 "ai",
                 "@ai-sdk/openai-compatible",
-                "@ai-sdk/vue",
-                // Comark: the <Markdown> its Nuxt module auto-imports, and the subpaths the chat imports.
-                "@comark/vue",
-                "@comark/vue/utils",
-                "@comark/vue/plugins/math",
-                "@comark/vue/plugins/rangi",
-                // Loaded by Comark's math plugin (and the editor's math widgets) with a dynamic import.
+                // Loaded by the editor's math widgets with a dynamic import.
                 "katex",
                 "@type32/obsidian-bases-parser",
-                // Bases: cell HTML (Value.vue) and the formula field's completion; found when a base first opens otherwise,
-                // which reloads the window.
-                "xss",
-                "@codemirror/autocomplete",
-                "@type32/latex2vue",
                 "zod",
                 "@vue-flow/core",
-                "alfaaz",
                 // Diff views (shared/utils/textDiff.ts); found at runtime otherwise, which reloads the window.
                 "diff",
-                // The chat's `bash` tool (app/utils/chatBash.ts), imported on its first command; same reason.
-                "just-bash",
-                // fetchUrl (app/utils/webPage.ts); the tool imports linkedom and defuddle on the first HTML page.
-                "@ai-sdk/tool-web-fetch",
-                "linkedom",
-                "defuddle/node",
+                // The installed icon sets' loader (app/plugins/icons.client.ts); found at runtime otherwise, which
+                // reloads the window mid-load ("head.hooks").
+                "@iconify/vue",
+                "@iconify/utils",
+                // Settings → Theme's CSS editor (app/components/Settings/CssEditor.vue).
+                "@codemirror/lang-css",
+                "@catppuccin/codemirror",
+                // A stranger's Markdown (app/components/MarkdownText.vue: a plugin's README).
+                "@comark/vue",
+                "comark/plugins/frontmatter",
+                "comark/plugins/linkify",
+                "comark/plugins/security",
+                "comark/plugins/task-list",
+                // What community plugins get from the app (`app/utils/plugins/community.ts`, loaded with the first one);
+                // found at runtime otherwise, which reloads every window, and again with each plugin a window loads.
+                ...SHARED_PACKAGES.filter(p => p !== EDITOR && !p.startsWith(`${EDITOR}/`) && p !== NUXT_UI_COMPOSABLES),
             ],
-            // Pre-bundling would hide its `@nuxt/ui/components/*.vue` imports from the Vue plugin.
-            // exclude: ["@type32/workflows"]
+            // Every entry of the package (`pkgId`), its subpaths included.
+            exclude: [EDITOR, NUXT_UI_COMPOSABLES],
         },
     },
 });

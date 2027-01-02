@@ -1,12 +1,25 @@
 import {readDir, stat} from "@tauri-apps/plugin-fs";
-import {join} from "@tauri-apps/api/path";
+import {join} from "~/utils/fs";
+import {slashed} from "#shared/utils/fs/filenames";
 import {startDrag} from "@crabnebula/tauri-plugin-drag";
 
 /** What a drag from the Files tree carries besides its own state: the rows' workspace-relative paths, a folder's ending in `/`. */
 export const FILES_DRAG = 'application/x-vertex-files'
 
-/** The rows of the native drag under way (`dragOut`), since it comes back over Vertex as plain OS files. */
-let outgoing: {refs: string[]} | undefined
+// Native drags come back as OS files; HTML drags hide their payload during dragover.
+// Only a drag started here can identify rows to move, never data supplied by another window.
+let outgoing: {root: string, refs: string[], type: string} | undefined
+
+export function trackRowDrag(root: string, refs: string[], type: typeof FILES_DRAG | 'Files', ended: () => void) {
+    const drag = {root, refs, type}
+    outgoing = drag
+    const end = () => {
+        if (outgoing !== drag) return
+        outgoing = undefined
+        ended()
+    }
+    return end
+}
 
 /**
  * Starts a native drag of the rows `refs` (as `FILES_DRAG`) under `root`, with `icon` (a PNG data URL) as its image.
@@ -14,23 +27,15 @@ let outgoing: {refs: string[]} | undefined
  * runs when the drag is over.
  */
 export async function dragOut(root: string, refs: string[], icon: string, ended: () => void) {
-    const drag = {refs}
-    outgoing = drag
-    const end = () => {
-        if (outgoing !== drag) return
-        outgoing = undefined
-        ended()
-    }
+    const end = trackRowDrag(root, refs, 'Files', ended)
     // A drop in Vertex may reach the page after the drag reports it, so the rows stay known a moment longer.
     await startDrag({item: refs.map(ref => `${root}/${ref.replace(/\/$/, '')}`), icon}, ({result}) => result === 'Dropped' ? setTimeout(end, 500) : end())
         .catch(error => { end(); throw error })
 }
 
 /** The rows of a drag from the Files tree, `FILES_DRAG` or the native drag's (`dragOut`); undefined for anything else. */
-export function draggedRows(transfer: DataTransfer | null): string[] | undefined {
-    const rows = transfer?.getData(FILES_DRAG)
-    if (rows) return JSON.parse(rows) as string[]
-    return transfer?.types.includes('Files') ? outgoing?.refs : undefined
+export function draggedRows(transfer: Pick<DataTransfer, 'types'> | null, root?: string): string[] | undefined {
+    if (outgoing && (!root || root === outgoing.root) && transfer?.types.includes(outgoing.type)) return outgoing.refs
 }
 
 /**
@@ -76,7 +81,11 @@ async function fromEntry(entry: FileSystemEntry): Promise<OutsideItem | undefine
  * its first `await`, since they're gone once the event is over. Folders are read whole.
  */
 export async function outsideItems(transfer: DataTransfer): Promise<OutsideItem[]> {
-    const sources = [...transfer.items].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry?.() ?? i.getAsFile())
+    const sources = [...transfer.items].filter(i => i.kind === 'file').map(item => {
+        const entry = item.webkitGetAsEntry?.()
+        // Only folders require the entry API. WebKit can give an in-memory File a nonexistent entry path.
+        return entry?.isDirectory ? entry : item.getAsFile() ?? entry
+    })
     const paths = transfer.getData('text/uri-list').split(/\r?\n/).filter(u => u.startsWith('file:')).map(u => decodeURIComponent(new URL(u).pathname))
     const items = (await Promise.all(sources.map(s => !s ? undefined : s instanceof File ? (SKIPPED.has(s.name) ? undefined : fromFile(s)) : fromEntry(s)))).filter(i => !!i)
     for (const item of items) item.path = paths.find(p => p.endsWith(`/${item.name}`))
@@ -93,7 +102,7 @@ export async function outsideItemsAt(paths: string[]): Promise<OutsideItem[]> {
             : []
         return {name, isFolder: info.isDirectory, size: info.size, modified, children: () => children, source: path, path}
     }
-    return (await Promise.all(paths.map(p => at(p, p.split(/[\\/]/).pop() ?? p)))).filter(i => !!i)
+    return (await Promise.all(paths.map(slashed).map(p => at(p, p.split('/').pop() ?? p)))).filter(i => !!i)
 }
 
 /** Image data with no file behind it (a screenshot), named as Obsidian names a pasted image: `Pasted image 20261111143012.png`. */

@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import colors from 'tailwindcss/colors'
-import {NEUTRAL_COLORS, PRIMARY_COLORS, useAppTheme} from "~/composables/app/useAppTheme";
+import {NEUTRAL_COLORS, PRIMARY_COLORS} from "~/composables/app/useAppTheme";
+import type {AppThemeConfig} from '#shared/types/app/settings'
+import type {ThemePreset} from '#shared/utils/themePreset'
 
-/** A palette picker: a swatch-labelled trigger opening the palette grid (after Nuxt UI's ThemeStudioColorMenu). */
-const props = defineProps<{ alias: 'primary' | 'neutral' }>()
+/** A palette picker: a swatch-labelled trigger (or the slot's) opening the palette grid (after Nuxt UI's ThemeStudioColorMenu). */
+const props = defineProps<{alias: 'primary' | 'neutral', theme: AppThemeConfig, palette: ThemePreset['palette'], disabled?: boolean}>()
+const emit = defineEmits<{update: [patch: Partial<AppThemeConfig>]}>()
 
-const {theme, update} = useAppTheme()
 const appConfig = useAppConfig()
 
-const isBlack = computed(() => props.alias === 'primary' && theme.value.blackAsPrimary)
-const value = computed(() => props.alias === 'primary' ? theme.value.primaryColor : theme.value.neutralColor)
+const mode = useColorMode()
+const custom = computed(() => {
+    const colors = props.palette?.[mode.value === 'dark' ? 'dark' : 'light']
+    return props.alias === 'primary' ? colors?.accent : colors?.ink
+})
+const isBlack = computed(() => !custom.value && props.alias === 'primary' && props.theme.blackAsPrimary)
+const value = computed(() => props.alias === 'primary' ? props.theme.primaryColor : props.theme.neutralColor)
 const options = computed(() => props.alias === 'primary' ? PRIMARY_COLORS : NEUTRAL_COLORS)
 
 // A 400→600 strip says more about a palette than one dot. Read from tailwind's JS values: Tailwind only
@@ -20,28 +27,31 @@ function ramp(color: string) {
 }
 
 function pick(color: string) {
-    return update(props.alias === 'primary' ? {primaryColor: color, blackAsPrimary: false} : {neutralColor: color})
+    emit('update', props.alias === 'primary' ? {primaryColor: color, blackAsPrimary: false} : {neutralColor: color})
 }
 </script>
 
 <template>
     <UPopover :content="{ align: 'end' }" :ui="{ content: 'p-2 grid grid-cols-3 gap-1 w-80' }">
+        <slot>
         <UButton
             color="neutral"
-            variant="outline"
+            variant="soft"
             class="w-52 capitalize group"
-            :label="isBlack ? $t('app.generic.black') : value"
+            :disabled="disabled"
+            :label="custom ?? (isBlack ? $t('app.generic.black') : value)"
             :trailing-icon="appConfig.ui.icons.chevronDown"
-            :ui="{ label: 'flex-1 text-left truncate', trailingIcon: 'text-dimmed transition-transform duration-200 group-data-[state=open]:rotate-180' }"
+            :ui="{ label: 'flex-1 text-left truncate', trailingIcon: 'text-dimmed transition-transform group-data-[state=open]:rotate-180' }"
         >
             <template #leading>
                 <span
                     class="inline-block h-2 w-3 shrink-0 rounded-full"
                     :class="isBlack && 'bg-black dark:bg-white'"
-                    :style="isBlack ? undefined : { background: ramp(value) }"
+                    :style="isBlack ? undefined : { background: custom ?? ramp(value) }"
                 />
             </template>
         </UButton>
+        </slot>
 
         <template #content>
             <UButton
@@ -54,7 +64,7 @@ function pick(color: string) {
                 :active="isBlack"
                 active-color="primary"
                 active-variant="subtle"
-                @click="update({ blackAsPrimary: true })"
+                @click="emit('update', { blackAsPrimary: true })"
             >
                 <template #leading>
                     <span class="inline-block h-2 w-3 shrink-0 rounded-full bg-black dark:bg-white"/>
@@ -68,7 +78,7 @@ function pick(color: string) {
                 color="neutral"
                 variant="subtle"
                 class="capitalize justify-start"
-                :active="!isBlack && value === color"
+                :active="!custom && !isBlack && value === color"
                 active-color="primary"
                 active-variant="subtle"
                 @click="pick(color)"

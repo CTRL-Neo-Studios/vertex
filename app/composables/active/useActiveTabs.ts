@@ -4,14 +4,16 @@ import type {PossiblyRef} from "#shared/types/types";
 import {defaultActiveTab} from "#shared/utils/defaults/actives";
 import {sessionScope, StateKey} from "#shared/constants/app";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
+import type {SessionSaves} from "~/utils/sessionSaves";
 
 export function useActiveTabs(session?: ActiveSession) {
     const scope = sessionScope(session, 'useActiveTabs')
     const tabs = useState<ActiveTab[]>(StateKey.tabs(scope), () => [])
     const activeTabUuid = useState<string | null>(StateKey.activeTab(scope), () => null);
+    const recent = useState<string[]>(StateKey.recentTabs(scope), () => [])
 
     /**
-     * Opens a new tab for a given file UUID (or chat id, with `kind` `'chat'`).
+     * Opens a new tab for a given file UUID (or another kind's id, with its registered `kind`: `tabKinds`).
      * If the tab is already open, it just makes it active.
      */
     function openTab(fileUuidRef: PossiblyRef<string>, kind?: ActiveTab['kind']) {
@@ -64,6 +66,7 @@ export function useActiveTabs(session?: ActiveSession) {
 
         // Remove the tab from the array
         tabs.value.splice(tabIndex, 1);
+        recent.value = recent.value.filter(id => id !== uuid)
 
         if (wasActive && unref(tabs).length > 0) {
             const nextTab = unref(tabs)[tabIndex] || unref(tabs)[tabIndex - 1];
@@ -95,6 +98,7 @@ export function useActiveTabs(session?: ActiveSession) {
     function clearTabs() {
         tabs.value = []
         activeTabUuid.value = null
+        recent.value = []
     }
 
     /**
@@ -131,13 +135,30 @@ export function useActiveTabs(session?: ActiveSession) {
         closeTab(id)
     }
 
+    /** A close request must include unpublished viewer buffers. Never close newly opened or re-edited tabs. */
+    async function requestClose(saves: SessionSaves, id?: string) {
+        const targets = id ? tabs.value.filter(tab => tab.fileUuid === id) : tabs.value.slice()
+        for (const tab of targets) {
+            if (!await saves.trySave(tab.fileUuid)) return
+        }
+        if (targets.some(tab => !tab.changesSaved || saves.dirty(tab.fileUuid))) return
+        if (id) {
+            if (targets[0] === getActiveTab(id)) await closeTabElsewhere(id)
+        } else if (targets.length === tabs.value.length && targets.every((tab, i) => tab === tabs.value[i])) {
+            clearTabs()
+            await useAppNavigator().toWorkspaceEmptyTab(session?.uuid)
+        }
+    }
+
     return {
         tabs,
         activeTabUuid,
+        recent,
         openTab,
         openTabs,
         closeTab,
         closeTabElsewhere,
+        requestClose,
         setActiveTab,
         isTabOpened,
         getActiveTab,

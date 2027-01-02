@@ -13,18 +13,20 @@ import WorkspaceBadge from "~/components/WorkspaceBadge.vue";
 const {t} = useI18n()
 const {currentAppSession} = useAppSessions()
 const $act = useAppSessionActions()
-const recents = useRecents()
+const {pending, workspaces, run, open, remove} = useRecents()
 
 const root = computed(() => currentAppSession.value?.rootFileOrFolderAbsolutePath ?? '')
 const isWorkspace = computed(() => currentAppSession.value?.sessionType === 'workspace' && !!root.value)
 
+const description = (entry: RecentEntry) => entry.problem ? `${t(`app.home.${entry.problem}`)} · ${entry.path}` : entry.path
 const entryItem = (entry: RecentEntry): DropdownMenuItem => ({
-    label: entry.name,
-    description: entry.path,
+    label: entry.session.open && entry.session.uuid !== currentAppSession.value?.uuid
+        ? t('app.home.switchTo', {name: entry.name}) : entry.name,
+    description: description(entry),
     slot: 'workspace' as const,
     entry,
-    class: entry.missing ? 'opacity-50' : undefined,
-    onSelect: () => void recents.open(entry),
+    disabled: entry.session.uuid === currentAppSession.value?.uuid,
+    onSelect: () => void open(entry),
 })
 
 const group = (label: string, list: RecentEntry[]): DropdownMenuItem[][] =>
@@ -32,11 +34,11 @@ const group = (label: string, list: RecentEntry[]): DropdownMenuItem[][] =>
 
 const items = computed<DropdownMenuItem[][]>(() => [
     [
-        {label: t('app.workspaces.new'), icon: 'i-lucide-plus', onSelect: () => void $act.newWorkspaceAction()},
-        {label: t('app.workspaces.open'), icon: 'i-lucide-folder-open', onSelect: () => void $act.openWorkspaceAction()},
+        {label: t('app.workspaces.new'), icon: 'i-lucide-folder-plus', onSelect: () => void run(t('app.workspaces.new'), $act.newWorkspaceAction)},
+        {label: t('app.home.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => void run(t('app.home.openFolder'), $act.openWorkspaceAction)},
     ],
-    ...group(t('app.workspaces.openList'), recents.workspaces.value.filter(e => e.session.open)),
-    ...group(t('app.workspaces.recent'), recents.workspaces.value.filter(e => !e.session.open)),
+    ...group(t('app.workspaces.openList'), workspaces.value.filter(e => e.session.open)),
+    ...group(t('app.workspaces.recent'), workspaces.value.filter(e => !e.session.open)),
 ])
 const entryOf = (item: DropdownMenuItem) => item.entry as RecentEntry
 </script>
@@ -46,28 +48,40 @@ const entryOf = (item: DropdownMenuItem) => item.entry as RecentEntry
         :items
         size="sm"
         :content="{ align: 'start' }"
-        :ui="{ content: 'w-80 max-h-[70vh]', itemDescription: 'truncate', itemLabel: 'truncate' }"
+        :ui="{ content: 'w-80 max-w-[90vw] max-h-[70vh]', itemDescription: 'truncate', itemLabel: 'truncate' }"
     >
         <UButton
             v-if="isWorkspace"
+            data-part="workspace-switcher"
+            :aria-busy="pending.size > 0"
             color="neutral"
             variant="ghost"
             size="sm"
-            trailing-icon="i-lucide-chevron-down"
+            :trailing-icon="pending.size ? 'i-lucide-hourglass' : 'i-lucide-chevron-down'"
             class="min-w-0"
             :title="root"
-            :aria-label="$t('app.workspaces.switch')"
+            :aria-label="`${t('app.workspaces.switch')}: ${fileNameFromPath(root)}`"
         >
             <WorkspaceBadge :path="root"/>
-            <span class="truncate font-medium">{{ fileNameFromPath(root) }}</span>
+            <span data-workspace-name class="truncate font-medium">{{ fileNameFromPath(root) }}</span>
         </UButton>
-        <UButton v-else icon="i-lucide-folders" color="neutral" variant="ghost" size="sm" :title="$t('app.workspaces.switch')" :aria-label="$t('app.workspaces.switch')"/>
+        <UButton
+            v-else data-part="workspace-switcher" :aria-busy="pending.size > 0"
+            :icon="pending.size ? 'i-lucide-hourglass' : 'i-lucide-folders'" color="neutral" variant="ghost" size="sm"
+            :aria-label="$t('app.workspaces.switch')"
+        />
 
         <template #workspace-leading="{ item }">
             <WorkspaceBadge :path="entryOf(item).path" size="md"/>
         </template>
+        <template #workspace-description="{ item }">
+            <span :title="entryOf(item).path">{{ description(entryOf(item)) }}</span>
+        </template>
         <template #workspace-trailing="{ item }">
-            <UIcon v-if="entryOf(item).session.uuid === currentAppSession?.uuid" name="i-lucide-check" class="size-4 shrink-0 self-center text-primary"/>
+            <template v-if="entryOf(item).session.uuid === currentAppSession?.uuid">
+                <span class="sr-only">{{ t('app.home.inWindow') }}</span>
+                <UIcon name="i-lucide-check" class="size-4 shrink-0 self-center text-primary"/>
+            </template>
             <template v-else-if="!entryOf(item).session.open">
                 <UIcon v-if="entryOf(item).session.pinned" name="i-lucide-pin" class="size-3.5 shrink-0 self-center text-muted group-hover:hidden"/>
                 <UButton
@@ -76,10 +90,10 @@ const entryOf = (item: DropdownMenuItem) => item.entry as RecentEntry
                     color="neutral"
                     variant="ghost"
                     class="self-center opacity-0 group-hover:opacity-100 group-data-highlighted:opacity-100"
-                    :aria-label="$t('app.home.removeRecent')"
+                    :aria-label="`${t('app.home.removeRecent')}: ${entryOf(item).name}`"
                     @pointerdown.stop
                     @pointerup.stop
-                    @click.stop.prevent="recents.remove(entryOf(item))"
+                    @click.stop.prevent="remove(entryOf(item))"
                 />
             </template>
         </template>

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import {useAppTheme} from "~/composables/app/useAppTheme";
 import type {AppThemeConfig} from "#shared/types/app/settings";
 
 /** Light / dark / system as a segmented control (after Nuxt UI's ThemeStudioColorModeTabs). */
 const appConfig = useAppConfig()
-const {theme, update} = useAppTheme()
+const mode = defineModel<AppThemeConfig['colorMode']>({required: true})
 const {t} = useI18n()
 
 const items = computed(() => [
@@ -13,10 +12,6 @@ const items = computed(() => [
     {label: t('app.settings.theme.system'), value: 'system', icon: appConfig.ui.icons.system},
 ])
 
-const mode = computed({
-    get: () => theme.value.colorMode,
-    set: (value: string | number) => update({colorMode: value as AppThemeConfig['colorMode']}),
-})
 </script>
 
 <template>
@@ -26,9 +21,9 @@ const mode = computed({
         :content="false"
         color="neutral"
         size="xs"
-        class="w-60"
+        class="w-66"
         :ui="{
-            list: 'bg-elevated/50 ring ring-default p-0.5',
+            list: 'bg-elevated p-0.5',
             indicator: 'bg-default inset-y-0.5',
             trigger: 'data-[state=active]:text-highlighted w-full p-1.5',
         }"

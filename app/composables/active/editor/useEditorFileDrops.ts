@@ -1,14 +1,13 @@
 import type {Extension} from "@codemirror/state";
 import {dropCursor, EditorView} from "@codemirror/view";
-import {invoke} from "@tauri-apps/api/core";
+import {vertexInvoke} from "~/utils/vertexInvoke";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import type {ActiveWorkspaceFileIndex} from "#shared/types/active/workspace";
 import {fileNameFromPath, isImage} from "#shared/utils/fs/filenames";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 import {useActiveWorkspaceTools} from "~/composables/active/useActiveWorkspaceTools";
-import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
-import {FILES_DRAG, draggedRows, outsideItems, outsideItemsAt, pastedImage, type OutsideItem} from "~/utils/outsideItems";
+import {FILES_DRAG, draggedRows, outsideItems, outsideItemsAt, pastedImage} from "~/utils/outsideItems";
 
 /**
  * Files into a note, as Obsidian does: links where they're dropped or pasted, `![[…]]` for an image (an embed),
@@ -25,9 +24,8 @@ import {FILES_DRAG, draggedRows, outsideItems, outsideItemsAt, pastedImage, type
 export function useEditorFileDrops(session: ActiveSession | undefined): Extension {
     const {t} = useI18n()
     const $qt = useQuickToasts()
-    const {effective} = useSettingsScope()
     const {getFileByUuid, getFileByPath, resolveLink} = useActiveWorkspaceIndex(session)
-    const {importItems, indexedMatch, ensureFolder} = useActiveWorkspaceTools(session)
+    const {importAttachments: bringIn} = useActiveWorkspaceTools(session)
     const workspace = !!session?.workspaceSession && !!session.rootPath
 
     /**
@@ -47,7 +45,7 @@ export function useEditorFileDrops(session: ActiveSession | undefined): Extensio
 
     /** Inserts `text` at `at` (a drop), or over the selection (a paste), and leaves the cursor after it. */
     function insert(view: EditorView, text: string, at?: number) {
-        if (!text) return
+        if (!text || view.state.readOnly || !view.dom.isConnected) return
         const {from, to} = view.state.selection.main
         // The document may have changed while files were copied in.
         const start = at === undefined ? from : Math.min(at, view.state.doc.length)
@@ -60,21 +58,8 @@ export function useEditorFileDrops(session: ActiveSession | undefined): Extensio
         view.focus()
     }
 
-    /** Outside items as workspace uuids: the workspace's own as they are, the rest copied into the attachments folder. */
-    async function bringIn(items: OutsideItem[]) {
-        const own: string[] = [], outside: OutsideItem[] = []
-        for (const item of items) {
-            const uuid = indexedMatch(item)
-            if (uuid) own.push(uuid)
-            else outside.push(item)
-        }
-        if (!outside.length) return own
-        const folder = await ensureFolder(effective.value?.fileConfig.attachmentsFolder ?? 'Attachments')
-        return [...own, ...await importItems(outside, folder, {copy: true}) || []]
-    }
-
     async function fromPaste(images: File[]) {
-        const paths = await invoke<string[]>('clipboard_files_get')
+        const paths = await vertexInvoke<string[]>('clipboard_files_get')
         if (!paths.length) return bringIn(images.map(file => pastedImage(file)))
         const outside = paths.filter(p => !getFileByPath(p))
         return [...paths.flatMap(p => getFileByPath(p)?.uuid ?? []), ...outside.length ? await bringIn(await outsideItemsAt(outside)) : []]
@@ -92,19 +77,27 @@ export function useEditorFileDrops(session: ActiveSession | undefined): Extensio
 
     return [
         dropCursor(),
+        EditorView.baseTheme({'&[data-file-drop=none] .cm-dropCursor': {display: 'none'}}),
         EditorView.domEventHandlers({
-            dragover(event) {
+            dragleave(_, view) { delete view.dom.dataset.fileDrop },
+            dragend(_, view) { delete view.dom.dataset.fileDrop },
+            dragover(event, view) {
                 if (!carriesFiles(event.dataTransfer)) return false
                 event.preventDefault()
-                event.dataTransfer!.dropEffect = workspace ? 'copy' : 'none'
+                const rows = draggedRows(event.dataTransfer)
+                const allowed = workspace && !view.state.readOnly && (!rows || rows.some(ref => !ref.endsWith('/')))
+                event.dataTransfer!.dropEffect = allowed ? 'copy' : 'none'
+                view.dom.dataset.fileDrop = allowed ? 'link' : 'none'
+                if (!allowed) return true
                 // Not handled: the drop cursor follows the pointer.
                 return false
             },
             drop(event, view) {
+                delete view.dom.dataset.fileDrop
                 const transfer = event.dataTransfer
                 if (!transfer || !carriesFiles(transfer)) return false
                 event.preventDefault()
-                if (!workspace) return true
+                if (!workspace || view.state.readOnly) return true
                 const at = view.posAtCoords({x: event.clientX, y: event.clientY}) ?? view.state.selection.main.head
                 const rows = draggedRows(transfer)
                 if (rows) {
@@ -120,6 +113,7 @@ export function useEditorFileDrops(session: ActiveSession | undefined): Extensio
                 const data = event.clipboardData
                 if (!workspace || !data || (!data.files.length && !data.types.includes('Files') && !data.types.includes('text/uri-list'))) return false
                 event.preventDefault()
+                if (view.state.readOnly) return true
                 const images = [...data.files].filter(file => file.type.startsWith('image/')), text = data.getData('text/plain')
                 // No files after all: the text goes in as it would have.
                 void run(async () => insert(view, linksFor(await fromPaste(images)) || text))

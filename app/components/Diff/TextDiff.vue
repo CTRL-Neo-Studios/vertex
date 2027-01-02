@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type {TextDiffProps} from "#shared/plugin/components";
+import {useRowMotion} from "#shared/plugin/rows";
 import {diffCounts, isBinaryText, lineDiff, splitRows, type DiffFold, type DiffLine} from "#shared/utils/textDiff";
 
 /**
@@ -7,7 +9,7 @@ import {diffCounts, isBinaryText, lineDiff, splitRows, type DiffFold, type DiffL
  * caller's (git's diff tab, a chat's staged change). `sides` missing = still loading; a side missing = the file isn't
  * on it (new, deleted). `failed` shows instead of the diff. The `header` slot gets the +/− counts.
  */
-const props = defineProps<{ sides?: { before?: string, after?: string }, failed?: boolean }>()
+const props = defineProps<TextDiffProps>()
 defineSlots<{ header?(props: { added: number, removed: number, binary: boolean }): unknown }>()
 const {t} = useI18n()
 
@@ -26,6 +28,13 @@ type UnifiedRow = (typeof shown.value)[number]
 const box = useTemplateRef<HTMLElement>('box')
 const {width} = useElementSize(box)
 const sideBySide = computed(() => width.value >= 760)
+
+const list = () => box.value?.querySelector<HTMLElement>('[data-diff-layout]') ?? undefined
+const moving = useRowMotion(list, () => [...list()?.querySelectorAll<HTMLElement>('[data-index]') ?? []].flatMap(el => {
+    const name = el.querySelector<HTMLElement>('[data-line]')?.dataset.line
+    return name ? [[name, el] as const] : []
+}))
+watch(opened, () => moving())
 
 const lineClass = (line?: DiffLine) =>
     !line ? 'bg-elevated/40' : line.kind === 'add' ? 'bg-success/10' : line.kind === 'del' ? 'bg-error/10' : ''
@@ -63,25 +72,27 @@ const signClass = (line?: DiffLine) => (line?.kind === 'add' ? 'text-success' : 
                 :title="t('app.diff.noChanges')"
             />
             <!-- Only the rows on screen exist (a new 20 000-line file is otherwise 160 000 elements); rows wrap, so each is
-                 measured. Find in page reaches only the drawn rows. -->
+                 measured. Find in page reaches only the drawn rows. The scrollbar's room is always kept: WebKit leaves
+                 rows drawn before it appears at the width they had. -->
             <UScrollArea
                 v-else-if="sides && sideBySide"
                 key="split"
                 :items="rows"
                 :virtualize="{estimateSize: 20, paddingStart: 8, paddingEnd: 8}"
-                class="h-full font-mono text-xs leading-5"
+                class="h-full overflow-y-scroll! font-mono text-xs leading-5 fade-edges"
                 data-diff-layout="split"
             >
                 <template #default="{item: row}: {item: SplitRow}">
                     <button
                         v-if="'fold' in row"
                         type="button"
-                        class="w-full py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
+                        :data-line="`fold ${foldKey(row.fold)}`"
+                        class="mx-2 w-[calc(100%-1rem)] rounded-md py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
                         @click="unfold(row.fold)"
                     >
                         {{ t('app.diff.unchanged', {count: row.fold.lines.length}) }}
                     </button>
-                    <div v-else class="grid grid-cols-2 divide-x divide-default">
+                    <div v-else class="grid grid-cols-2 gap-x-1" :data-line="`${row.left?.old} ${row.right?.new}`">
                         <div v-for="(line, side) in [row.left, row.right]" :key="side" :class="['flex min-w-0', lineClass(line)]">
                             <span class="w-12 shrink-0 pe-2 text-right text-dimmed tabular-nums select-none">{{ side === 0 ? line?.old : line?.new }}</span>
                             <span :class="['w-4 shrink-0 select-none', signClass(line)]">{{ sign(line) }}</span>
@@ -95,19 +106,20 @@ const signClass = (line?: DiffLine) => (line?.kind === 'add' ? 'text-success' : 
                 key="unified"
                 :items="shown"
                 :virtualize="{estimateSize: 20, paddingStart: 8, paddingEnd: 8}"
-                class="h-full font-mono text-xs leading-5"
+                class="h-full overflow-y-scroll! font-mono text-xs leading-5 fade-edges"
                 data-diff-layout="unified"
             >
                 <template #default="{item}: {item: UnifiedRow}">
                     <button
                         v-if="item.kind === 'fold'"
                         type="button"
-                        class="w-full py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
+                        :data-line="`fold ${foldKey(item)}`"
+                        class="mx-2 w-[calc(100%-1rem)] rounded-md py-0.5 bg-elevated/60 hover:bg-elevated text-center text-muted font-sans"
                         @click="unfold(item)"
                     >
                         {{ t('app.diff.unchanged', {count: item.lines.length}) }}
                     </button>
-                    <div v-else :class="['flex min-w-0', lineClass(item)]">
+                    <div v-else :class="['flex min-w-0', lineClass(item)]" :data-line="`${item.old} ${item.new}`">
                         <span class="w-10 shrink-0 pe-2 text-right text-dimmed tabular-nums select-none">{{ item.old }}</span>
                         <span class="w-10 shrink-0 pe-2 text-right text-dimmed tabular-nums select-none">{{ item.new }}</span>
                         <span :class="['w-4 shrink-0 select-none', signClass(item)]">{{ sign(item) }}</span>

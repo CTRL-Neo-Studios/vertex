@@ -1,0 +1,9 @@
+{
+  "id": "links",
+  "name": "Links",
+  "description": "A panel of the notes that link to the open note and the ones it links to.",
+  "icon": "i-lucide-link-2",
+  "version": "0",
+  "apiVersion": 1,
+  "windows": ["session", "settings"]
+}
