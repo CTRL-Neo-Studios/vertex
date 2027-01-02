@@ -22,7 +22,7 @@ export interface AppSettings {
     /** Global only. Command id → the user's keys (`CmdOrCtrl+Shift+L`), or `''` for none; kept for commands this device doesn't have now. */
     shortcuts: Record<string, string>,
 	deviceId: string,
-    /** Update channel (stable, beta, …); sent to the updater backend as `x-updater-channel`. */
+    /** Update channel (stable, beta, …); sent to the updater backend as `x-neo-channel`. */
     updateChannel: string
 }
 
