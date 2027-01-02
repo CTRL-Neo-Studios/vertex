@@ -78,8 +78,9 @@ so a plugin that declares one sets `minAppVersion` to the first Vertex with them
 1.8.0 adds `ctx.views.paneRule` and its types (`PaneRuleDef`, `PaneRuleProps`), for Vertex's own plugins: an
 installed plugin can't use it, so nothing changes for one.
 
-**Development builds: SDK `1.9.0-beta.1`, Vertex `1.0.0-beta.2`.** These are local version gates, not a published
-release. The new host keeps `apiVersion: 1`. Existing `definePlugin` bundles need no Cordis import or rebuild.
+**SDK `1.9.0-beta.1`, for Vertex `1.0.0-beta.2`.** Both are pre-releases. Ask for the SDK by its version
+(`^1.9.0-beta.1`) or npm's `next` tag: `^1.7.0` doesn't bring it. The new host keeps `apiVersion: 1`.
+Existing `definePlugin` bundles need no Cordis import or rebuild.
 The session adds conditional document edits and viewer buffers, index change batches, revisions and file capabilities.
 `/vault` adds `parseNoteMeta(text, properties)` for body tags, links and embeds from a live snapshot.
 [Code block renderers](context.md#ctxeditorcodeblock) now get `CodeBlockProps.source` to focus or replace a
