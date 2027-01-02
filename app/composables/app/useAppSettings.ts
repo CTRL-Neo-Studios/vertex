@@ -1,8 +1,8 @@
-import {emitTo, TauriEvent} from "@tauri-apps/api/event";
+import {emitTo, once} from "@tauri-apps/api/event";
 import {defaultAppSettings} from "#shared/utils/defaults/apps";
 import type {AppSettings} from "#shared/types/app/settings";
 import type {DeepPartial} from "#shared/types/types";
-import {Routes, StateKey, WindowLabel} from "#shared/constants/app";
+import {StateKey, WindowLabel} from "#shared/constants/app";
 import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import {stateClient} from "~/utils/stateClient";
 
@@ -10,6 +10,8 @@ import {stateClient} from "~/utils/stateClient";
 export const SETTINGS_SCOPE_EVENT = 'vertex://settings-scope'
 /** Sent to an open Settings window with the page (path) to show. */
 export const SETTINGS_ROUTE_EVENT = 'vertex://settings-route'
+/** Sent by a new Settings window once it listens for both. */
+export const SETTINGS_READY_EVENT = 'vertex://settings-ready'
 
 /**
  * Per-window mirror of app settings. Rust (src-tauri/src/state.rs) is the only writer of settings.json
@@ -18,6 +20,7 @@ export const SETTINGS_ROUTE_EVENT = 'vertex://settings-route'
 export function useAppSettings() {
     const config = useState<AppSettings | null>(StateKey.settings, () => null)
     const isLoaded = useState<boolean>(StateKey.settingsLoaded, () => false)
+    const beforeDraft = useState<AppSettings | null>('settings.beforeDraft', () => null)
     const $win = useAppWebviewWindows()
 
     async function load() {
@@ -25,14 +28,13 @@ export function useAppSettings() {
         try {
             const stored = await stateClient.getSettings()
             config.value = defaultAppSettings(stored ?? undefined)
-            // First launch, or a file that still needs migrating to the current shape. Rust reads `aiConfig`
-            // (AI requests are checked against its providers), so the seeded one must reach the file too.
-            if (!stored || !('recoverSessions' in stored) || !('aiConfig' in stored)) await stateClient.setSettings(config.value)
+            isLoaded.value = true
+            // Create a device id on first launch. Existing files migrate only on the user's next save.
+            if (!stored) await stateClient.setSettings(config.value).catch(error => console.error("[useAppSettings] initial save failed:", error))
         } catch (error) {
             console.error("[useAppSettings] failed to load settings:", error)
-            config.value = defaultAppSettings()
-        } finally {
-            isLoaded.value = true
+            // For drawing the window only. A later load or an authoritative broadcast can recover.
+            config.value ??= defaultAppSettings()
         }
         return unref(config)
     }
@@ -45,25 +47,40 @@ export function useAppSettings() {
         return stateClient.onSettingsChanged(s => {
             const next = defaultAppSettings(s)
             if (JSON.stringify(next) !== JSON.stringify(config.value)) config.value = next
+            beforeDraft.value = null
+            isLoaded.value = true
         })
     }
 
     /** Update in memory only; call `save()` to persist and broadcast. */
     function set(data: DeepPartial<AppSettings>) {
-        if (config.value) config.value = defaultAppSettings({...unref(config), ...data})
+        if (!isLoaded.value || !config.value) return
+        beforeDraft.value ??= config.value
+        config.value = defaultAppSettings({...config.value, ...data})
     }
 
+    /** Persists and broadcasts; `false` when Rust refused it, the window's copy then back as it was. */
     async function save(data?: DeepPartial<AppSettings>): Promise<boolean> {
-        if (!config.value) {
-            console.warn("[useAppSettings] save() before load(); skipped")
+        if (!isLoaded.value || !config.value) {
+            // Retry the read, never the edit: it can contain an entire snapshot of fallback defaults.
+            if (config.value) await load()
             return false
         }
-        if (data) set(data)
+        const before = config.value
+        const next = data ? defaultAppSettings({...before, ...data}) : before
         try {
-            await stateClient.setSettings(config.value)
+            await stateClient.setSettings(next)
+            if (config.value === before) {
+                config.value = next
+                beforeDraft.value = null
+            }
             return true
         } catch (error) {
             console.error("[useAppSettings] failed to save settings:", error)
+            if (config.value === before && beforeDraft.value) {
+                config.value = beforeDraft.value
+                beforeDraft.value = null
+            }
             return false
         }
     }
@@ -79,13 +96,10 @@ export function useAppSettings() {
             if (path) await emitTo(WindowLabel.settings, SETTINGS_ROUTE_EVENT, path)
             return
         }
-        const route = `${path ?? Routes.settings}${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`
-        const settingsWindow = $win.createAppWebviewWindow(route, WindowLabel.settings, 'Settings')
-        // Settings has nothing to flush; let close proceed immediately.
-        const unlisten = await settingsWindow.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async () => {
-            unlisten()
-            await settingsWindow.destroy()
-        })
+        // The kernel opens pages only: a place on one (`?find=…`) is sent once the window listens.
+        const [page, place] = path?.split('?') ?? []
+        if (place) await once(SETTINGS_READY_EVENT, () => void emitTo(WindowLabel.settings, SETTINGS_ROUTE_EVENT, path))
+        await $win.openAppWindow({kind: 'settings', path: page, scope})
     }
 
     async function createOrFocusAboutWindow() {
@@ -93,16 +107,7 @@ export function useAppSettings() {
             await $win.showWindowWithLabel(WindowLabel.about)
             return
         }
-        const aboutWindow = $win.createAppWebviewWindow(Routes.about, WindowLabel.about, undefined, {
-            width: 420,
-            height: 480,
-            resizable: false,
-            title: 'Vertex',
-        })
-        const unlisten = await aboutWindow.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, async () => {
-            unlisten()
-            await aboutWindow.destroy()
-        })
+        await $win.openAppWindow({kind: 'about'})
     }
 
     return {

@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import {SplitterGroup, SplitterPanel, SplitterResizeHandle} from "reka-ui";
+import {SplitterGroup, SplitterPanel} from "reka-ui";
+import PanelDivider from "./PanelDivider.vue";
 import TabsHeaderComponent from "~/components/TabsHeaderComponent.vue";
 import DashboardBottomPanel from "~/components/LayoutComponents/DashboardBottomPanel.vue";
 import SidebarCollapserButton from "~/components/SidebarCollapserButton.vue";
-import {usePanels} from "~/composables/active/usePanels";
-import {useActiveSessions} from "~/composables/active/useActiveSessions";
+import {SESSION_PANELS} from "~/composables/active/usePanels";
 import {panelViews} from "~/utils/panelViews";
+import type {ThemeLayout} from "#shared/utils/themeLayout";
 
+defineProps<{bottomPresent: boolean, layout: ThemeLayout, dockWorkspace: boolean}>()
+const emit = defineEmits<{'resize-start': []}>()
 const {t} = useI18n()
-const $route = useRoute()
-const $sesh = useActiveSessions()
-const $sessionId = computed<string>(() => $route.params.sessionId as string)
-const {areas, style} = usePanels($sesh.getSession($sessionId))
+const {areas, style} = inject(SESSION_PANELS)!
 
-const panelsCollapsed = computed(() => !areas.value.left.open && !areas.value.right.open)
 const bottom = computed(() => areas.value.bottom)
 // In the panels, a collapsed bottom area takes no room: a toggle in the editor's corner, where it opens, says it's
 // there and what it holds (the strips hold its views instead).
@@ -26,44 +25,47 @@ const showBottom = computed(() => t('app.panels.showBottom', {
 <template>
     <UDashboardPanel
         id="content"
-        :ui="{
-            body: `relative sm:p-0 bg-default border-default overflow-visible ${panelsCollapsed ? 'border-0' : 'border-0 shadow-none shadow-neutral'}`,
-            root: `lg:not-last:${(!areas.left.open && !areas.right.open) ? 'border-none' : 'border-r'}`,
-        }"
+        data-part="desk"
+        data-tauri-drag-region
+        :ui="{body: 'relative p-0 sm:p-0 overflow-hidden items-center', root: 'lg:not-last:border-none'}"
     >
         <template #header>
-            <UDashboardNavbar :toggle="false" :ui="{ root: 'border-none h-(--ui-header-height) sm:p-0 p-0 w-full gap-0', center: 'flex w-full h-full p-0 sm:p-0 m-0 sm:m-0 gap-0', left: 'pl-0 gap-0', right: 'pr-0 gap-0' }" data-tauri-drag-region>
-                <template #default>
-                    <TabsHeaderComponent/>
-                </template>
-            </UDashboardNavbar>
+            <!-- Tabs in a rail leave the caption without them; in a row, the tab bar has its own. -->
+            <div v-if="layout.navigation.kind === 'rail'" data-window-grip data-tauri-drag-region class="absolute top-0 z-20 cursor-grab"/>
+            <TabsHeaderComponent :layout :dock-workspace/>
         </template>
         <template #body>
             <!-- The page always sits in the first panel, so opening or closing the bottom area never remounts the editor.
             Its height is kept per set of panels (`localStorage`), for every window. Collapsed, the bottom area takes no
             room: the toggle in the editor's corner (In the panels) or the left strip (Strips) brings it back. -->
-            <SplitterGroup direction="vertical" auto-save-id="vertex-bottom" class="h-full">
-                <SplitterPanel id="content" :order="0" :min-size="20" class="relative">
-                    <slot/>
-                    <!-- Clear of the scrollbar's thumb at the right edge; level with the floating status bar. -->
-                    <UTooltip v-if="bottomHidden" :text="showBottom" :content="{ side: 'left' }">
+            <!-- The writing surface while a panel opens or closes: only its edges move then (`usePanelMotion`). -->
+            <div data-part="back"/>
+            <div data-part="page" class="relative w-full h-full min-h-0 shrink-0">
+                <SplitterGroup direction="vertical" auto-save-id="vertex-bottom">
+                    <SplitterPanel id="content" data-part="sheet" :order="0" :min-size="20" class="relative">
+                        <slot/>
                         <SidebarCollapserButton
+                            v-if="bottomHidden"
                             side="bottom"
-                            class="absolute z-20 right-2 bottom-2"
-                            :aria-label="showBottom"
+                            :label="showBottom"
+                            class="absolute z-20 right-2 bottom-1"
                             data-bottom-toggle
                         />
-                    </UTooltip>
-                </SplitterPanel>
-                <template v-if="bottom.open">
-                    <SplitterResizeHandle
-                        class="relative shrink-0 h-px bg-default transition-colors data-[state=hover]:bg-primary data-[state=drag]:bg-primary after:absolute after:inset-x-0 after:-inset-y-1.5 cursor-ns-resize"
-                    />
-                    <SplitterPanel id="bottom" :order="1" :min-size="10" :default-size="30">
-                        <DashboardBottomPanel/>
                     </SplitterPanel>
-                </template>
-            </SplitterGroup>
+                    <template v-if="bottomPresent">
+                        <!-- In the middle of the space the bottom area leaves above its header. -->
+                        <PanelDivider
+                            :open="bottom.open"
+                            axis="y" class="translate-y-1.5"
+                            @pointerdown.capture="emit('resize-start')"
+                            @keydown.capture="emit('resize-start')"
+                        />
+                        <SplitterPanel id="bottom" data-part="bottom" :inert="!bottom.open" :data-open="bottom.open" :order="1" :min-size="10" :default-size="30">
+                            <DashboardBottomPanel/>
+                        </SplitterPanel>
+                    </template>
+                </SplitterGroup>
+            </div>
         </template>
     </UDashboardPanel>
 </template>

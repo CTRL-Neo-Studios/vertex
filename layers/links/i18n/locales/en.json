@@ -1,0 +1,12 @@
+{
+	"plugins": {
+		"links": {
+			"title": "Links",
+			"to": "Links to this note",
+			"toEmpty": "Nothing links here.",
+			"from": "Links from this note",
+			"fromEmpty": "This note links to nothing.",
+			"empty": "No links"
+		}
+	}
+}

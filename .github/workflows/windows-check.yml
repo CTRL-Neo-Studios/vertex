@@ -1,0 +1,11 @@
+name: Windows checks
+on:
+    pull_request:
+    workflow_dispatch:
+permissions:
+    contents: read
+jobs:
+    check:
+        uses: ./.github/workflows/desktop-check.yml
+        with:
+            os: windows-latest

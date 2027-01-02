@@ -3,6 +3,8 @@ import type {SelectItem} from '@nuxt/ui'
 import type {SessionRecoveryMode} from "#shared/types/app/settings";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {updaterClient, type UpdateChannel} from "~/composables/app/useAppUpdater";
+import {onMac} from "~/utils/commands";
+import {vertexInvoke} from "~/utils/vertexInvoke";
 
 definePageMeta({
     layout: 'settings'
@@ -12,10 +14,24 @@ const {t, locales} = useI18n()
 const {config, load, save} = useAppSettings()
 
 onMounted(async () => {
+    void setLogin(null)
     await load()
     hasToken.value = !!(await updaterClient.getToken().catch(() => null))
     await loadChannels()
 })
+
+// The system keeps this one, and can refuse it or change it itself.
+const login = ref<{on: boolean, problem: string | null}>({on: false, problem: null})
+async function setLogin(turn: boolean | null) {
+    login.value = await vertexInvoke('login_item', {turn})
+}
+const loginProblem = computed(() => {
+    const {problem} = login.value
+    if (!problem) return
+    return ['dev', 'moved', 'system'].includes(problem) ? t(`app.settings.general.login.${problem}`) : t('app.settings.general.login.failed', {error: problem})
+})
+// Changed in the system's own settings meanwhile.
+useEventListener(window, 'focus', () => setLogin(null))
 
 const recoveryItems = computed<SelectItem[]>(() => (['none', 'workspaces', 'singlespaces', 'both'] as SessionRecoveryMode[])
     .map(value => ({value, label: t(`app.settings.general.recovery.${value}`)})))
@@ -88,15 +104,22 @@ async function setToken(token: string) {
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.general.title')" v-if="config" global-only>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection :title="t('app.settings.general.startup')">
-                <SettingsRow :label="t('app.settings.general.recovery.label')" :description="t('app.settings.general.recovery.description')">
+                <SettingsRow :label="t('app.settings.general.recovery.label')" :description="t('app.settings.general.recovery.description')" :info="t('app.settings.general.recovery.info')">
                     <USelect
                         :model-value="config.recoverSessions"
+                        :aria-label="t('app.settings.general.recovery.label')"
                         :items="recoveryItems"
                         class="w-52"
                         @update:model-value="setRecovery($event as SessionRecoveryMode)"
                     />
+                </SettingsRow>
+                <SettingsRow :label="t('app.settings.general.keep.label')" :description="t(onMac() ? 'app.settings.general.keep.descriptionMac' : 'app.settings.general.keep.description')" :info="t('app.settings.general.keep.info')">
+                    <USwitch :model-value="config.keepRunning" data-keep-running :aria-label="t('app.settings.general.keep.label')" @update:model-value="save({keepRunning: $event})"/>
+                </SettingsRow>
+                <SettingsRow :label="t('app.settings.general.login.label')" :description="t(config.keepRunning ? 'app.settings.general.login.descriptionKept' : 'app.settings.general.login.description')" :error="loginProblem">
+                    <USwitch :model-value="login.on" data-open-at-login :disabled="login.problem === 'dev' || login.problem === 'moved'" :aria-label="t('app.settings.general.login.label')" @update:model-value="setLogin($event)"/>
                 </SettingsRow>
             </SettingsSection>
 
@@ -104,6 +127,7 @@ async function setToken(token: string) {
                 <SettingsRow :label="t('app.settings.general.language.label')" :description="t('app.settings.general.language.description')">
                     <USelect
                         :model-value="config.language"
+                        :aria-label="t('app.settings.general.language.label')"
                         :items="languageItems"
                         class="w-52"
                         @update:model-value="setLanguage($event as string)"
@@ -119,6 +143,7 @@ async function setToken(token: string) {
                 >
                     <USelect
                         :model-value="config.updateChannel"
+                        :aria-label="t('app.settings.updates.channel.label')"
                         :items="channelItems"
                         :loading="channelsLoading"
                         class="w-52"
@@ -128,14 +153,15 @@ async function setToken(token: string) {
                 <SettingsRow
                     :label="t('app.settings.updates.token.label')"
                     :description="t(hasToken ? 'app.settings.updates.token.saved' : 'app.settings.updates.token.description')"
+                    :info="t('app.settings.updates.token.info')"
                     :error="tokenError"
                 >
-                    <UButton v-if="hasToken" color="neutral" variant="outline" icon="i-lucide-trash-2" @click="setToken('')">
+                    <UButton v-if="hasToken" color="neutral" variant="soft" icon="i-lucide-trash-2" @click="setToken('')">
                         {{ t('app.settings.updates.token.remove') }}
                     </UButton>
                     <UFieldGroup v-else class="w-52">
-                        <UInput v-model="tokenDraft" type="password" class="flex-1" @keydown.enter="setToken(tokenDraft)"/>
-                        <UButton color="neutral" variant="outline" :disabled="!tokenDraft.trim()" @click="setToken(tokenDraft)">
+                        <UInput v-model="tokenDraft" type="password" class="flex-1" :aria-label="t('app.settings.updates.token.label')" @keydown.enter="setToken(tokenDraft)"/>
+                        <UButton color="neutral" variant="soft" :disabled="!tokenDraft.trim()" @click="setToken(tokenDraft)">
                             {{ t('app.settings.updates.token.save') }}
                         </UButton>
                     </UFieldGroup>

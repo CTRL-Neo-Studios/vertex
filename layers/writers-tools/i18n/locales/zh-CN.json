@@ -1,0 +1,16 @@
+{
+	"plugins": {
+		"writers-tools": {
+			"title": "写作工具",
+			"analyzeText": "分析文本",
+			"words": "词",
+			"lines": "行",
+			"paragraphs": "段",
+			"note": "笔记",
+			"count": "{count} 词 | {count} 词",
+			"reading": "阅读约 {count} 分钟",
+			"open": "打开",
+			"askWords": "输入“字数”，或“字数”加笔记名称。"
+		}
+	}
+}

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-login-item"
+description = "Enables the login_item command without any pre-configured scope."
+commands.allow = ["login_item"]
+
+[[permission]]
+identifier = "deny-login-item"
+description = "Denies the login_item command without any pre-configured scope."
+commands.deny = ["login_item"]

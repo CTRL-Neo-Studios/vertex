@@ -1,0 +1,337 @@
+:root {
+    --ui-radius: var(--vertex-radius);
+    --font-sans: var(--vertex-ui-font);
+    --font-mono: var(--vertex-ui-mono);
+    --font-editor: var(--vertex-editor-font);
+    --font-editor-code: var(--vertex-editor-mono);
+    --text-xs: calc(.75 * var(--vertex-ui-size));
+    --text-sm: calc(.875 * var(--vertex-ui-size));
+    --text-base: var(--vertex-ui-size);
+    --ui-primary: var(--vertex-accent);
+    --ui-secondary: var(--vertex-secondary);
+    --ui-success: var(--vertex-success);
+    --ui-info: var(--vertex-info);
+    --ui-warning: var(--vertex-warning);
+    --ui-error: var(--vertex-error);
+    --ui-text-highlighted: var(--vertex-ink);
+    --ui-text: var(--vertex-text);
+    --ui-text-muted: var(--vertex-muted);
+    --ui-bg: var(--vertex-surface);
+    --vertex-code-background: var(--code-background);
+    --vertex-code-normal: var(--code-normal);
+    --vertex-code-comment: var(--code-comment);
+    --vertex-code-keyword: var(--code-keyword);
+    --vertex-code-string: var(--code-string);
+    --vertex-code-function: var(--code-function);
+    --vertex-code-important: var(--code-important);
+    --vertex-code-operator: var(--code-operator);
+    --vertex-code-property: var(--code-property);
+    --vertex-code-punctuation: var(--code-punctuation);
+    --vertex-code-tag: var(--code-tag);
+    --vertex-code-value: var(--code-value);
+    --vertex-ground: color-mix(in oklab, var(--ui-bg) 46%, var(--ui-bg-elevated));
+    --vertex-edge: color-mix(in oklab, var(--ui-text-highlighted) 17%, transparent);
+    --vertex-hint: color-mix(in oklab, var(--ui-text) 84%, var(--ui-bg));
+    --vertex-elevation: 0 2px 8px rgb(0 0 0 / 5%);
+}
+:root:where(.dark) { --vertex-elevation: 0 2px 12px rgb(0 0 0 / 16%); }
+
+/* Package approval uses host colors and fonts, never the package under review. */
+.theme-safety {
+    color-scheme: light;
+    --font-sans: 'Geist', sans-serif;
+    --font-mono: 'Geist Mono', monospace;
+    --text-xs: .75rem;
+    --text-sm: .875rem;
+    --text-base: 1rem;
+    --ui-radius: .25rem;
+    --ui-bg: light-dark(#fff, #18181b);
+    --ui-bg-muted: light-dark(#f4f4f5, #27272a);
+    --ui-bg-elevated: var(--ui-bg-muted);
+    --ui-bg-accented: light-dark(#e4e4e7, #3f3f46);
+    --ui-text-highlighted: light-dark(#18181b, #fafafa);
+    --ui-text: var(--ui-text-highlighted);
+    --ui-text-muted: light-dark(#52525b, #d4d4d8);
+    --ui-text-toned: var(--ui-text-muted);
+    --ui-text-dimmed: var(--ui-text-muted);
+    --ui-border: light-dark(#d4d4d8, #52525b);
+    --ui-border-muted: var(--ui-border);
+    --ui-border-accented: light-dark(#a1a1aa, #71717a);
+    --ui-bg-inverted: var(--ui-text);
+    --ui-text-inverted: var(--ui-bg);
+    --ui-primary: light-dark(#4338ca, #a5b4fc);
+    --ui-error: light-dark(#b91c1c, #fca5a5);
+    color: var(--ui-text);
+    background-color: var(--ui-bg);
+    font-family: var(--font-sans);
+}
+.dark .theme-safety { color-scheme: dark; }
+/* In a layer, so a button or label in it keeps its own size. */
+@layer base {
+    .theme-safety { font-size: 1rem; font-weight: 400; line-height: 1.5; }
+}
+
+[data-part=workspace] {
+    --strip: 0px;
+    /* What lies over the header's ends: macOS's traffic lights, elsewhere `WindowFrame`'s ☰ and window buttons. */
+    --lights: 0px;
+    --controls: 0px;
+    /* Always free in a full row of tabs, to drag the window by. */
+    --spare: 48px;
+    --toggle: 2.25rem;
+    --header-start: calc(var(--lights) + var(--toggle) + 8px);
+    --header-end: 8px;
+    --desk-min: 240px;
+    --side-limit: calc(100vw - 2 * var(--strip) - var(--desk-min));
+    background: var(--ui-bg);
+
+    /* The ground around the page, over the window's own colour, so that it comes and goes by its opacity. A strip has
+       both: a side slides under it. */
+    &::before, & > [data-strip-side]::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: var(--vertex-ground);
+        opacity: 0;
+        transition: opacity var(--vertex-pane-exit) var(--vertex-pane-ease);
+    }
+    &:is([data-left=true], [data-right=true], [data-bottom=true]) {
+        &::before, & > [data-strip-side]::before { opacity: 1; transition-duration: var(--vertex-pane-enter); }
+    }
+    & > [data-strip-side] { position: relative; background: var(--ui-bg); }
+
+    --grip: 40px;
+    &[data-mac=true] { --lights: max(0px, 78px - var(--strip)); }
+    &[data-mac=false] { --lights: max(0px, var(--window-start) - var(--strip)); --controls: max(0px, var(--window-end) - var(--strip)); }
+    &[data-rail] { --spare: 0px; }
+    &[data-strip=true] { --strip: 2.75rem; --toggle: 0px; }
+    &[data-right=false] { --header-end: calc(8px + var(--toggle) + var(--controls) + var(--spare)); --desk-min: calc(240px + var(--toggle) + var(--controls)); }
+    &[data-left=false] { --desk-min: calc(300px + var(--header-start)); }
+    &[data-rail] { --desk-min: 400px; }
+    &[data-left=true][data-right=true] { --side-limit: calc(50vw - var(--strip) - var(--desk-min) / 2); }
+    &:not(:has(> [data-panel-toggle=left])) { --header-start: calc(var(--lights) + 8px); }
+
+    & > [data-panel-toggle] {
+        position: absolute;
+        inset-block-start: calc((var(--ui-header-height) - 2rem) / 2);
+        width: 2rem;
+        height: 2rem;
+        z-index: 30;
+        color: var(--vertex-hint);
+        transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
+        &[aria-expanded=true] { color: var(--ui-text-highlighted); }
+        &[data-panel-toggle=left] { left: calc(var(--lights) + 3px); }
+        &[data-panel-toggle=right] { right: calc(8px + var(--controls)); }
+    }
+    & :is([data-panel-toggle], [data-part=tab] button):focus-visible {
+        outline: 2px solid var(--ui-primary);
+        outline-offset: -2px;
+    }
+
+    /* Closed, one lies outside the window at its full width and takes no room, for as long as it still shows. */
+    & > :is([data-part=left], [data-part=right]) {
+        --side-width: min(var(--width), max(192px, var(--side-limit)));
+        width: var(--side-width);
+        min-width: 0;
+        overflow: clip;
+        & > [data-slot=body], & > [data-slot=header] > * { width: var(--side-width); flex-shrink: 0; }
+    }
+    & > [data-part=left][data-open=false] { margin-left: calc(-1 * var(--side-width)); }
+    & > [data-part=right][data-open=false] { margin-right: calc(-1 * var(--side-width)); }
+    & > [data-part=left] {
+        & > [data-slot=header] > * { padding-left: var(--header-start); }
+        & > [data-slot=header] > * > [data-slot=center] { container-type: inline-size; }
+        & > [data-slot=header] button { padding-inline: 4px; gap: 5px; }
+        @container (width < 6rem) {
+            & [data-workspace-name] { display: none; }
+        }
+    }
+    & > [data-part=right] > [data-slot=header] > * { padding-right: calc(8px + var(--toggle) + var(--controls)); }
+    & [data-part=bottom][data-open=false] { max-height: 0; }
+    & [role=separator][inert] { visibility: hidden; }
+    & [data-part=desk] > [data-slot=body] { background: var(--ui-bg); }
+    /* While the bottom panel shows, the page ends above it and the panel lies on the ground, as the sidebars do. */
+    &[data-bottom] {
+        & [data-part=desk] > [data-slot=body] { background: none; }
+        & [data-part=sheet] { background: var(--ui-bg); }
+    }
+    &:is([data-left=true], [data-right=true], [data-bottom=true]) {
+        & [data-part=desk] { padding: 0 var(--vertex-inset) var(--vertex-inset); }
+        & [data-part=desk] > [data-slot=body], &[data-bottom] [data-part=sheet] {
+            border-radius: var(--vertex-sheet-radius);
+            box-shadow: var(--vertex-elevation);
+        }
+        &[data-bottom] [data-part=desk] > [data-slot=body] { box-shadow: none; }
+    }
+    /* While panels open or close (`usePanelMotion`, which names them). The page has its last size already and slides
+       there over `back`, which draws its surface and where it's cut off; the panels slide over both. */
+    & [data-part=back] {
+        display: none;
+        position: absolute;
+        inset: 0;
+        transform-origin: 0 0;
+        border-radius: var(--vertex-sheet-radius);
+        background: var(--ui-bg);
+        box-shadow: var(--vertex-elevation);
+    }
+    &[data-moving] {
+        & [data-part=back] { display: block; }
+        & [data-part=desk] > [data-slot=body], & [data-part=sheet] {
+            overflow: visible !important;
+            min-height: 0;
+            background: none !important;
+            box-shadow: none !important;
+        }
+        & > :is([data-part=left], [data-part=right]) { z-index: 1; overflow: visible; background: var(--vertex-ground); }
+    }
+    &[data-moving~=bottom] {
+        & [data-part=sheet] { flex: 1 0 100% !important; }
+        & [data-part=bottom] {
+            position: absolute;
+            z-index: 30;
+            inset: auto 0 0;
+            height: var(--reveal-height);
+            max-height: none;
+            background: var(--vertex-ground);
+            &[data-open=false] { transform: translateY(100%); }
+        }
+    }
+    /* Move navigation with tracks, not a second page or a reparented viewer. */
+    & [data-part=desk] {
+        display: grid;
+        grid-template-rows: var(--ui-header-height) minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
+        --rail-size: min(var(--rail-width), max(160px, 100% - 240px));
+        & > [data-slot=body] { grid-row: 2; min-width: 0; }
+        & > [data-window-grip] { right: var(--header-end); width: var(--grip); height: var(--ui-header-height); }
+    }
+    &[data-rail=left] [data-part=desk] { grid-template-columns: var(--rail-size) minmax(0, 1fr); }
+    &[data-rail=right] [data-part=desk] {
+        grid-template-columns: minmax(0, 1fr) var(--rail-size);
+        & [data-part=tabs] { grid-column: 2; }
+    }
+    & [data-part=page], & [data-part=tabs], & [data-part=tab-list] { container-type: inline-size; }
+    & [data-part=tabs] {
+        gap: 4px;
+        align-items: center;
+        min-width: 0;
+        min-height: 0;
+        & [data-part=tabs-menu] { justify-self: start; min-width: 24px; min-height: 24px; }
+        & [data-part=workspace-switcher] { max-width: 100%; }
+        @container (width < 20rem) {
+            & [data-part=workspace-switcher] { padding-inline: 4px; gap: 4px; }
+            &[data-orientation=horizontal] [data-workspace-name] { display: none; }
+        }
+        @container (width < 10.5rem) {
+            & [data-workspace-name] { display: none; }
+        }
+    }
+    & [data-part=tabs][data-orientation=horizontal] {
+        display: flex;
+        padding-right: var(--header-end);
+        & [data-part=workspace-switcher] { max-width: min(10rem, 21vw); }
+        & [data-part=tab-list] { flex: 1; height: 100%; }
+        /* Centred while they fit. */
+        & [data-part=tab-list] > * { margin-inline: auto; }
+        /* Otherwise no wider than all tabs measured before: a lone tab kept the width it was first guessed at. */
+        & [data-part=tab-list] [data-slot=item] { width: max-content; }
+        & [data-close-over=true] [data-part=tab] {
+            &[data-active=true] { --tab-room: 12px; }
+            & > button:first-child { padding-inline: 0; }
+            /* Placed from the tab's end, whatever its column. */
+            & [data-part=tab-close] { position: absolute; grid-column: 1 / -1; inset-inline-end: 3px; margin: 0; }
+            /* The name gives way under the button. */
+            &:not([data-active=true]) [data-part=tab-title] {
+                mask-image: linear-gradient(to right, #000 calc(100% - var(--fade-right)), transparent calc(100% - var(--fade-right) * .28));
+                transition: --fade-right var(--vertex-feedback);
+            }
+            &:not([data-active=true]):is(:hover, :focus-within) [data-part=tab-title] { --fade-right: 28px; }
+        }
+        & [data-part=tab] { max-width: min(100cqw, clamp(8.5rem, 60cqw, 16rem)); }
+    }
+    &[data-left=false] [data-part=tabs][data-orientation=horizontal] { padding-left: var(--header-start); }
+    & [data-part=tabs][data-orientation=vertical] {
+        display: grid;
+        grid-row: 2;
+        padding-inline: 6px;
+        & [data-part=tab-list] { grid-column: 1 / -1; align-self: stretch; }
+        & [data-part=tab] { width: 100%; }
+        & [data-part=tab] > button:first-child { height: auto; min-height: var(--vertex-control-height); padding-block: 4px; }
+    }
+    & [data-part=tab] {
+        grid-template-columns: var(--tab-columns);
+        & > button:first-child {
+            height: var(--vertex-control-height);
+            min-width: 0;
+            padding-inline: 4px;
+            font-size: .8125rem;
+            letter-spacing: -.01em;
+            color: var(--vertex-hint);
+            transition: background-color var(--vertex-feedback), color var(--vertex-feedback);
+        }
+        & [data-part=tab-close] {
+            grid-row: 1;
+            grid-column: var(--tab-close);
+            width: 24px;
+            height: 24px;
+            margin-inline: 4px;
+            transition: opacity var(--vertex-feedback), background-color var(--vertex-feedback), color var(--vertex-feedback);
+        }
+        border-radius: var(--radius-lg);
+        &[data-active=true]::before { background: color-mix(in oklab, var(--ui-primary) 11%, transparent); }
+        &[data-active=true] > button:first-child { color: var(--ui-text-highlighted); font-weight: 600; }
+        /* The dot and the tick grow in. */
+        &:is([data-dirty=true], [data-failed=true]) [data-part=tab-status] { animation: vertex-grow-dot var(--vertex-pane-enter) var(--vertex-pane-ease); }
+        &[data-saved=true]:not([data-dirty=true], [data-failed=true]) [data-part=tab-status] { animation: vertex-grow-tick var(--vertex-pane-enter) var(--vertex-pane-ease); }
+        /* While it's dragged its place stays free: the picture of it is under the pointer. */
+        &[data-lifted=true] { opacity: 0; }
+        &[data-saved=true]:not([data-dirty=true], [data-failed=true]) [data-part=tab-status] {
+            width: 14px;
+            height: 14px;
+            background: var(--ui-primary);
+            mask: var(--vertex-tick) center / contain no-repeat;
+        }
+        &:is([data-dirty=true], [data-failed=true]) [data-part=tab-status] {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            justify-self: center;
+            background: var(--ui-text-highlighted);
+        }
+        &[data-failed=true] [data-part=tab-status] {
+            width: 14px;
+            height: 14px;
+            font: bold 11px/14px sans-serif;
+            text-align: center;
+            color: var(--ui-bg);
+            background: var(--ui-error);
+        }
+    }
+}
+
+@keyframes vertex-grow-dot { from { scale: 0; } }
+@keyframes vertex-grow-tick { from { scale: 0; } }
+
+/* Where a dragged tab can go instead: over a side panel, or along the window's edge while it's closed. */
+[data-tab-dock] {
+    position: absolute;
+    inset-block: 6px;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    padding: 8px;
+    border-radius: 12px;
+    text-align: center;
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--ui-text-highlighted);
+    background: color-mix(in oklab, var(--ui-primary) 12%, var(--vertex-ground));
+    opacity: .92;
+    transition: background-color var(--vertex-feedback);
+    & > * { display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+    &[data-over=true] { background: color-mix(in oklab, var(--ui-primary) 32%, var(--vertex-ground)); opacity: 1; }
+    &[data-tab-dock=left] { left: 6px; }
+    &[data-tab-dock=right] { right: 6px; }
+}
+

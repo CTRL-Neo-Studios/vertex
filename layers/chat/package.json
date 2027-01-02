@@ -1,0 +1,15 @@
+{
+  "name": "@vertex-plugins/chat",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ai-sdk/tool-web-fetch": "^2.0.23",
+    "@ai-sdk/vue": "^4.0.213",
+    "@comark/plugin-katex": "0.11.0",
+    "@comark/plugin-rangi": "0.11.0",
+    "@comark/vue": "0.11.0",
+    "ai": "^7.1.23",
+    "comark": "0.11.0",
+    "just-bash": "^3.6.5"
+  }
+}

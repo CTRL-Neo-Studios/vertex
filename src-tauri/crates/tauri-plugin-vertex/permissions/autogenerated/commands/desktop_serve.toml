@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-desktop-serve"
+description = "Enables the desktop_serve command without any pre-configured scope."
+commands.allow = ["desktop_serve"]
+
+[[permission]]
+identifier = "deny-desktop-serve"
+description = "Denies the desktop_serve command without any pre-configured scope."
+commands.deny = ["desktop_serve"]

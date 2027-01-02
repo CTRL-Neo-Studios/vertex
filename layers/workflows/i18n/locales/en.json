@@ -1,0 +1,917 @@
+{
+  "plugins": {
+    "workflows": {
+      "fileType": "Workflow",
+      "new": "New Workflow",
+      "newCommand": "New Workflow…",
+      "newDescription": "Creates a new workflow in the workspace root.",
+      "palette": {
+        "group": "Run workflow",
+        "run": "Run {name}",
+        "runOn": "On {note}"
+      },
+      "settings": {
+        "maxLoopIterations": "Steps per run",
+        "maxLoopIterationsDescription": "Every step counts each time it runs. A run that goes over stops.",
+        "maxStackDepth": "Blocks inside blocks",
+        "maxStackDepthDescription": "How many times over blocks may use each other.",
+        "wallClockTimeoutMs": "Time limit (ms)",
+        "wallClockTimeoutMsDescription": "A run that takes longer stops. Waiting for your answers doesn’t count. 0 means no limit.",
+        "confirmTrash": "Ask before moving files to the trash",
+        "confirmTrashDescription": "Once per run."
+      },
+      "workflow": {
+        "run": "Run",
+        "dryRun": "Preview",
+        "dryRunHint": "Shows what would change. Touches nothing.",
+        "stop": "Stop",
+        "stepByStep": "Step by step",
+        "runMore": "More ways to run",
+        "undo": "Undo",
+        "undoHint": "Undo what the last run changed",
+        "show": "Show",
+        "hide": "Hide",
+        "close": "Close",
+        "ok": "Done.",
+        "fault": "Stopped at “{step}”.",
+        "faultPlain": "Stopped.",
+        "aborted": "Stopped.",
+        "wouldChange": "Would change",
+        "changed": "Changed",
+        "noChanges": "No changes",
+        "declined": "Not trusted, so nothing ran.",
+        "failed": "The workflow couldn’t run",
+        "undone": "Undid 1 change. | Undid {count} changes.",
+        "undoSkipped": "{count} left as it is: {reasons} | {count} left as they are: {reasons}",
+        "invalid": "This file isn’t a workflow Vertex can open",
+        "invalidDescription": "It stays as it is, and can’t be changed here. Restore it from a backup, or fix it in another editor.",
+        "ops": {
+          "rename": "Rename",
+          "move": "Move",
+          "trash": "Move to the trash",
+          "property": "Set a property",
+          "links": "Keep links right",
+          "text": "Change the text",
+          "tag": "Change tags",
+          "note": "Create a note",
+          "folder": "Create a folder",
+          "copy": "Copy"
+        },
+        "cancelled": "You cancelled it.",
+        "whichNote": "Which note should it run on?",
+        "wouldChangeCount": "Would change nothing. | Would make 1 change. Nothing was touched. | Would make {count} changes. Nothing was touched.",
+        "changedCount": "Nothing changed. | Made 1 change. | Made {count} changes.",
+        "runOnNote": "Run workflow on this note"
+      },
+      "ask": {
+        "cancel": "Cancel",
+        "ok": "OK",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "canvas": {
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fitView": "Fit view",
+        "snapToGrid": "Snap to grid",
+        "minimap": "Overview",
+        "cantConnect": "Can’t connect: {reason}",
+        "categoryVariables": "Variables",
+        "categoryFunctions": "My blocks",
+        "getVariable": "Get {name}",
+        "setVariable": "Set {name}",
+        "entry": "When this block is used",
+        "return": "Finish",
+        "auto": "Work it out",
+        "defaultValue": "{value} (default)",
+        "json": "JSON",
+        "emptyTitle": "Nothing here yet",
+        "emptyHint": "Press Add a step, or right-click for more.",
+        "selected": "{count} selected",
+        "undo": "Undo",
+        "redo": "Redo",
+        "copy": "Copy",
+        "cut": "Cut",
+        "paste": "Paste",
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "selectAll": "Select all",
+        "addNode": "Add a step…",
+        "insertNode": "Insert a step…",
+        "disconnect": "Disconnect",
+        "disconnectAll": "Disconnect all",
+        "resetValue": "Reset value",
+        "goToDefinition": "Go to definition",
+        "findReferences": "Find references",
+        "noReferences": "No references",
+        "referenceIn": "{graph} › {node}",
+        "main": "Workflow",
+        "makeBlock": "Make a block",
+        "group": "Group",
+        "addComment": "Add comment",
+        "commentPlaceholder": "Write a note…",
+        "color": "Color",
+        "rename": "Rename",
+        "newVariable": "New variable",
+        "variableName": "variable {n}",
+        "newBlock": "New block",
+        "blockName": "block {n}",
+        "open": "Open",
+        "name": "Name",
+        "type": "Kind",
+        "defaultLabel": "Starts as",
+        "execBlock": "Used as a step",
+        "exits": "Ways out",
+        "addPort": "Add",
+        "remove": "Remove",
+        "usedBy": "Used by 1 step; deleting removes it too. | Used by {count} steps; deleting removes them too.",
+        "deleteAnyway": "Delete anyway",
+        "returnVia": "Finish · {exit}",
+        "pausedBefore": "Next: {node}",
+        "pause": "Pause",
+        "step": "Do it",
+        "resume": "Continue",
+        "arrange": "Arrange",
+        "alignLeft": "Align left edges",
+        "alignCenter": "Align centers",
+        "alignRight": "Align right edges",
+        "alignTop": "Align top edges",
+        "alignMiddle": "Align middles",
+        "alignBottom": "Align bottom edges",
+        "distributeHorizontally": "Space evenly across",
+        "distributeVertically": "Space evenly down",
+        "inputs": "Takes",
+        "outputs": "Gives back",
+        "steps": "Steps",
+        "canvas": "Canvas",
+        "addStep": "Add a step",
+        "addStepHere": "Add a step here",
+        "nothingHere": "Nothing yet. Add a step",
+        "whatNext": "What should happen next?",
+        "noStepMatches": "No step matches.",
+        "newThing": "Make your own",
+        "moveStep": "Drag to move",
+        "deleteStep": "Delete",
+        "moreActions": "More",
+        "gives": "gives {names}",
+        "insertValue": "Insert a value",
+        "whichValue": "Which value?",
+        "noValueFits": "Nothing here fits.",
+        "takeOut": "Take it out",
+        "fromSteps": "From the workflow",
+        "always": "Always the same",
+        "fromBefore": "From earlier steps",
+        "doMore": "Do more with it",
+        "addField": "Add a field",
+        "removeField": "Remove the last field",
+        "setTo": "Set {variable} to {value}",
+        "finish": "Finish",
+        "yes": "Yes",
+        "no": "No",
+        "aText": "Text",
+        "aNumber": "Number",
+        "yesOrNo": "Yes or no",
+        "aDictionary": "Dictionary",
+        "anything": "Anything",
+        "listOf": "List of {type}",
+        "times": "once | {count} times",
+        "loose": "Not connected, so it doesn’t run: {names}",
+        "onlyCanvas": {
+          "join": "This workflow shows on the canvas only: a wire leaves a branch and joins the steps after it.",
+          "cycle": "This workflow shows on the canvas only: its steps go round in a circle.",
+          "unknown": "This workflow shows on the canvas only: one of its steps isn’t known here. A plugin that adds it may be off.",
+          "deep": "This workflow shows on the canvas only: its steps are nested too deep for a page."
+        },
+        "showOnCanvas": "Show on the canvas",
+        "tidyUp": "Tidy up",
+        "needs": "Fill in “{input}” first.",
+        "doesNotFit": "What’s in “{input}” doesn’t fit there.",
+        "wrongKind": "This gives “{from}”, but “{to}” is needed here.",
+        "mixedKinds": "These values are of different kinds and don’t go together.",
+        "orderOrValue": "An arrow sets the order; it can’t carry a value.",
+        "kindOf": "Kind of “{input}”",
+        "circle": "These go round in a circle.",
+        "unknownStep": "This step isn’t known here. A plugin that adds it may be off.",
+        "newer": "This was made with a newer version.",
+        "gone": "What this used no longer exists.",
+        "blockShape": "A block needs one start, and a Finish.",
+        "broken": "Something here doesn’t fit together.",
+        "missingLater": "“{result}” comes later than this step.",
+        "missingNever": "“{result}” comes from a step that doesn’t run.",
+        "tooLong": "It was stopped: it ran more steps than your settings allow.",
+        "tooDeep": "It was stopped: blocks call each other more times over than your settings allow.",
+        "notYet": "A value it uses wasn’t there yet.",
+        "noFinish": "A block ended without reaching a Finish."
+      },
+      "data": {
+        "addItem": "Type, then Enter",
+        "list": "1 item | {count} items",
+        "dictionary": "1 entry | {count} entries"
+      },
+      "language": {
+        "categories": {
+          "std": {
+            "control": "Decide & repeat",
+            "operators": "Compare & calculate",
+            "text": "Text",
+            "lists": "Lists",
+            "dictionaries": "Dictionaries"
+          },
+          "vertex": {
+            "events": "Start",
+            "notes": "Notes",
+            "files": "Files & folders",
+            "properties": "Properties",
+            "tags": "Tags & links",
+            "ask": "Ask & tell"
+          }
+        },
+        "types": {
+          "vertex": {
+            "Entry": "File or folder",
+            "File": "File",
+            "Note": "Note",
+            "Folder": "Folder"
+          }
+        },
+        "capabilities": {
+          "index": {
+            "label": "Read your files",
+            "description": "Find notes and files, and read their text, properties and links."
+          },
+          "fs": {
+            "label": "Change files",
+            "description": "Create, rename, move, copy, trash and edit notes. Every change can be undone."
+          },
+          "ui": {
+            "label": "Ask you",
+            "description": "Ask questions, show messages and open notes."
+          }
+        },
+        "nodes": {
+          "std": {
+            "if": {
+              "label": "If {condition}",
+              "description": "Does the steps in it when this is so, else the ones under Otherwise.",
+              "ports": {
+                "condition": "condition",
+                "then": "Then",
+                "else": "Otherwise",
+                "done": "after that"
+              }
+            },
+            "forEach": {
+              "label": "For each item in {list}",
+              "description": "Does the steps in it once for every item of a list.",
+              "ports": {
+                "list": "list",
+                "item": "item",
+                "index": "position",
+                "body": "each item",
+                "done": "after that"
+              }
+            },
+            "sequence": {
+              "label": "One after another",
+              "description": "Does each way out in order."
+            },
+            "try": {
+              "label": "Try",
+              "description": "When a step in it fails, does the ones under “If it fails” instead of stopping, and goes on.",
+              "ports": {
+                "error": "what went wrong",
+                "body": "Try",
+                "catch": "If it fails",
+                "done": "after that"
+              }
+            },
+            "equals": {
+              "label": "{a} = {b}",
+              "description": "Leave a side empty to ask whether there’s nothing, like a property a note doesn’t have.",
+              "ports": {
+                "a": "this",
+                "b": "that",
+                "result": "result"
+              }
+            },
+            "not": {
+              "label": "not {value}",
+              "ports": {
+                "value": "condition",
+                "result": "result"
+              }
+            },
+            "and": {
+              "label": "{a} and {b}",
+              "ports": {
+                "a": "this",
+                "b": "that",
+                "result": "result"
+              }
+            },
+            "or": {
+              "label": "{a} or {b}",
+              "ports": {
+                "a": "this",
+                "b": "that",
+                "result": "result"
+              }
+            },
+            "add": {
+              "label": "{a} + {b}",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "subtract": {
+              "label": "{a} − {b}",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "multiply": {
+              "label": "{a} × {b}",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "divide": {
+              "label": "{a} ÷ {b}",
+              "description": "Dividing by 0 stops the run.",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "remainder": {
+              "label": "Remainder of {a} ÷ {b}",
+              "description": "What’s left over after dividing. Dividing by 0 stops the run.",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "round": {
+              "label": "{value} rounded",
+              "description": "The nearest whole number.",
+              "ports": {
+                "value": "number",
+                "result": "result"
+              }
+            },
+            "lessThan": {
+              "label": "{a} < {b}",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "greaterThan": {
+              "label": "{a} > {b}",
+              "ports": {
+                "a": "number",
+                "b": "number",
+                "result": "result"
+              }
+            },
+            "now": {
+              "label": "Now",
+              "description": "The date and time the run first asked; the same everywhere in a run.",
+              "ports": {
+                "date": "date"
+              }
+            },
+            "formatDate": {
+              "label": "{date} written as {pattern}",
+              "description": "In your own time zone. YYYY, MM, DD, HH, mm and ss stand for the parts of the date.",
+              "ports": {
+                "date": "date",
+                "pattern": "pattern",
+                "text": "date as text"
+              }
+            },
+            "concat": {
+              "label": "Join",
+              "description": "Puts pieces of text together.",
+              "ports": {
+                "out": "text"
+              }
+            },
+            "textContains": {
+              "label": "{text} contains {search}",
+              "description": "Capital and small letters count as the same.",
+              "ports": {
+                "text": "text",
+                "search": "text",
+                "result": "result"
+              }
+            },
+            "replace": {
+              "label": "{text} with {search} replaced by {replacement}",
+              "description": "Every place it’s in. Capital and small letters count as different.",
+              "ports": {
+                "search": "text",
+                "replacement": "new text",
+                "text": "text"
+              }
+            },
+            "split": {
+              "label": "{text} split at {separator}",
+              "description": "A list of the pieces.",
+              "ports": {
+                "text": "text",
+                "separator": "separator",
+                "parts": "pieces"
+              }
+            },
+            "trim": {
+              "label": "{text} without spaces around it",
+              "ports": {
+                "text": "text"
+              }
+            },
+            "upperCase": {
+              "label": "{text} in capitals",
+              "ports": {
+                "text": "text"
+              }
+            },
+            "lowerCase": {
+              "label": "{text} in small letters",
+              "ports": {
+                "text": "text"
+              }
+            },
+            "letterOf": {
+              "label": "Letter {index} of {text}",
+              "description": "The first letter is 0. Asking for one that isn’t there stops the run.",
+              "ports": {
+                "index": "number",
+                "text": "text",
+                "letter": "letter"
+              }
+            },
+            "length": {
+              "label": "Count of {list}",
+              "description": "How many items a list has.",
+              "ports": {
+                "list": "list",
+                "length": "count"
+              }
+            },
+            "append": {
+              "label": "{list} with {item} added",
+              "description": "A new list, with the item at the end.",
+              "ports": {
+                "list": "list",
+                "item": "item"
+              }
+            },
+            "flatten": {
+              "label": "All items of {list}",
+              "description": "Makes one list out of a list of lists.",
+              "ports": {
+                "list": "lists"
+              }
+            },
+            "first": {
+              "label": "First of {list}",
+              "description": "An empty list stops the run.",
+              "ports": {
+                "list": "list",
+                "item": "item"
+              }
+            },
+            "last": {
+              "label": "Last of {list}",
+              "description": "An empty list stops the run.",
+              "ports": {
+                "list": "list",
+                "item": "item"
+              }
+            },
+            "itemAt": {
+              "label": "Item {index} of {list}",
+              "description": "The first item is 0. Asking for one that isn’t there stops the run.",
+              "ports": {
+                "index": "number",
+                "list": "list",
+                "item": "item"
+              }
+            },
+            "sort": {
+              "label": "{list} in order",
+              "description": "Numbers from small to large, then text from A to Z.",
+              "ports": {
+                "list": "list",
+                "descending": "the other way round"
+              }
+            },
+            "unique": {
+              "label": "{list} without repeats",
+              "description": "Keeps the first of each.",
+              "ports": {
+                "list": "list"
+              }
+            },
+            "listContains": {
+              "label": "{list} contains {item}",
+              "ports": {
+                "list": "list",
+                "item": "item",
+                "result": "result"
+              }
+            },
+            "filter": {
+              "label": "Keep the items of {list} where {keep}",
+              "description": "A new list with only the items for which the condition is so.",
+              "ports": {
+                "list": "list",
+                "keep": "condition",
+                "item": "item",
+                "index": "position"
+              }
+            },
+            "map": {
+              "label": "Turn each item of {list} into {value}",
+              "description": "A new list, with something made from every item.",
+              "ports": {
+                "list": "list",
+                "value": "something else",
+                "item": "item",
+                "index": "position"
+              }
+            },
+            "dictGet": {
+              "label": "Look up {key} in {dict}",
+              "description": "Goes one way when the name is there, another when it isn’t.",
+              "ports": {
+                "dict": "dictionary",
+                "key": "name",
+                "value": "value",
+                "found": "If it’s there",
+                "missing": "If it isn’t"
+              }
+            },
+            "dictSet": {
+              "label": "{dict} with {key} set to {value}",
+              "description": "A new dictionary; the old one stays as it is.",
+              "ports": {
+                "dict": "dictionary",
+                "key": "name",
+                "value": "value"
+              }
+            },
+            "dictKeys": {
+              "label": "Names in {dict}",
+              "ports": {
+                "dict": "dictionary",
+                "keys": "names"
+              }
+            }
+          },
+          "vertex": {
+            "onManual": {
+              "label": "When you run it",
+              "description": "Starts when you press Run."
+            },
+            "currentNote": {
+              "label": "Current note",
+              "description": "The note you run it on. When there’s none, it asks which.",
+              "ports": {
+                "note": "current note"
+              }
+            },
+            "createNote": {
+              "label": "Create a note named {name} in {folder}",
+              "description": "It can start with the text of a template. A name that’s taken stops the run.",
+              "ports": {
+                "name": "name",
+                "folder": "folder",
+                "template": "template",
+                "note": "new note"
+              }
+            },
+            "readText": {
+              "label": "Text of {file}",
+              "description": "All of it, properties included.",
+              "ports": {
+                "file": "file",
+                "text": "text"
+              }
+            },
+            "writeText": {
+              "label": "Replace the text of {file} with {text}",
+              "description": "All of it, properties included.",
+              "ports": {
+                "text": "text",
+                "file": "file"
+              }
+            },
+            "appendText": {
+              "label": "Add {text} to the end of {file}",
+              "description": "On a new line.",
+              "ports": {
+                "text": "text",
+                "file": "file"
+              }
+            },
+            "asNote": {
+              "label": "If {file} is a note",
+              "description": "Steps in it can use the file as a note.",
+              "ports": {
+                "file": "file",
+                "note": "note",
+                "ok": "Then",
+                "fail": "Otherwise"
+              }
+            },
+            "open": {
+              "label": "Open {file}",
+              "description": "In a tab. A preview doesn’t open it.",
+              "ports": {
+                "file": "file"
+              }
+            },
+            "listFolder": {
+              "label": "Files in {folder}",
+              "description": "What a folder has in it, by name. You can ask for folders too, or only for some kinds, tags or names.",
+              "ports": {
+                "folder": "folder",
+                "recursive": "in subfolders too",
+                "files": "files",
+                "folders": "folders",
+                "extensions": "of kind",
+                "tag": "tagged",
+                "pattern": "named",
+                "entries": "files"
+              }
+            },
+            "find": {
+              "label": "Files named {pattern}",
+              "description": "Anywhere in the workspace. * stands for anything: *.pdf, Projects/**/*.md.",
+              "ports": {
+                "pattern": "name",
+                "entries": "files"
+              }
+            },
+            "fileName": {
+              "label": "Name of {file}",
+              "description": "Without its folder and ending.",
+              "ports": {
+                "file": "file",
+                "name": "name"
+              }
+            },
+            "fileInfo": {
+              "label": "Details of {file}",
+              "description": "Its full name, ending, folder, size in bytes, and when it was made and last changed.",
+              "ports": {
+                "file": "file",
+                "name": "full name",
+                "extension": "ending",
+                "folder": "folder",
+                "size": "size",
+                "created": "date made",
+                "modified": "date changed"
+              }
+            },
+            "rename": {
+              "label": "Rename {file} to {newName}",
+              "description": "Links to it are kept right. Without an ending in the new name, the old one stays.",
+              "ports": {
+                "file": "file",
+                "newName": "new name"
+              }
+            },
+            "move": {
+              "label": "Move {file} to {folder}",
+              "description": "Links to it are kept right.",
+              "ports": {
+                "file": "file",
+                "folder": "folder"
+              }
+            },
+            "copy": {
+              "label": "Copy {file} to {folder}",
+              "description": "A folder is copied with all that’s in it. A name that’s taken there stops the run.",
+              "ports": {
+                "file": "file",
+                "folder": "folder",
+                "copy": "copy"
+              }
+            },
+            "createFolder": {
+              "label": "Create a folder named {name} in {folder}",
+              "description": "A name that’s taken stops the run.",
+              "ports": {
+                "name": "name",
+                "folder": "folder"
+              }
+            },
+            "trash": {
+              "label": "Move {file} to the trash",
+              "description": "Asks you first, once per run. It can be brought back.",
+              "ports": {
+                "file": "file"
+              }
+            },
+            "getProperty": {
+              "label": "{key} of {file}",
+              "description": "A property of a note; empty when the note doesn’t have it.",
+              "ports": {
+                "file": "note",
+                "key": "property",
+                "value": "value"
+              }
+            },
+            "setProperty": {
+              "label": "Set {key} of {file} to {value}",
+              "description": "A property of a note, added when it isn’t there yet.",
+              "ports": {
+                "file": "note",
+                "key": "property",
+                "value": "value"
+              }
+            },
+            "queryByTag": {
+              "label": "Notes tagged {tag}",
+              "description": "Every note with this tag, or with one under it.",
+              "ports": {
+                "tag": "tag",
+                "files": "notes"
+              }
+            },
+            "addTag": {
+              "label": "Add the tag {tag} to {note}",
+              "description": "Unless the note has it already.",
+              "ports": {
+                "tag": "tag",
+                "note": "note"
+              }
+            },
+            "removeTag": {
+              "label": "Remove the tag {tag} from {note}",
+              "description": "Tags under it stay.",
+              "ports": {
+                "tag": "tag",
+                "note": "note"
+              }
+            },
+            "linksFrom": {
+              "label": "Links in {file}",
+              "description": "The files it links to. Links to files that don’t exist are left out.",
+              "ports": {
+                "file": "file",
+                "files": "links in it"
+              }
+            },
+            "linksTo": {
+              "label": "Links to {file}",
+              "description": "The files that link to it.",
+              "ports": {
+                "file": "file",
+                "files": "links to it"
+              }
+            },
+            "askText": {
+              "label": "Ask {question}",
+              "description": "Waits for an answer you type. Cancelling stops the run.",
+              "ports": {
+                "question": "question",
+                "initial": "suggested answer",
+                "answer": "answer"
+              }
+            },
+            "askNumber": {
+              "label": "Ask for a number: {question}",
+              "description": "Waits for a number you type. Cancelling stops the run.",
+              "ports": {
+                "question": "question",
+                "initial": "suggested answer",
+                "answer": "answer"
+              }
+            },
+            "askChoice": {
+              "label": "Ask {question} with the choices {choices}",
+              "description": "Waits for one of the choices. Cancelling stops the run.",
+              "ports": {
+                "question": "question",
+                "choices": "choices",
+                "answer": "answer"
+              }
+            },
+            "askYesNo": {
+              "label": "Ask yes or no: {question}",
+              "description": "Goes one way or the other by your answer. Cancelling stops the run.",
+              "ports": {
+                "question": "question",
+                "yes": "Yes",
+                "no": "No"
+              }
+            },
+            "form": {
+              "label": "Fill in a form: {title}",
+              "description": "Asks for several answers at once. They’re kept by the names of the fields.",
+              "ports": {
+                "title": "title",
+                "answers": "answers"
+              }
+            },
+            "pickFile": {
+              "label": "Ask for a file",
+              "description": "You choose it from the workspace. Cancelling stops the run.",
+              "ports": {
+                "prompt": "saying",
+                "extensions": "of kind",
+                "file": "file"
+              }
+            },
+            "pickFiles": {
+              "label": "Ask for files",
+              "description": "You choose one or more from the workspace. Cancelling stops the run.",
+              "ports": {
+                "prompt": "saying",
+                "extensions": "of kind",
+                "files": "files"
+              }
+            },
+            "pickFolder": {
+              "label": "Ask for a folder",
+              "description": "You choose it from the workspace. Cancelling stops the run.",
+              "ports": {
+                "prompt": "saying",
+                "folder": "folder"
+              }
+            },
+            "pickFolders": {
+              "label": "Ask for folders",
+              "description": "You choose one or more from the workspace. Cancelling stops the run.",
+              "ports": {
+                "prompt": "saying",
+                "folders": "folders"
+              }
+            },
+            "showMessage": {
+              "label": "Show {message}",
+              "description": "Shows a message and goes on.",
+              "ports": {
+                "message": "message"
+              }
+            }
+          }
+        }
+      },
+      "trash": {
+        "title": "Move files to the trash?",
+        "description": "“{name}” is about to move files to the trash of this workspace. You can undo it after the run.",
+        "cancel": "Stop the run",
+        "confirm": "Move to trash"
+      },
+      "trust": {
+        "title": "Run “{name}” for the first time?",
+        "description": "Workflows can change your files. See what this one can do. It runs only after you trust it.",
+        "capabilities": "It can",
+        "nothing": "Nothing with your files",
+        "plan": "It would change",
+        "dryRunFault": "The preview stopped early: {message}",
+        "cancel": "Cancel",
+        "trust": "Trust this file and run",
+        "noPlan": "It asks you questions as it runs, so its changes can’t be shown here. Press Preview to see them first.",
+        "trustWorkspace": "Trust this whole workspace",
+        "more": "More ways to trust",
+        "trustFolder": "Trust folder “{name}”",
+        "trustFolderNested": "Trust “{name}” and its subfolders"
+      },
+      "problems": {
+        "gone": "“{name}” isn’t there.",
+        "taken": "“{name}” exists already.",
+        "fileName": "“{name}” can’t be the name of a file.",
+        "isFolder": "“{name}” is a folder.",
+        "notNote": "“{name}” isn’t a note.",
+        "notFolder": "“{name}” isn’t a folder.",
+        "inside": "“{name}” can’t go into itself.",
+        "findWhat": "It needs a name to look for.",
+        "trash": "You didn’t let it move files to the trash.",
+        "noChoices": "There’s nothing to choose from.",
+        "zero": "It can’t divide by 0.",
+        "date": "“{name}” isn’t a date it can read.",
+        "index": "There’s no number {name} in it.",
+        "empty": "It’s empty.",
+        "edited": "changed since the run",
+        "before": "a later change to it was left",
+        "outside": "“{name}” isn’t a place in this workspace.",
+        "properties": "The note’s properties can’t be read as they are. Fix them in the note first."
+      }
+    }
+  }
+}
