@@ -1,6 +1,6 @@
 # UX17: Workflows you can read
 
-Written 1 Jan 2027. **Status: agreed and [built](#7-results-and-limits-1-jan-2027); waits for your eye, and for `@type32/workflows` 0.2.0.** Follows [the redesign](UI%20Redesign%20Plan.md) and its [rules](UI%20Redesign%20Plan.md#2-the-rules), and the
+Written 1 Jan 2027. **Status: agreed and [built](#7-results-and-limits-1-jan-2027); waits for your eye.** Follows [the redesign](UI%20Redesign%20Plan.md) and its [rules](UI%20Redesign%20Plan.md#2-the-rules), and the
 [Node Engine Spec](Node%20Engine%20Spec.md), whose engine and file format stay as they are.
 
 **A workflow opens as a page of plain sentences that you write like a note. The canvas with its wires stays, one click away, and gets quieter.**
@@ -129,7 +129,7 @@ All five parts are built. Pictures from the real app, in a scratch workspace:
 [Step by step](assets/workflows/built-stepping.webp) · [A step that fails](assets/workflows/built-fault.webp) · [Chinese](assets/workflows/built-chinese.webp) ·
 by day, [steps](assets/workflows/built-day.webp) and [canvas](assets/workflows/built-canvas-day.webp).
 
-**Checked in the app** (`UX_LOCAL="../workflows" node scripts/ux1/run.mjs --record --workflows`): your workflow built from nothing by keyboard alone; a loop with a question, both ways,
+**Checked in the app** (`node scripts/ux1/run.mjs --record --workflows`): your workflow built from nothing by keyboard alone; a loop with a question, both ways,
 with nothing cut off at 900 × 600 and not a byte written by looking; Preview leaves every file as it was; a run asks first, makes the same 5 changes, and Undo puts every file back;
 a run stopped halfway says "Made 1 change" and undoes it; a step that fails says why on the step and below, in English and Chinese, without codes. Every icon shows.
 
@@ -152,4 +152,4 @@ A letter typed among 150 steps shows within 50 ms; a card among 200 moves in 20 
 - A property can't be compared as a number ("rating > 3"): it may be text. That was so before, too.
 - The Chinese sentences are mine. Someone who reads it daily should.
 
-**You need to** publish `@type32/workflows` 0.2.0, then `bun install` here. Until then Vertex can't open a `.workflow` file, as its viewer uses the new version.
+`@type32/workflows` 0.2.0 is published and installed, and the tour above passes with it.
