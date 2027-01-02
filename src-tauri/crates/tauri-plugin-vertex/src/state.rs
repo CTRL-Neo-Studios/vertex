@@ -30,6 +30,9 @@ pub const EVENT_FLUSH_DONE: &str = "vertex://flush-done";
 const SESSIONS_ROOT: &str = "data";
 const SESSIONS_LIST: &str = "openedSessions";
 const SETTINGS_ROOT: &str = "settings";
+/// The settings as a version before 1.0 left them, beside [`SETTINGS_FILE`]: going back to one, it would put its
+/// defaults over what the plugins have now. To be put back by hand.
+const OLD_SETTINGS_FILE: &str = "settings.before-1.0.json";
 
 #[derive(Default)]
 pub struct AppState {
@@ -84,8 +87,30 @@ fn read_json(path: &Path) -> Result<Option<Value>, String> {
 
 fn load_settings(path: &Path) -> Result<Value, String> {
     let Some(mut stored) = read_json(path)? else { return Ok(Value::Null) };
-    stored.get_mut(SETTINGS_ROOT).filter(|s| s.is_object()).map(Value::take)
-        .ok_or_else(|| format!("{path:?}: expected a settings object"))
+    let copy = path.with_file_name(OLD_SETTINGS_FILE);
+    // The first copy stays: a later one may be what the old version made of them.
+    if stored.get(SETTINGS_ROOT).is_some_and(|s| s.is_object() && s.get("plugins").is_none()) && !copy.exists() {
+        if let Err(e) = write_atomic(&copy, &stored) {
+            eprintln!("[settings] couldn't keep a copy of the old ones: {e}");
+        }
+    }
+    let mut settings = stored.get_mut(SETTINGS_ROOT).filter(|s| s.is_object()).map(Value::take)
+        .ok_or_else(|| format!("{path:?}: expected a settings object"))?;
+    move_legacy(&mut settings)?;
+    Ok(settings)
+}
+
+/// Settings from before AI and git were plugins, at the places Rust reads them; the frontend's `LEGACY_PATHS` moves the
+/// rest. The file follows with the next save: until then AI would know no provider, and that save would be refused for
+/// choosing git's program anew ([`check_programs`]).
+fn move_legacy(settings: &mut Value) -> Result<(), String> {
+    for (from, plugin) in [("aiConfig", "ai"), ("gitConfig", "git")] {
+        let Some(value) = settings.as_object_mut().and_then(|s| s.remove(from)) else { continue };
+        if settings.pointer(&format!("/plugins/config/{plugin}")).is_none() {
+            set_setting_path(settings, &format!("plugins.config.{plugin}"), value)?;
+        }
+    }
+    Ok(())
 }
 
 fn load_sessions(path: &Path) -> Result<Vec<Value>, String> {
@@ -1525,6 +1550,44 @@ mod tests {
         assert!(mark_session_window(&mut list, "a", true, 9));
         assert_eq!(list[0], json!({"uuid": "a", "open": true, "lastOpened": 9}));
         assert!(!mark_session_window(&mut list, "b", true, 9));
+    }
+
+    #[test]
+    fn settings_from_before_ai_and_git_were_plugins_are_read_at_their_new_places() {
+        let mut old = json!({"language": "en", "aiConfig": {"providers": [{"id": "a"}]}, "gitConfig": {"path": "/opt/git"}});
+        move_legacy(&mut old).unwrap();
+        assert_eq!(old, json!({"language": "en", "plugins": {"config": {"ai": {"providers": [{"id": "a"}]}, "git": {"path": "/opt/git"}}}}));
+        let mut both = json!({"gitConfig": {"path": "/old"}, "plugins": {"config": {"git": {"path": "/new"}}}});
+        move_legacy(&mut both).unwrap();
+        assert_eq!(both, json!({"plugins": {"config": {"git": {"path": "/new"}}}}));
+    }
+
+    #[test]
+    fn the_first_settings_from_before_1_0_are_kept_as_they_were() {
+        with_store(|dir| {
+            let (settings, copy) = (dir.join(SETTINGS_FILE), dir.join(OLD_SETTINGS_FILE));
+            write_atomic(&settings, &json!({"settings": {"language": "en", "plugins": {}}})).unwrap();
+            load_settings(&settings).unwrap();
+            assert!(!copy.exists());
+
+            let old = json!({"settings": {"language": "en", "gitConfig": {"path": "/opt/git"}}});
+            write_atomic(&settings, &old).unwrap();
+            load_settings(&settings).unwrap();
+            assert_eq!(read_json(&copy).unwrap(), Some(old.clone()));
+
+            // Back on the old version, which wrote its defaults, and updated again.
+            write_atomic(&settings, &json!({"settings": {"language": "en", "gitConfig": {"path": ""}}})).unwrap();
+            load_settings(&settings).unwrap();
+            assert_eq!(read_json(&copy).unwrap(), Some(old));
+
+            // Failing to keep a copy is no reason not to start.
+            #[cfg(unix)]
+            {
+                std::fs::remove_file(&copy).unwrap();
+                std::os::unix::fs::symlink(dir.join("nowhere"), &copy).unwrap();
+                assert_eq!(load_settings(&settings).unwrap(), json!({"language": "en", "plugins": {"config": {"git": {"path": ""}}}}));
+            }
+        });
     }
 
     #[test]

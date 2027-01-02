@@ -557,6 +557,36 @@ WebKitGTK). Linux reported one unused media method, `Ring::push`. No link, nativ
 on either target. Before claiming parity, run the native jobs and repeat the installed-bundle, permission-change,
 upgrade, rollback and tab-restoration checks on both systems. The automated desktop runner is macOS-only.
 
+### Upgrading from the public beta (1 Jan 2027)
+
+0.2.0-beta.6 (`origin/main`) and the working tree were built and run one after the other on macOS with the same data, under
+an app name, home folder and keychain of their own. First made-up data with every setting changed, then copies of the
+user's own app data, his workspaces and single files.
+
+**Carried over:** open windows and tabs, recents and pins, chats (also the password-protected ones in a workspace), API
+keys, trust, every setting of User and of a workspace, a workflow, which ran. So does data from before the beta (absolute
+paths, `openLastOpenedWindows`, `trustedWorkspaces`). 20 of his recents opened. Opening changed no file in any workspace.
+
+**Found and fixed**
+
+| What happened after the upgrade | Cause |
+| --- | --- |
+| Chat answered "unknown AI provider" until any setting was changed | Rust reads AI's providers at their new place. Since `0c4726e` the file only moves there with the next save |
+| With a git program of one's own, no setting could be saved, and Settings didn't say so | The save looked like choosing that program anew, which needs the file dialog |
+| `.cm-content { font-size: … }` in someone's own CSS did nothing | Vertex's rule for the note's text weighed more. It has no weight now |
+| After a restart, a chat's tab was called "Untitled" and stood out of view | Its name didn't wait for the session. The strip scrolled before the theme's font had made the tabs wider |
+
+The first two are one fix, `move_legacy` in `state.rs`. The last has nothing to do with upgrading.
+
+**Going back to the beta resets settings.** Once the new version has saved any, the beta finds AI, git, canvas, file tree and
+workflow settings missing and writes its defaults over them. Notes, chats, keys, theme and trust stay. So the first start
+after updating keeps the old settings as `settings.before-1.0.json`, beside `settings.json`, and never replaces that copy. To
+go back with them: quit Vertex, install the beta, and before starting it put the copy in `settings.json`'s place. In a
+workspace used on both versions, the beta ignores the settings the new one has moved.
+
+**Not checked:** Windows and Linux, the signed app replacing itself through the updater, the real keychain, a sidebar's
+width (the beta forgets it at every quit).
+
 ## R8: Runtime inspection and plugin authoring
 
 Expose a read-only inventory from the actual contracts: active services, providers, consumers, lifetimes, events,

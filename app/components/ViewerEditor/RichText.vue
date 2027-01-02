@@ -331,18 +331,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 
 .markdown-editor[data-properties-open=false] :deep(.cm-properties-widget:not(:focus-within)) { display: none; }
 .markdown-editor { --metadata-label-width: clamp(5rem, 16cqw, 8rem); }
-.markdown-editor :deep(.cm-content:not(.cm-content .cm-content)) {
+.markdown-editor :deep(.cm-properties [data-slot=root]:not(:focus-within, :hover)) { box-shadow: none; }
+.markdown-editor :deep(.cm-property-key input), .markdown-editor :deep(.cm-properties-actions button) { color: var(--vertex-hint); }
+</style>
+
+<style>
+/* `:where`: with no weight of its own, so that `.cm-content` in someone's own CSS counts. */
+:where(.markdown-editor .cm-content:not(.cm-content .cm-content)) {
     color: var(--ui-text-highlighted);
     font-size: var(--vertex-editor-size);
     line-height: var(--vertex-leading);
     font-weight: 400;
     letter-spacing: -.008em;
 }
-.markdown-editor :deep(.cm-properties [data-slot=root]:not(:focus-within, :hover)) { box-shadow: none; }
-.markdown-editor :deep(.cm-property-key input), .markdown-editor :deep(.cm-properties-actions button) { color: var(--vertex-hint); }
-</style>
-
-<style>
 /* Reka portals these outside the sheet. */
 body:has(.markdown-editor[data-composing=true]) [data-reka-popper-content-wrapper]:has(.cm-slash-menu, .cm-link-suggest, .cm-selection-toolbar) {
     visibility: hidden;
