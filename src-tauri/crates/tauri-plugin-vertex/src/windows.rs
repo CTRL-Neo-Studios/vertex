@@ -5,19 +5,59 @@
 //! plugin's windows closing with their session window.
 
 use crate::api::SESSION_WINDOW_PREFIX;
+use crate::desktop::DESKTOP_WINDOW;
 use crate::grants::OwnWindow;
 use crate::state::AppState;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, Runtime, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Webview, WebviewUrl, WebviewWindowBuilder};
 
 /// A plugin's own windows are labelled `plugin:{plugin}:{window id}:{session uuid}`: one per id and session window.
 pub const PLUGIN_WINDOW_PREFIX: &str = "plugin:";
-/// To a plugin's window, from its session window (`{message}`); to a session window, from a plugin's window
-/// (`{plugin, id, message}`): the kernel names the sender, from its label.
+/// A message or readiness handshake. The kernel names the sender from its label, and tags both directions with
+/// the native instance: the label alone is reused across close and reopen.
 pub const PLUGIN_WINDOW_MESSAGE: &str = "vertex://plugin-window-message";
-/// To a session window, when one of its plugins' windows is gone (`{plugin, id}`).
+/// To a session window, when one of its plugins' windows is gone (`{plugin, id, instance}`).
 pub const PLUGIN_WINDOW_CLOSED: &str = "vertex://plugin-window-closed";
+
+#[derive(Default)]
+pub(crate) struct PluginWindows {
+    // Serialize discovery + creation, but never hold the instances lock across a call into the UI thread:
+    // Destroyed may run even before build returns.
+    opening: tokio::sync::Mutex<()>,
+    instances: Mutex<HashMap<String, String>>,
+}
+
+impl PluginWindows {
+    fn begin(&self, plan: &mut WindowPlan) -> Result<String, String> {
+        let mut instances = self.instances.lock().unwrap_or_else(PoisonError::into_inner);
+        if instances.contains_key(&plan.label) {
+            return Err("plugin window is still closing".into());
+        }
+        let instance = uuid::Uuid::new_v4().to_string();
+        plan.route.push_str("&instance=");
+        plan.route.push_str(&instance);
+        instances.insert(plan.label.clone(), instance.clone());
+        Ok(instance)
+    }
+
+    fn current(&self, label: &str) -> Option<String> {
+        self.instances.lock().unwrap_or_else(PoisonError::into_inner).get(label).cloned()
+    }
+
+    fn matches(&self, label: &str, instance: &str) -> bool {
+        self.instances.lock().unwrap_or_else(PoisonError::into_inner).get(label).is_some_and(|current| current == instance)
+    }
+
+    fn end(&self, label: &str) -> Option<String> {
+        self.instances.lock().unwrap_or_else(PoisonError::into_inner).remove(label)
+    }
+}
+
+/// To the start window: one of Vertex's own commands to run (`{id}`).
+const DESKTOP_RUN_COMMAND: &str = "vertex://desktop-command";
 
 /// A plugin window's label: its plugin, its window id and its session's uuid.
 pub fn plugin_window_label(plugin: &str, id: &str, session: &str) -> String {
@@ -29,10 +69,6 @@ pub fn plugin_window_parts(label: &str) -> Option<(&str, &str, &str)> {
     let mut parts = label.strip_prefix(PLUGIN_WINDOW_PREFIX)?.splitn(3, ':');
     Some((parts.next()?, parts.next()?, parts.next().filter(|s| !s.is_empty())?))
 }
-
-/// What the app does to each window once it's built (its overlay title bar), given by the app crate, which knows the
-/// runtime the styling plugin works with ([`crate::api::set_window_style`]).
-pub struct WindowStyle<R: Runtime>(pub Box<dyn Fn(&WebviewWindow<R>) + Send + Sync>);
 
 /// The start window. `tauri.conf.json` describes it (`create: false`); [`open_launch_windows`] builds it.
 pub const MAIN_WINDOW: &str = "main";
@@ -163,16 +199,44 @@ pub fn plan(
 /// Tauri runs a synchronous command on the main thread, and building a window there waits on that same thread, so the
 /// app froze (seen in W1's first run).
 #[tauri::command]
-pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, request: WindowRequest) -> Result<(), String> {
-    let caller = webview.label().to_owned();
-    let plan = plan(request, &caller, |uuid| app.state::<AppState>().has_session(&app, uuid), |caller, plugin, id| crate::grants::own_window(&app, caller, plugin, id))?;
+pub async fn window_open<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, request: WindowRequest) -> Result<Option<String>, String> {
+    open(&app, webview.label(), request).await
+}
+
+pub(crate) async fn open<R: Runtime>(app: &AppHandle<R>, caller: &str, request: WindowRequest) -> Result<Option<String>, String> {
+    let mut plan = plan(request, caller, |uuid| app.state::<AppState>().has_session(app, uuid), |caller, plugin, id| crate::grants::own_window(app, caller, plugin, id))?;
+    let plugin = plugin_window_parts(&plan.label).is_some();
+    let windows = app.state::<PluginWindows>();
+    let _opening = if plugin { Some(windows.opening.lock().await) } else { None };
+    let chosen = || if caller == DESKTOP_WINDOW { crate::desktop::enter(app) };
     if let Some(window) = app.get_webview_window(&plan.label) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-        return Ok(());
+        window.unminimize().and_then(|()| window.show()).and_then(|()| window.set_focus()).map_err(|e| e.to_string())?;
+        chosen();
+        let instance = windows.current(&plan.label);
+        if let Some(instance) = &instance {
+            // An existing child may have announced readiness before any of today's handles existed.
+            app.emit_to(plan.label.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"instance": instance, "kind": "probe"})).map_err(|e| e.to_string())?;
+        }
+        return Ok(instance);
     }
-    build(&app, &plan)
+    if !plugin {
+        return build(app, &plan).map(|()| {
+            chosen();
+            None
+        });
+    }
+    let instance = windows.begin(&mut plan)?;
+    if let Err(error) = build(app, &plan) {
+        windows.end(&plan.label);
+        return Err(error);
+    }
+    // The session's Destroyed event may have enumerated its children before this one was visible.
+    if app.get_webview_window(caller).is_none() {
+        if let Some(window) = app.get_webview_window(&plan.label) {
+            let _ = window.destroy();
+        }
+    }
+    Ok(Some(instance))
 }
 
 /// Where a message goes from a session window: one of its plugins' windows.
@@ -182,36 +246,75 @@ pub struct MessageTarget {
     id: String,
 }
 
-/// A message between a plugin's window and its session window, the only two that talk: from the plugin's window to its
-/// session window (`to` ignored, the sender named from its label), or from the session window to one of its plugins'
-/// windows (`to`). Any other caller is refused.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WindowFrame {
+    Ready,
+    Message { message: Value },
+    Focus,
+    Close,
+}
+
+impl WindowFrame {
+    /// Name the plugin endpoint from the real caller, never from a supplied session id or sender.
+    fn endpoint(&self, caller: &str, to: Option<MessageTarget>) -> Result<String, String> {
+        if plugin_window_parts(caller).is_some() {
+            if !matches!(self, Self::Ready | Self::Message { .. }) {
+                return Err("a plugin window can only send messages or announce readiness".into());
+            }
+            return Ok(caller.into());
+        }
+        let session = caller.strip_prefix(SESSION_WINDOW_PREFIX).ok_or("only a session window and its plugins' windows message each other")?;
+        let MessageTarget { plugin, id } = to.ok_or("a message from a session window names its plugin's window")?;
+        if matches!(self, Self::Ready) || plugin.contains(':') || id.contains(':') {
+            return Err("invalid plugin window request".into());
+        }
+        Ok(plugin_window_label(&plugin, &id, session))
+    }
+}
+
+/// Bind control operations as well as data to a native instance. A late close must not close a new window by label.
 #[tauri::command]
-pub async fn window_message<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, to: Option<MessageTarget>, message: Value) -> Result<(), String> {
+pub async fn window_message<R: Runtime>(app: AppHandle<R>, webview: Webview<R>, to: Option<MessageTarget>, instance: String, frame: WindowFrame) -> Result<(), String> {
     let caller = webview.label();
+    let endpoint = frame.endpoint(caller, to)?;
+    let window = app.get_webview_window(&endpoint).ok_or("plugin window is closed")?;
+    if !app.state::<PluginWindows>().matches(&endpoint, &instance) {
+        return Err("plugin window instance is closed".into());
+    }
     if let Some((plugin, id, session)) = plugin_window_parts(caller) {
         let target = format!("{SESSION_WINDOW_PREFIX}{session}");
-        return app.emit_to(target.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"plugin": plugin, "id": id, "message": message})).map_err(|e| e.to_string());
+        let mut event = json!({"plugin": plugin, "id": id, "instance": instance});
+        if let WindowFrame::Message { message } = frame {
+            event["kind"] = json!("message");
+            event["message"] = message;
+        } else {
+            event["kind"] = json!("ready");
+        }
+        return app.emit_to(target.as_str(), PLUGIN_WINDOW_MESSAGE, event).map_err(|e| e.to_string());
     }
-    let session = caller.strip_prefix(SESSION_WINDOW_PREFIX).ok_or("only a session window and its plugins' windows message each other")?;
-    let MessageTarget { plugin, id } = to.ok_or("a message from a session window names its plugin's window")?;
-    let target = plugin_window_label(&plugin, &id, session);
-    if app.get_webview_window(&target).is_none() {
-        return Err(format!("{plugin:?}'s window {id:?} isn't open"));
-    }
-    app.emit_to(target.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"message": message})).map_err(|e| e.to_string())
+    match frame {
+        WindowFrame::Message { message } => app.emit_to(endpoint.as_str(), PLUGIN_WINDOW_MESSAGE, json!({"instance": instance, "kind": "message", "message": message})),
+        WindowFrame::Focus => window.unminimize().and_then(|()| window.set_focus()),
+        WindowFrame::Close => window.close(),
+        WindowFrame::Ready => unreachable!("only plugin windows can announce readiness"),
+    }.map_err(|e| e.to_string())
 }
 
 /// Builds the window `plan` describes, after granting what it may call.
-fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String> {
+pub(crate) fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String> {
     let mut builder = WebviewWindowBuilder::new(app, &plan.label, WebviewUrl::App(plan.route.clone().into()))
         .title(&plan.title)
+        // A session reveals itself with its scoped theme and loading page mounted, the palette when it's summoned.
+        .visible(!plan.label.starts_with(SESSION_WINDOW_PREFIX) && plan.label != DESKTOP_WINDOW)
         .inner_size(plan.size.0, plan.size.1)
         .resizable(plan.resizable)
         .center()
         // On macOS every window keeps its frame: decorum (the app's title bar plugin) places every window's traffic
         // lights, on opening and on each resize, and dereferences null on a window that has none. A bare window
-        // hides them instead (`hide_window_buttons`), its title bar see-through like the rest.
-        .decorations(!plan.bare || cfg!(target_os = "macos"))
+        // hides them instead (`hide_window_buttons`), its title bar see-through like the rest. Elsewhere the page draws
+        // the window's buttons and menu in its own header (`WindowFrame.vue`), and Tauri resizes it by its edges.
+        .decorations(cfg!(target_os = "macos"))
         .transparent(true)
         // Tauri's own file-drop handler would take every drop, so the page's HTML5 drag and drop (Files, the
         // editor, chat) would never get one; `tauri.conf.json` says the same for `main`.
@@ -238,13 +341,51 @@ fn build<R: Runtime>(app: &AppHandle<R>, plan: &WindowPlan) -> Result<(), String
     if plan.bare {
         hide_window_buttons(&window);
     }
-    opened(app, &window);
+    if let Some(uuid) = window.label().strip_prefix(SESSION_WINDOW_PREFIX) {
+        app.state::<AppState>().session_window(app, uuid, true);
+        if app.get_webview_window(MAIN_WINDOW).is_none() {
+            // Chosen with Vertex in the background: the start window, once it's opened, leaves the others closed.
+            app.state::<AppState>().forget_reopen(app);
+        }
+    }
     Ok(())
+}
+
+/// Lets a page draw as often as the screen does (120 times a second on a MacBook Pro's): WebKit holds pages near 60
+/// unless this feature, private to it, is off. A WebKit without it keeps its own rate.
+#[cfg(target_os = "macos")]
+pub(crate) fn draw_every_frame<R: Runtime>(webview: &Webview<R>) {
+    let _ = webview.with_webview(|webview| {
+        use objc2::{class, msg_send, runtime::AnyObject, sel};
+        use objc2_foundation::NSString;
+        let cap = NSString::from_str("PreferPageRenderingUpdatesNear60FPSEnabled");
+        let class = class!(WKPreferences);
+        // SAFETY: on the main thread, with this window's live WKWebView; both private methods are looked for first.
+        unsafe {
+            let configuration: *mut AnyObject = msg_send![webview.inner().cast::<AnyObject>(), configuration];
+            let preferences: *mut AnyObject = msg_send![configuration, preferences];
+            let lists: bool = msg_send![class, respondsToSelector: sel!(_features)];
+            let sets: bool = msg_send![preferences, respondsToSelector: sel!(_setEnabled:forFeature:)];
+            if !lists || !sets {
+                return;
+            }
+            let features: *mut AnyObject = msg_send![class, _features];
+            let count: usize = msg_send![features, count];
+            for i in 0..count {
+                let feature: *mut AnyObject = msg_send![features, objectAtIndex: i];
+                let key: *mut AnyObject = msg_send![feature, key];
+                let found: bool = msg_send![key, isEqualToString: &*cap];
+                if found {
+                    let _: () = msg_send![preferences, _setEnabled: false, forFeature: feature];
+                }
+            }
+        }
+    });
 }
 
 /// Hides a window's close, minimize and zoom buttons (on the main thread, where AppKit wants it).
 #[cfg(target_os = "macos")]
-fn hide_window_buttons<R: Runtime>(window: &WebviewWindow<R>) {
+fn hide_window_buttons<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     let handle = window.clone();
     let _ = window.run_on_main_thread(move || {
         use objc2::{msg_send, runtime::AnyObject};
@@ -263,13 +404,63 @@ fn hide_window_buttons<R: Runtime>(window: &WebviewWindow<R>) {
     });
 }
 
-/// The windows at launch: the start window, from its entry in `tauri.conf.json` (`create: false` there, so this is the
-/// only way), and after `restart_app` every session window that was open, whatever the recovery setting.
-pub fn open_launch_windows<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let config = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).ok_or("no `main` window in tauri.conf.json")?;
+/// Builds the start window, from its entry in `tauri.conf.json` (`create: false` there, so this is the only way). It
+/// shows itself once it's drawn: with a session open only if it was asked for, by a `query` (`show`, or `run` with one
+/// of Vertex's own commands).
+fn build_main<R: Runtime>(app: &AppHandle<R>, query: &str) -> Result<(), String> {
+    let mut config = app.config().app.windows.iter().find(|w| w.label == MAIN_WINDOW).ok_or("no `main` window in tauri.conf.json")?.clone();
+    if !query.is_empty() {
+        config.url = WebviewUrl::App(format!("/?{query}").into());
+    }
     crate::grants::grant_window(app, MAIN_WINDOW)?;
-    let window = WebviewWindowBuilder::from_config(app, config).and_then(|b| b.build()).map_err(|e| e.to_string())?;
-    opened(app, &window);
+    WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.visible(false).decorations(cfg!(target_os = "macos")).build()).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The same while Vertex runs. Off the main thread, which building a window waits on.
+fn open_main<R: Runtime>(app: &AppHandle<R>, query: String) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let windows = app.state::<PluginWindows>();
+        let _opening = windows.opening.lock().await;
+        if app.get_webview_window(MAIN_WINDOW).is_some() {
+            if !query.is_empty() {
+                show_main(&app);
+            }
+        } else if let Err(e) = build_main(&app, &query) {
+            eprintln!("[windows] no start window: {e}");
+        }
+    });
+}
+
+/// The start window opens what the system asks for: it's there, if only hidden.
+pub(crate) fn ensure_main<R: Runtime>(app: &AppHandle<R>) {
+    if app.get_webview_window(MAIN_WINDOW).is_none() {
+        open_main(app, String::new());
+    }
+}
+
+/// Runs one of Vertex's own commands in the start window: it knows which those are.
+pub(crate) fn run_in_main<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    if app.get_webview_window(MAIN_WINDOW).is_some() {
+        show_main(app);
+        return app.emit_to(MAIN_WINDOW, DESKTOP_RUN_COMMAND, id).map_err(|e| e.to_string());
+    }
+    // Something else was chosen first: last time's windows stay closed.
+    app.state::<AppState>().forget_reopen(app);
+    open_main(app, format!("run={}", encode(id)));
+    Ok(())
+}
+
+/// The windows at launch: the start window, unless the system started Vertex at login to stay in the background, and
+/// after `restart_app` every session window that was open, whatever the recovery setting.
+pub fn open_launch_windows<R: Runtime>(app: &AppHandle<R>, at_login: bool) -> Result<(), String> {
+    if at_login && crate::background::keeps_running(app) {
+        crate::background::rest(app);
+    } else {
+        build_main(app, "")?;
+    }
+    crate::background::start(app);
+    crate::desktop::start(app);
     if crate::state::take_restart(app) {
         for (uuid, root) in app.state::<AppState>().reopenable(app) {
             let title = std::path::Path::new(&root).file_name().map_or(root.clone(), |n| n.to_string_lossy().into_owned());
@@ -287,47 +478,50 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = main.unminimize();
         let _ = main.show();
         let _ = main.set_focus();
-    }
-}
-
-/// After a window is built: the app's style, and for a session window, the start window hidden and the session marked
-/// open.
-fn opened<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
-    if let Some(style) = app.try_state::<WindowStyle<R>>() {
-        (style.0)(window);
-    }
-    if let Some(uuid) = window.label().strip_prefix(SESSION_WINDOW_PREFIX) {
-        sync_main_visibility(app, None);
-        app.state::<AppState>().session_window(app, uuid, true);
+    } else {
+        open_main(app, "show".into());
     }
 }
 
 /// A window is gone: for a session window, the start window back if it was the last, the session marked closed, and
-/// its plugins' windows closed; for a plugin's window, its session window told.
+/// its plugins' windows closed; for a plugin's window, its session window told. The last one gone quits the app, also
+/// with the palette's hidden window there, unless it's to keep running.
 pub(crate) fn destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
-    if let Some(uuid) = label.strip_prefix(SESSION_WINDOW_PREFIX) {
-        sync_main_visibility(app, Some(label));
+    crate::desktop::destroyed(app, label);
+    if label == MAIN_WINDOW {
+        // It opened last time's windows when it came. The next one isn't a launch.
+        app.state::<AppState>().forget_reopen(app);
+    } else if let Some(uuid) = label.strip_prefix(SESSION_WINDOW_PREFIX) {
         app.state::<AppState>().session_window(app, uuid, false);
+        let last = !app.webview_windows().keys().any(|l| l.starts_with(SESSION_WINDOW_PREFIX) && l != label);
+        if last && app.get_webview_window(MAIN_WINDOW).is_some() {
+            show_main(app);
+        }
         for (other, window) in app.webview_windows() {
             if plugin_window_parts(&other).is_some_and(|(_, _, session)| session == uuid) {
                 let _ = window.destroy();
             }
         }
     } else if let Some((plugin, id, session)) = plugin_window_parts(label) {
-        let _ = app.emit_to(format!("{SESSION_WINDOW_PREFIX}{session}").as_str(), PLUGIN_WINDOW_CLOSED, json!({"plugin": plugin, "id": id}));
+        if let Some(instance) = app.state::<PluginWindows>().end(label) {
+            let _ = app.emit_to(format!("{SESSION_WINDOW_PREFIX}{session}").as_str(), PLUGIN_WINDOW_CLOSED, json!({"plugin": plugin, "id": id, "instance": instance}));
+        }
+    }
+    let windows = app.webview_windows();
+    if windows.keys().all(|l| l == label || l == DESKTOP_WINDOW) {
+        if crate::background::keeps_running(app) {
+            crate::background::rest(app);
+        } else if windows.contains_key(DESKTOP_WINDOW) {
+            // Not by destroying that one: AppKit can't take down a window that became a panel.
+            app.exit(0);
+        }
     }
 }
 
-/// Hides `main` while a session window exists and shows it again when the last one is gone (`closing` is going), so
-/// the app never ends up with no visible window. Driven by real window events, not timers.
-fn sync_main_visibility<R: Runtime>(app: &AppHandle<R>, closing: Option<&str>) {
-    let has_sessions = app.webview_windows().keys().any(|l| l.starts_with(SESSION_WINDOW_PREFIX) && Some(l.as_str()) != closing);
-    if has_sessions {
-        if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
-            let _ = main.hide();
-        }
-    } else {
-        show_main(app);
+/// Keep Home available while a new window is still booting, including when startup fails.
+pub(crate) fn session_focused<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = main.hide();
     }
 }
 
@@ -381,6 +575,39 @@ mod tests {
         let opened = plan(WindowRequest::Plugin { plugin: "furball".into(), id: "desk".into(), params: None }, "session-abc", |_| true, own).unwrap();
         assert!(opened.bare);
         assert_eq!(opened.route, "/plugin-window/furball/desk?params=%7B%7D&bare=1");
+    }
+
+    #[test]
+    fn a_reopened_label_has_a_fresh_instance_even_after_startup_failure() {
+        let windows = PluginWindows::default();
+        let make_plan = || {
+            let window = OwnWindow { id: "list".into(), width: 360.0, height: 560.0, min_width: None, min_height: None, resizable: true, bare: false };
+            plan(WindowRequest::Plugin { plugin: "tasks".into(), id: "list".into(), params: None }, "session-abc", |_| true,
+                |_, _, _| Some(PluginWindowInfo { window: window.clone(), name: "Tasks".into(), root: None })).unwrap()
+        };
+        let mut first = make_plan();
+        let old = windows.begin(&mut first).unwrap();
+        assert!(first.route.ends_with(&format!("&instance={old}")));
+        assert_eq!(windows.current(&first.label), Some(old.clone()));
+        assert!(windows.begin(&mut make_plan()).is_err());
+        assert_eq!(windows.end(&first.label), Some(old.clone()));
+        let new = windows.begin(&mut make_plan()).unwrap();
+        assert!(!windows.matches(&first.label, &old));
+        assert!(windows.matches(&first.label, &new));
+    }
+
+    #[test]
+    fn only_the_real_child_can_announce_readiness_and_only_its_session_can_control_it() {
+        let child = "plugin:tasks:list:abc";
+        let target = || Some(MessageTarget { plugin: "notes".into(), id: "desk".into() });
+        assert_eq!(WindowFrame::Ready.endpoint(child, target()).unwrap(), child);
+        assert!(WindowFrame::Ready.endpoint("session-abc", target()).is_err());
+        assert!(WindowFrame::Close.endpoint(child, target()).is_err());
+        assert!(WindowFrame::Focus.endpoint("settings", target()).is_err());
+        assert_eq!(WindowFrame::Close.endpoint("session-xyz", target()).unwrap(), "plugin:notes:desk:xyz");
+        let injected = Some(MessageTarget { plugin: "notes:desk".into(), id: "other".into() });
+        assert!(WindowFrame::Close.endpoint("session-xyz", injected).is_err());
+        assert!(serde_json::from_value::<WindowFrame>(json!({"kind": "message"})).is_err());
     }
 
     #[test]

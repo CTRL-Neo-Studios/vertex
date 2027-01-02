@@ -64,7 +64,7 @@ function update(scope: Scope, group: FilterGroup) {
             variant="ghost"
         />
         <template #content>
-            <div class="w-[34rem] max-w-[90vw] max-h-[70vh] overflow-y-auto p-2 flex flex-col gap-1">
+            <div class="w-[34rem] max-w-[90vw] max-h-[70vh] overflow-y-auto fade-edges p-2 flex flex-col gap-1">
                 <UCollapsible v-for="section in SECTIONS" :key="section.scope" :default-open="section.scope === 'view'">
                     <UButton
                         :label="t(`plugins.bases.${section.label}`)"

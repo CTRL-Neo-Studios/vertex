@@ -1,50 +1,89 @@
-import {watch as watchVue, type WatchStopHandle} from "vue";
+import {shallowReactive, watch as watchVue, type WatchStopHandle} from "vue";
 import {sessionScope, StateKey} from "#shared/constants/app";
-import type {ActiveWorkspaceFileIndex, ScannedEntry, UITreeNode, WorkspaceIndexEvent, WorkspaceIndexListener} from "#shared/types/active/workspace";
-import {readTextFile, type UnwatchFn, watch, type WatchEvent} from "@tauri-apps/plugin-fs";
+import type {ActiveWorkspaceFileIndex, NoteProperties, ScannedEntry, UITreeNode, WorkspaceIndexEvent, WorkspaceIndexListener} from "#shared/types/active/workspace";
+import type {WorkspaceChange} from "#shared/plugin/api";
+import {type UnwatchFn, watch, type WatchEvent} from "@tauri-apps/plugin-fs";
 import {vertexInvoke} from "~/utils/vertexInvoke"
 import {defaultActiveWorkspaceFileIndex} from "#shared/utils/defaults/actives";
 import type {PossiblyRef} from "#shared/types/types";
 import type {ActiveSession} from "#shared/types/active/sessions";
-import {getFileExtensionFromPath, isPlainTextFile, isUnreadableAsText, isYamlFile} from "#shared/utils/fs/filenames";
-import {type ContentParsers, isPropertiesFile, parentPathOf, parseLinkTargets, parseNoteMeta, parseProperties} from "#shared/utils/index/parse";
+import {getFileExtensionFromPath, isPlainTextFile, isUnreadableAsText, isYamlFile, slashed, workspaceRelativePath} from "#shared/utils/fs/filenames";
+import {type ContentParsers, isPropertiesFile, parentPathOf, parseLinkTargets, parseNoteMeta, parseProperties, PROPERTIES_FILE_NAMES} from "#shared/utils/index/parse";
 import {LinkGraph} from "#shared/utils/index/linkGraph";
 import {RecentWrites} from "#shared/utils/index/selfWrites";
 import {getInternalLinks} from "#shared/utils/index/rewriteLinks";
 import {planBatch} from "#shared/utils/index/watchBatch";
 import {stateClient} from "~/utils/stateClient";
 import {linkExtractors} from "~/utils/contributions";
+import {viewerFor} from "~/utils/viewers";
+import {createSessionSaves, type SessionSaves} from "~/utils/sessionSaves";
+import {useActiveTabs} from "~/composables/active/useActiveTabs";
+
+type ChangeListener = (changes: readonly WorkspaceChange[]) => void
+type PendingChange = {-readonly [K in keyof WorkspaceChange]: WorkspaceChange[K]}
 
 /**
  * Per-session runtime objects that must not be deep-reactive (watcher handle, listeners, link graph).
  * Keyed by session uuid; created on first use, dropped by `clearIndex`.
  */
-interface SessionRuntime {
+class SessionRuntime {
     unwatch?: UnwatchFn
-    listeners: Set<WorkspaceIndexListener>
+    listeners = new Set<WorkspaceIndexListener>()
     /** `watchUnder`'s listeners, each with its workspace-relative folder. */
-    folderWatchers: Set<{ prefix: string, fn: (paths: string[]) => void }>
-    graph: LinkGraph
-    selfWrites: RecentWrites
-    root: string
+    folderWatchers = new Set<{ prefix: string, fn: (paths: string[]) => void }>()
+    changeListeners = new Set<ChangeListener>()
+    revisions = shallowReactive(new Map<string, number>())
+    serial = 0
+    pending = new Map<string, PendingChange>()
+    events: WorkspaceIndexEvent[] = []
+    delivery: {changes: WorkspaceChange[], events: WorkspaceIndexEvent[]}[] = []
+    touched = new Set<string>()
+    graph = new LinkGraph(id => this.touched.add(id))
+    unresolved = new Map<string, string[]>()
+    byExtension = new Map<string, Set<string>>()
+    selfWrites = new RecentWrites()
+    /** When each new path was indexed, for as long as it's `LATELY`. */
+    arrived = new Map<string, number>()
     /** True after `buildIndex` scanned the whole folder; a singlespace session only tracks its one file. */
-    wholeFolder: boolean
-    /** Stops `followExtractors`. */
+    wholeFolder = false
     stopExtractors?: WatchStopHandle
+
+    constructor(public root: string, readonly saves: SessionSaves) {}
+
+    group(uuid: string, ext: string) {
+        let ids = this.byExtension.get(ext)
+        if (!ids) this.byExtension.set(ext, ids = new Set())
+        ids.add(uuid)
+    }
+
+    ungroup(uuid: string, ext: string) {
+        const ids = this.byExtension.get(ext)
+        ids?.delete(uuid)
+        if (!ids?.size) this.byExtension.delete(ext)
+    }
 }
 const runtimes = new Map<string, SessionRuntime>()
 
 interface FileReadResult { path: string, content?: string, error?: string }
 
 /** The link extractor a plugin registered for files of this extension (a canvas's), if any. */
-export const linkExtractorFor = (extension: string) => [...linkExtractors.items.values()].find(d => d.match(extension))
+export const linkExtractorFor = (extension: string) => {
+    for (const extractor of linkExtractors.items.values()) if (extractor.match(extension)) return extractor
+}
 
 const parsers: ContentParsers = {parseYaml, parseFrontmatter, getInternalLinks, linkExtractorFor}
+const propertyNames = [...PROPERTIES_FILE_NAMES].sort()
 
 /** Only formats that carry properties or links are read during indexing. */
+const carriesLinks = (ext: string) => isPlainTextFile(ext) || !!linkExtractorFor(ext)
 const isIndexedText = (path: string) => {
     const ext = getFileExtensionFromPath(path)
-    return isPlainTextFile(ext) || isYamlFile(ext) || !!linkExtractorFor(ext)
+    return isYamlFile(ext) || carriesLinks(ext)
+}
+
+function differentFormat(from: string, to: string) {
+    if (from === to || (isPlainTextFile(from) && isPlainTextFile(to))) return false
+    return !(isYamlFile(from) && isYamlFile(to) && linkExtractorFor(from) === linkExtractorFor(to))
 }
 
 function fileExtOf(fileName: string) {
@@ -53,6 +92,9 @@ function fileExtOf(fileName: string) {
 }
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/** How long macOS goes on calling a file new: it says so again with the file's next changes. */
+const LATELY = 60_000
 
 /** How long the watcher waits with no event before it applies what it gathered (Watcher Plan, W3): a `git checkout` is one batch. */
 const BATCH_QUIET = 100
@@ -69,30 +111,105 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
     function runtime(): SessionRuntime {
         let rt = runtimes.get(scope)
         if (!rt) {
-            rt = {listeners: new Set(), folderWatchers: new Set(), graph: new LinkGraph(), selfWrites: new RecentWrites(), root: session?.rootPath ?? '', wholeFolder: false}
+            rt = new SessionRuntime(session?.rootPath ?? '', createSessionSaves(useActiveTabs(session).setTabSavedState))
             runtimes.set(scope, rt)
         }
         return rt
     }
 
-    const relativeOf = (path: string) => path.slice(runtime().root.length).replace(/^\//, '')
-
-    /** Copy the graph's view of these files' links into the reactive index; unchanged lists aren't written. */
-    function syncLinks(uuids: Iterable<string>) {
-        const g = runtime().graph
-        for (const uuid of uuids) {
-            const node = getFileByUuid(uuid)
-            if (!node) continue
-            const forelinks = g.forelinks(uuid), backlinks = g.backlinks(uuid)
-            if (!sameList(node.forelinks, forelinks)) node.forelinks = forelinks
-            if (!sameList(node.backlinks, backlinks)) node.backlinks = backlinks
-        }
+    const relativeOf = (path: string) => {
+        const {root} = runtime()
+        return workspaceRelativePath(root, path.slice(root.length))
     }
 
-    /** Re-sync a file and every file its links touch (before and after a change). */
-    function syncAround(uuid: string, before: string[] = []) {
-        const g = runtime().graph
-        syncLinks(new Set([uuid, ...before, ...g.forelinks(uuid), ...g.backlinks(uuid), ...g.referencingFiles(uuid)]))
+    const mode = session?.workspaceSession ? 'workspace' : 'singlespace'
+    const revision = (uuid: string) => runtime().revisions.get(uuid) ?? 0
+
+    function capabilities(uuid: string) {
+        const node = getFileByUuid(uuid)
+        if (!node || node.isFolder) return {text: false, links: false}
+        const ext = getFileExtensionFromPath(node.fullPath)
+        return {text: !!viewerFor(ext, mode)?.loadsText, links: carriesLinks(ext)}
+    }
+
+    function onChange(listener: ChangeListener) {
+        const listeners = runtime().changeListeners
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+    }
+
+    /** Coalesce a write and its derived changes, preserving the first position and the original path. */
+    function record(node: ActiveWorkspaceFileIndex, type: WorkspaceChange['type'] = 'modify', oldPath?: string) {
+        const rt = runtime(), {uuid, isFolder, relativePath: path} = node
+        let change = rt.pending.get(uuid)
+        if (!change) {
+            change = {uuid, type, path, isFolder, revision: 0, text: false, properties: false, tags: false, links: false, unresolved: false}
+            rt.pending.set(uuid, change)
+        }
+        if (type === 'rename') {
+            change.type = type
+            change.oldPath ??= oldPath
+            change.path = path
+        } else if (type === 'remove' || type === 'create') {
+            change.type = type
+            change.path = path
+            if (!isFolder && rt.changeListeners.size) change.text = !!viewerFor(getFileExtensionFromPath(path), mode)?.loadsText
+            if (type === 'remove') {
+                delete change.oldPath
+                change.properties = !!Object.keys(node.properties).length
+                change.tags = !!node.meta.tags.length || node.properties.tags !== undefined || node.properties.tag !== undefined
+                change.links = !!(node.forelinks.length || node.backlinks.length)
+                change.unresolved = rt.unresolved.delete(uuid)
+            }
+        }
+        return change
+    }
+
+    /** Finish all derived state before notifying anyone. No pending mutation spans an await. */
+    function publish() {
+        const rt = runtime(), g = rt.graph
+        for (const uuid of rt.touched) {
+            const node = getFileByUuid(uuid)
+            if (!node) continue
+            const forelinks = g.forelinks(uuid), backlinks = g.backlinks(uuid), unresolved = g.unresolved(uuid)
+            if (!sameList(node.forelinks, forelinks)) {
+                node.forelinks = forelinks
+                record(node).links = true
+            }
+            if (!sameList(node.backlinks, backlinks)) {
+                node.backlinks = backlinks
+                record(node).links = true
+            }
+            if (!sameList(rt.unresolved.get(uuid) ?? [], unresolved)) {
+                if (unresolved.length) rt.unresolved.set(uuid, unresolved)
+                else rt.unresolved.delete(uuid)
+                record(node).unresolved = true
+            }
+        }
+        rt.touched.clear()
+        for (const change of rt.pending.values()) {
+            change.revision = ++rt.serial
+            if (change.type === 'remove') rt.revisions.delete(change.uuid)
+            else rt.revisions.set(change.uuid, change.revision)
+        }
+        const changes = rt.changeListeners.size ? [...rt.pending.values()] : []
+        rt.pending.clear()
+        if (!changes.length && !rt.events.length) return
+        // A listener may itself make a synchronous edit. Everybody sees the first batch first.
+        rt.delivery.push({changes, events: rt.events})
+        rt.events = []
+        if (rt.delivery.length > 1) return
+        for (const batch of rt.delivery) {
+            if (batch.changes.length) for (const listener of rt.changeListeners) {
+                try {
+                    listener(batch.changes)
+                } catch (error) {
+                    console.error('[index] a change listener threw', error)
+                }
+            }
+            for (const event of batch.events) broadcast(event)
+        }
+        rt.delivery.length = 0
     }
 
     const fileTree = computed<UITreeNode[]>(() => {
@@ -114,28 +231,33 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         return Object.keys(index).filter(p => !index[parentPathOf(p)]).sort().map(p => toNode(index[p]!))
     })
 
+    function setProperties(node: ActiveWorkspaceFileIndex, properties: NoteProperties) {
+        if (JSON.stringify(properties) === JSON.stringify(node.properties)) return
+        const change = record(node)
+        change.properties = true
+        if (JSON.stringify(properties.tags) !== JSON.stringify(node.properties.tags)
+            || JSON.stringify(properties.tag) !== JSON.stringify(node.properties.tag)) change.tags = true
+        node.properties = properties
+        node.icon = typeof properties.icon === 'string' && properties.icon ? properties.icon : undefined
+    }
+
+    function syncFolderProperties(path: string) {
+        const parent = unref(fileIndex)[parentPathOf(path)]
+        if (!parent?.isFolder) return
+        const id = getPropertiesFile(parent.uuid)
+        setProperties(parent, id ? getFileByUuid(id)!.properties : {})
+    }
+
     /** Properties, and for notes the tags and links Bases reads; what didn't change isn't written. */
-    function applyProperties(path: string, content: string) {
-        const node = unref(fileIndex)[path]
-        if (!node || node.isFolder) return
+    function applyProperties(node: ActiveWorkspaceFileIndex, content: string) {
+        const path = node.fullPath
         const {properties, error} = parseProperties(path, content, parsers)
         if (error) console.warn(`[index] could not parse properties of ${path}:`, error)
-        // An autosave that changed no property mustn't re-render what reads them (the tree, Bases).
-        const changed = JSON.stringify(properties) !== JSON.stringify(node.properties)
-        const icon = typeof properties.icon === 'string' && properties.icon ? properties.icon : undefined
-        if (changed) {
-            node.properties = properties
-            node.icon = icon
-        }
-        if (changed && isPropertiesFile(node.fileName)) {
-            const parent = unref(fileIndex)[parentPathOf(path)]
-            if (parent?.isFolder) {
-                parent.properties = properties
-                parent.icon = icon
-            }
-        }
+        setProperties(node, properties)
+        if (isPropertiesFile(node.fileName)) syncFolderProperties(path)
         if (!isPlainTextFile(getFileExtensionFromPath(path))) return
         const meta = parseNoteMeta(content, properties)
+        if (!sameList(meta.tags, node.meta.tags)) record(node).tags = true
         if (JSON.stringify(meta) !== JSON.stringify(node.meta)) node.meta = meta
     }
 
@@ -147,40 +269,72 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         rt.wholeFolder = true
         const started = Date.now()
 
-        const entries = await vertexInvoke<ScannedEntry[]>('scan_directory_recursive', {rootPath: root})
-        const texts = await readTexts(entries)
-        rt.graph = new LinkGraph()
+        const entries = await scan(root)
+        const texts = await readTexts([], entries)
+        if (runtimes.get(scope) !== rt) return
+        rt.graph = new LinkGraph(id => rt.touched.add(id))
+        rt.byExtension.clear()
+        rt.revisions.clear()
+        rt.unresolved.clear()
         fileIndex.value = {}
         unref(uuidToFilePathIndex).clear()
         addEntries(entries, texts)
+        publish()
         followExtractors()
         console.log(`[index] ${entries.length} entries, ${texts.size} parsed in ${Date.now() - started}ms`)
     }
 
-    /**
-     * A link extractor registered after the scan (a plugin turned on mid-session) reads the indexed files it now
-     * handles. Removal needs nothing: turning a plugin off reloads the window.
-     */
+    /** A folder's contents. Every path in the index has `/`, so a name's folder is what's before its last one. */
+    async function scan(rootPath: string) {
+        const entries = await vertexInvoke<ScannedEntry[]>('scan_directory_recursive', {rootPath})
+        for (const entry of entries) {
+            entry.path = slashed(entry.path)
+            entry.children = entry.children.map(slashed)
+        }
+        return entries
+    }
+
+    /** A newly registered extractor only reads files with an affected extension. */
     function followExtractors() {
         const rt = runtime()
         rt.stopExtractors?.()
-        let known = new Set(linkExtractors.items.values())
-        rt.stopExtractors = watchVue(() => [...linkExtractors.items.values()], (extractors) => {
-            const added = extractors.filter(d => !known.has(d))
-            known = new Set(extractors)
-            if (!added.length) return
-            for (const node of Object.values(unref(fileIndex))) {
-                const extractor = node.isFolder ? undefined : linkExtractorFor(getFileExtensionFromPath(node.fullPath))
-                if (!extractor || !added.includes(extractor)) continue
-                readTextFile(node.fullPath)
-                    .then(content => relink(node.fullPath, content))
-                    .catch(error => console.error(`[index] could not read ${node.fullPath}`, error))
+        rt.stopExtractors = watchVue(() => [...linkExtractors.items.values()], (next, previous) => {
+            const affected: string[] = []
+            for (const [ext, ids] of rt.byExtension) {
+                if (isPlainTextFile(ext) || previous.find(d => d.match(ext)) === next.find(d => d.match(ext))) continue
+                for (const id of ids) affected.push(id)
             }
+            if (affected.length) void refreshFormats(affected, true)
         })
+    }
+
+    /** An extension change or late extractor can make a previously unparsed file readable. Don't overwrite a newer save. */
+    async function refreshFormats(ids: string[], extractorChanged: boolean) {
+        const rt = runtime()
+        const requests = ids.map(uuid => {
+            const {fullPath, modifiedTime} = getFileByUuid(uuid)!
+            return {uuid, fullPath, modifiedTime}
+        })
+        const texts = await readTexts(requests.map(r => r.fullPath)).catch(error => {
+            console.error('[index] could not read new formats', error)
+            return new Map<string, string>()
+        })
+        if (runtimes.get(scope) !== rt) return
+        for (const {uuid, fullPath, modifiedTime} of requests) {
+            const node = getFileByUuid(uuid)
+            if (!node || getFileExtensionFromPath(node.fullPath) !== getFileExtensionFromPath(fullPath)) continue
+            if (extractorChanged) record(node).links = true
+            if (node.modifiedTime !== modifiedTime) continue
+            const text = texts.get(fullPath)
+            if (text !== undefined) applyProperties(node, text)
+            relink(node, text)
+        }
+        publish()
     }
 
     /** Singlespace: index only `path`, rooted at its folder. */
     function openFile(path: string) {
+        followExtractors()
         return addFileToIndex(path, parentPathOf(path))
     }
 
@@ -192,8 +346,11 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
     }
 
     /** The text of the entries whose format carries properties or links, read in one call. */
-    async function readTexts(entries: ScannedEntry[]) {
-        const paths = entries.filter(e => !e.is_directory && isIndexedText(e.path) && !isUnreadableAsText(getFileExtensionFromPath(e.path))).map(e => e.path)
+    async function readTexts(files: string[], entries: ScannedEntry[] = []) {
+        const readable = (path: string) => isIndexedText(path) && !isUnreadableAsText(getFileExtensionFromPath(path))
+        const recent = runtime().selfWrites
+        const paths = files.filter(path => readable(path) || recent.has(path))
+        for (const entry of entries) if (!entry.is_directory && readable(entry.path)) paths.push(entry.path)
         const texts = new Map<string, string>()
         if (!paths.length) return texts
         for (const r of await vertexInvoke<FileReadResult[]>('read_text_files_batch', {paths})) {
@@ -233,7 +390,10 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
             })
             index[e.path] = node
             uuidMap.set(node.uuid, e.path)
-            if (!node.isFolder) rt.graph.addFile({id: node.uuid, relativePath: node.relativePath})
+            if (!node.isFolder) {
+                rt.group(node.uuid, getFileExtensionFromPath(e.path))
+                rt.graph.addFile({id: node.uuid, relativePath: node.relativePath})
+            }
             added.push(node)
         }
         // A folder that was there before lists what arrived in it (one that arrived has its `children` from the scan):
@@ -244,33 +404,26 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
             if (!arrived.has(parent) && index[parent]) (into.get(parent) ?? into.set(parent, []).get(parent)!).push(node.fullPath)
         }
         for (const [parent, paths] of into) index[parent]!.children = [...new Set([...index[parent]!.children, ...paths])].sort()
-        const g = rt.graph, touched = new Set<string>()
+        added.sort((a, b) => (a.fullPath < b.fullPath ? -1 : 1))
+        for (const node of added) record(node, 'create')
         for (const node of added) {
             if (node.isFolder) continue
             const text = texts.get(node.fullPath)
             if (text !== undefined) {
-                applyProperties(node.fullPath, text)
-                g.setLinks(node.uuid, parseLinkTargets(node.fullPath, text, parsers))
+                const indexed = index[node.fullPath]!
+                applyProperties(indexed, text)
+                relink(indexed, text)
             }
         }
-        for (const node of added) {
-            if (!node.isFolder) for (const id of [node.uuid, ...g.forelinks(node.uuid), ...g.backlinks(node.uuid), ...g.referencingFiles(node.uuid)]) touched.add(id)
-        }
-        syncLinks(touched)
-        return added.sort((a, b) => (a.fullPath < b.fullPath ? -1 : 1))
+        return added
     }
 
-    /**
-     * Indexes what's at `paths`, a folder with everything in it (hidden names skipped, as in a scan), in one pass
-     * (`addEntries`), then raises a `create` for each entry. What isn't on disk, or is indexed already, is skipped.
-     * `uuids`: as `addEntries`. Returns what it added, parents first.
-     */
-    async function addPaths(paths: string[], root: string = runtime().root, uuids?: ReadonlyMap<string, string>) {
-        runtime().root = root
-        const states = await describePaths([...new Set(paths)].filter(path => !unref(fileIndex)[path]))
+    /** Gather arrivals before committing any of a watcher's batch. */
+    async function arrivals(paths: string[]) {
+        const states = await describePaths(paths)
         const describe = async (entry: ScannedEntry): Promise<ScannedEntry[]> => {
             if (!entry.is_directory) return [entry]
-            const inside = await vertexInvoke<ScannedEntry[]>('scan_directory_recursive', {rootPath: entry.path}).catch((error: unknown): ScannedEntry[] => {
+            const inside = await scan(entry.path).catch((error: unknown): ScannedEntry[] => {
                 console.error(`[index] could not scan ${entry.path}`, error)
                 return []
             })
@@ -278,10 +431,32 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
             return inside
         }
         // A path may be named twice, or be inside a folder named too: `addEntries` takes each once.
-        const entries = (await Promise.all(states.flatMap(s => (s.entry ? [describe(s.entry)] : [])))).flat()
-        const texts = await readTexts(entries)
+        return (await Promise.all(states.flatMap(s => (s.entry ? [describe(s.entry)] : [])))).flat()
+    }
+
+    function arrive({fullPath}: ActiveWorkspaceFileIndex) {
+        const rt = runtime()
+        rt.events.push({type: 'create', path: fullPath})
+        rt.arrived.set(fullPath, Date.now())
+    }
+
+    /** What arrived lately and is no longer there, though the watcher didn't name it. */
+    async function vanished(named: Set<string>) {
+        const {arrived} = runtime(), index = unref(fileIndex)
+        for (const [path, at] of arrived) if (!index[path] || Date.now() - at > LATELY) arrived.delete(path)
+        return (await describePaths([...arrived.keys()].filter(path => !named.has(path)))).filter(({entry}) => !entry)
+    }
+
+    /** Indexes arrivals (folders with their contents) in one pass, then raises a `create` for each, parents first. */
+    async function addPaths(paths: string[], root: string = runtime().root, uuids?: ReadonlyMap<string, string>) {
+        const rt = runtime()
+        rt.root = root
+        const entries = await arrivals([...new Set(paths)].filter(path => !unref(fileIndex)[path]))
+        const texts = await readTexts([], entries)
+        if (runtimes.get(scope) !== rt) return []
         const added = addEntries(entries, texts, uuids)
-        for (const node of added) broadcast({type: 'create', path: node.fullPath})
+        for (const node of added) arrive(node)
+        publish()
         return added
     }
 
@@ -302,30 +477,30 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
     }
 
     /** Takes the item at `path` out of the index, a folder's contents first; everything it removed. */
-    function detach(path: string): ActiveWorkspaceFileIndex[] {
-        const node = unref(fileIndex)[path]
-        if (!node) return []
-        const removed: ActiveWorkspaceFileIndex[] = []
-        if (node.isFolder) for (const child of [...node.children]) removed.push(...detach(child))
-        else {
-            const g = runtime().graph
-            const touched = [...g.forelinks(node.uuid), ...g.backlinks(node.uuid), ...g.referencingFiles(node.uuid)]
-            g.removeFile(node.uuid)
-            syncLinks(touched)
+    function remove(path: string) {
+        const rt = runtime(), index = unref(fileIndex)
+        const removedNodes: ActiveWorkspaceFileIndex[] = []
+        function detach(item: string) {
+            const node = index[item]
+            if (!node) return
+            record(node, 'remove')
+            if (node.isFolder) for (const child of node.children) detach(child)
+            else {
+                rt.ungroup(node.uuid, getFileExtensionFromPath(item))
+                rt.graph.removeFile(node.uuid)
+            }
+            unref(uuidToFilePathIndex).delete(node.uuid)
+            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Vue 3 proxies deleteProperty on the reactive index
+            delete index[item]
+            removedNodes.push(node)
         }
-        const parent = unref(fileIndex)[parentPathOf(path)]
-        if (parent) parent.children = parent.children.filter(c => c !== path)
-        unref(uuidToFilePathIndex).delete(node.uuid)
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Vue 3 proxies deleteProperty on the reactive index
-        delete unref(fileIndex)[path]
-        removed.push(node)
-        return removed
-    }
-
-    /** Removes the item at `path` (a folder with what's in it) from the index, as one `remove` event; everything removed. */
-    function removeFileFromIndex(path: string): ActiveWorkspaceFileIndex[] {
-        const removedNodes = detach(path)
-        if (removedNodes.length) broadcast({type: 'remove', path, removedNodes})
+        detach(path)
+        if (removedNodes.length) {
+            const parent = index[parentPathOf(path)]
+            if (parent) parent.children = parent.children.filter(c => c !== path)
+            if (isPropertiesFile(removedNodes.at(-1)!.fileName)) syncFolderProperties(path)
+            rt.events.push({type: 'remove', path, removedNodes})
+        }
         return removedNodes
     }
 
@@ -337,19 +512,17 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
      * join (an IPC call) per child, and the page recomputed between children: 75 ms each in a workspace of 13,000
      * files, 2 s for a folder of 26 notes.
      */
-    function moveFileInIndex(oldPath: string, newPath: string, root: string = runtime().root) {
-        const index = fileIndex.value
-        if (!index[oldPath] || oldPath === newPath) return
-        runtime().root = root
-        runtime().selfWrites.mark(oldPath, newPath)
-
-        const moved: string[] = []
+    function move(oldPath: string, newPath: string, external: boolean) {
+        const rt = runtime(), index = fileIndex.value
+        const original = index[oldPath]
+        if (!original || oldPath === newPath) return
         const relocate = (from: string, to: string) => {
             const node = index[from]
             if (!node) return
             const fileName = to.slice(to.lastIndexOf('/') + 1)
             // Its times stay: a rename doesn't modify a file.
             const next = {...node, fullPath: to, relativePath: relativeOf(to), fileName, fileExt: fileExtOf(fileName)}
+            record(next, 'rename', node.relativePath)
             if (node.isFolder) {
                 next.children = []
                 for (const child of node.children) {
@@ -357,7 +530,7 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
                     relocate(child, childTo)
                     next.children.push(childTo)
                 }
-            } else moved.push(node.uuid)
+            } else rt.graph.moveFile(node.uuid, next.relativePath)
             // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Vue 3 proxies deleteProperty on the reactive index
             delete index[from]
             index[to] = next
@@ -375,35 +548,50 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
             newParent.children.sort()
         }
 
-        const g = runtime().graph
-        const touched = new Set<string>()
-        for (const uuid of moved) {
-            for (const id of [...g.backlinks(uuid), ...g.referencingFiles(uuid)]) touched.add(id)
-            g.moveFile(uuid, index[unref(uuidToFilePathIndex).get(uuid)!]!.relativePath)
-            for (const id of [uuid, ...g.forelinks(uuid), ...g.backlinks(uuid), ...g.referencingFiles(uuid)]) touched.add(id)
+        if (!original.isFolder) {
+            const node = index[newPath]!
+            const from = getFileExtensionFromPath(oldPath), to = getFileExtensionFromPath(newPath)
+            if (from !== to) {
+                rt.ungroup(node.uuid, from)
+                rt.group(node.uuid, to)
+                if (differentFormat(from, to)) {
+                    if (carriesLinks(from) !== carriesLinks(to)) record(node).links = true
+                    setProperties(node, {})
+                    if (node.meta.tags.length) record(node).tags = true
+                    node.meta = {tags: [], links: [], embeds: []}
+                    rt.graph.setLinks(node.uuid, [])
+                    if (!external && isIndexedText(newPath)) void refreshFormats([node.uuid], false)
+                }
+            }
+            if (isPropertiesFile(original.fileName)) syncFolderProperties(oldPath)
+            if (isPropertiesFile(node.fileName)) syncFolderProperties(newPath)
         }
-        syncLinks(touched)
-        // One event for the item moved: what's inside a folder went with it.
-        broadcast({type: 'rename', oldPath, newPath})
+        // Legacy listeners get one rename for a whole folder, unlike onChange.
+        rt.events.push({type: 'rename', oldPath, newPath})
     }
 
-    /** Re-parse one document's properties and links after its content changed (in-app save or external edit). */
-    async function updateIndex(path: string, content: string) {
+    /** A file may be text-backed without needing parsing (the code viewer, for example). */
+    function modified(path: string, content?: string) {
         const node = unref(fileIndex)[path]
         if (!node || node.isFolder) return
         node.modifiedTime = new Date()
-        applyProperties(path, content)
-        relink(path, content)
+        record(node).text = content !== undefined || !!viewerFor(getFileExtensionFromPath(path), mode)?.loadsText
+        if (content === undefined) return
+        applyProperties(node, content)
+        relink(node, content)
     }
 
-    /** Re-reads a file's links into the graph, and re-syncs every file they touch (before and after). */
-    function relink(path: string, content: string) {
-        const node = unref(fileIndex)[path]
-        if (!node || node.isFolder) return
-        const g = runtime().graph
-        const before = g.forelinks(node.uuid)
-        g.setLinks(node.uuid, parseLinkTargets(path, content, parsers))
-        syncAround(node.uuid, before)
+    function relink(node: ActiveWorkspaceFileIndex, content?: string) {
+        const graph = runtime().graph
+        let targets: string[] = []
+        if (content !== undefined) {
+            try {
+                targets = parseLinkTargets(node.fullPath, content, parsers)
+            } catch (error) {
+                console.error(`[index] could not extract links from ${node.fullPath}`, error)
+            }
+        }
+        graph.setLinks(node.uuid, targets)
     }
 
     /** Call right before the app writes a file itself, so the watcher does not re-process it. */
@@ -438,9 +626,9 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
     /**
      * Applies one batch of what changed on disk (Watcher Plan, W3): tells `changed` and `watchUnder` listeners, reloads
      * the workspace's settings when their file is among the paths, then asks the disk what the paths are now
-     * (`describePaths`), works out what that does to the index (`planBatch`), and does it in one pass: moves and
-     * removes, the changed notes read again in one call (a `modify` each, for open tabs), then what arrived
-     * (`addPaths`). The watcher's word on what kind of change it was isn't trusted (macOS reports a file's recent
+     * (`describePaths`), works out what that does to the index (`planBatch`) and reads changed and new files together.
+     * A single synchronous pass commits moves, removals, modifications and arrivals, then notifies open tabs.
+     * The watcher's word on what kind of change it was isn't trusted (macOS reports a file's recent
      * events together); only its pairing of a rename's two paths is, which keeps an entry's uuid, and so its tab.
      */
     async function applyBatch(seen: Set<string>, paths: Set<string>, renames: { from: string, to: string }[]) {
@@ -455,32 +643,60 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
             }
             for (const {prefix, fn} of rt.folderWatchers) {
                 const under = all.filter(p => relativeOf(p).startsWith(prefix))
-                if (under.length) fn(under)
+                if (under.length) {
+                    try {
+                        fn(under)
+                    } catch (error) {
+                        console.error('[index] a folder watcher threw', error)
+                    }
+                }
             }
         }
         // Same rule as the scan: nothing under a dot name is indexed (`.vertex/`, `.git/`, `.DS_Store`).
         const hidden = (path: string) => relativeOf(path).split('/').some(part => part.startsWith('.'))
         const changes = await describePaths([...paths].filter(path => !hidden(path)))
         const index = unref(fileIndex)
+        // A file made and renamed soon after: macOS says only that there's a new one, by its second name.
+        const fresh = changes.filter(({path, entry}) => entry && !index[path])
+        const gone = fresh.length ? await vanished(seen) : []
+        if (gone.length === 1 && fresh.length === 1) renames = [...renames, {from: gone[0]!.path, to: fresh[0]!.path}]
+        else changes.push(...gone)
         const plan = planBatch({renames, changes}, {has: path => !!index[path]}, {root: rt.root, wholeFolder: rt.wholeFolder, isSelfWrite: () => false})
-        const texts = await readTexts(plan.reads.flatMap(path => {
-            const node = index[path]
-            return node ? [{path, name: node.fileName, is_directory: false, size: node.size, children: []}] : []
-        }))
-        for (const {from, to} of plan.moves) moveFileInIndex(from, to)
-        for (const path of plan.removes) removeFileFromIndex(path)
-        for (const path of plan.reads) {
-            const text = texts.get(path)
-            if (text !== undefined) void updateIndex(path, text)
-            broadcast({type: 'modify', path})
+        const entries = plan.adds.length ? await arrivals(plan.adds) : []
+        // A rename can switch parsers without writing any text. Read it in this batch, not a later one.
+        const reparse = new Set<string>()
+        for (const {from, to} of plan.moves) {
+            if (!index[from]?.isFolder && differentFormat(getFileExtensionFromPath(from), getFileExtensionFromPath(to))) reparse.add(to)
         }
-        if (plan.adds.length) await addPaths(plan.adds)
+        if (reparse.size) for (const path of plan.reads) reparse.delete(path)
+        const before = rt.serial
+        const texts = await readTexts(reparse.size ? [...plan.reads, ...reparse] : plan.reads, entries)
+        if (runtimes.get(scope) !== rt) return
+        for (const {from, to} of plan.moves) move(from, to, true)
+        for (const path of plan.removes) remove(path)
+        for (const path of reparse) {
+            const node = index[path], text = texts.get(path)
+            if (node && text !== undefined) {
+                applyProperties(node, text)
+                relink(node, text)
+            }
+        }
+        for (const path of plan.reads) {
+            // An in-app save while the batch was reading has already committed fresher text.
+            const node = index[path]
+            if (node && revision(node.uuid) > before && rt.selfWrites.has(path)) continue
+            if (rt.selfWrites.echo(path, texts.get(path))) continue
+            modified(path, texts.get(path))
+            rt.events.push({type: 'modify', path})
+        }
+        if (entries.length) for (const node of addEntries(entries, texts)) arrive(node)
+        publish()
     }
 
     /**
      * Watches the workspace (the fs plugin's watch, its own debounce 50 ms) and gathers what it reports into batches:
-     * one is applied once `BATCH_QUIET` ms pass without an event, the next only after it. The app's own writes are left
-     * out as they arrive (`markSelfWrite`'s window), not when the batch is applied.
+     * one is applied once `BATCH_QUIET` ms pass without an event, the next only after it. Structural self-writes are
+     * filtered on arrival. A save's echo is checked against the settled text, not just the time of the event.
      */
     async function startWatcher(root: string) {
         await stopWatcher()
@@ -500,13 +716,14 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         const unwatch = await watch(root, (event: WatchEvent) => {
             const type = event.type
             if (typeof type !== 'object' || type === null || !event.paths.length || 'access' in type || 'metadata' in type) return
-            for (const path of event.paths) seen.add(path)
-            const [from, to] = event.paths
-            if ('modify' in type && type.modify.kind === 'rename' && event.paths.length === 2 && from && to) {
+            const named = event.paths.map(slashed)
+            for (const path of named) seen.add(path)
+            const [from, to] = named
+            if ('modify' in type && type.modify.kind === 'rename' && named.length === 2 && from && to) {
                 // One onto a path the app just wrote is the app's own (a rename, an undo out of the trash).
-                if (!rt.selfWrites.has(to)) renames.push({from, to})
+                if (!rt.selfWrites.structural(to)) renames.push({from, to})
             } else {
-                for (const path of event.paths) if (!rt.selfWrites.has(path)) paths.add(path)
+                for (const path of named) if (!rt.selfWrites.structural(path)) paths.add(path)
             }
             clearTimeout(timer)
             timer = setTimeout(flush, BATCH_QUIET)
@@ -555,7 +772,10 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         const node = getFileByUuid(uuidRef)
         if (!node) return
         if (!node.isFolder) return isPropertiesFile(node.fileName) ? node.uuid : undefined
-        return node.children.map(c => unref(fileIndex)[c]).find(c => c && !c.isFolder && isPropertiesFile(c.fileName))?.uuid
+        for (const name of propertyNames) {
+            const file = unref(fileIndex)[`${node.fullPath}/${name}`]
+            if (file && !file.isFolder) return file.uuid
+        }
     }
 
     function on(listener: WorkspaceIndexListener): () => void {
@@ -576,6 +796,7 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
     }
 
     return {
+        saves: runtime().saves,
         buildIndex,
         openFile,
         fileIndex,
@@ -584,16 +805,34 @@ export function useActiveWorkspaceIndex(session?: ActiveSession) {
         addFileToIndex,
         addPaths,
         describePaths,
-        removeFileFromIndex,
-        moveFileInIndex,
+        removeFileFromIndex(path: string) {
+            const removed = remove(path)
+            publish()
+            return removed
+        },
+        moveFileInIndex(oldPath: string, newPath: string, root: string = runtime().root) {
+            const rt = runtime()
+            rt.root = root
+            rt.selfWrites.mark(oldPath, newPath)
+            move(oldPath, newPath, false)
+            publish()
+        },
         startWatcher,
         stopWatcher,
         clearIndex,
         on,
+        onChange,
+        revision,
+        capabilities,
         watchUnder,
         /** For writes the app makes to a file on behalf of another feature (the watcher ignores self-writes), so open tabs reload. */
         notifyModified: (path: string) => broadcast({type: 'modify', path}),
-        updateIndex,
+        async updateIndex(path: string, content: string) {
+            const rt = runtime()
+            if (rt.unwatch) rt.selfWrites.record(path, content)
+            modified(path, content)
+            publish()
+        },
         markSelfWrite,
         getRenameImpact,
         getFileByPath,

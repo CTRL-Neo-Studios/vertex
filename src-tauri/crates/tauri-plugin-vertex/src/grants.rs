@@ -6,6 +6,7 @@
 //! off keeps its grants until the app restarts ([`plugins_waiting_restart`]).
 
 use crate::api::SESSION_WINDOW_PREFIX;
+use crate::desktop::DESKTOP_WINDOW;
 use crate::reach::Entry;
 use crate::state::AppState;
 use crate::windows::{plugin_window_parts, PluginWindowInfo, ABOUT_WINDOW, MAIN_WINDOW, SETTINGS_WINDOW};
@@ -30,6 +31,9 @@ pub enum WindowKind {
     /// kind a manifest's `windows` can name.
     #[serde(skip_deserializing)]
     Plugin,
+    /// The palette over other apps (`desktop.rs`): no plugin runs there, and it reaches no file.
+    #[serde(skip_deserializing)]
+    Desktop,
 }
 
 impl WindowKind {
@@ -39,6 +43,7 @@ impl WindowKind {
             MAIN_WINDOW => Some(Self::Main),
             SETTINGS_WINDOW => Some(Self::Settings),
             ABOUT_WINDOW => Some(Self::About),
+            DESKTOP_WINDOW => Some(Self::Desktop),
             _ if label.starts_with(SESSION_WINDOW_PREFIX) => Some(Self::Session),
             _ if plugin_window_parts(label).is_some() => Some(Self::Plugin),
             _ => None,
@@ -100,8 +105,7 @@ impl PluginManifest {
     }
 }
 
-/// A manifest's permission names → Tauri permissions. `files-outside-workspace` stands for nothing until W4 holds a
-/// session window to its workspace's files.
+/// A manifest's permission names → Tauri permissions. `files-outside-workspace` adds scoped file grants below.
 static PERMISSION_TABLE: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../shared/plugin/permissions.json")).expect("shared/plugin/permissions.json")
 });
@@ -172,7 +176,6 @@ const SHARED: &[&str] = &[
     "core:webview:allow-webview-close",
     "core:webview:allow-webview-hide",
     "core:webview:allow-webview-show",
-    "decorum:allow-show-snap-overlay",
     // `ask` too (it's the `message` command); Open and Save are the kernel's (`dialogs.rs`), whose picks join one
     // window's reach only.
     "dialog:allow-message",
@@ -252,6 +255,8 @@ const KERNEL: Grants = &[
             "vertex:allow-sessions-remove",
             "vertex:allow-settings-get",
             "vertex:allow-settings-set",
+            "vertex:allow-theme-recovery",
+            "vertex:allow-use-stock-theme",
             "vertex:allow-take-open-requests",
             "vertex:allow-quit-app",
             "vertex:allow-update-token-get",
@@ -259,11 +264,15 @@ const KERNEL: Grants = &[
             "vertex:allow-data-set",
             "vertex:allow-plugins-list",
             "vertex:allow-plugin-read",
+            "vertex:allow-desktop-toggle",
         ],
     ),
     (
         WindowKind::Session,
         &[
+            "vertex:allow-desktop-toggle",
+            "vertex:allow-desktop-serve",
+            "vertex:allow-desktop-answer",
             "vertex:allow-window-open",
             "vertex:allow-dialog-open",
             "vertex:allow-dialog-save",
@@ -272,6 +281,8 @@ const KERNEL: Grants = &[
             "vertex:allow-sessions-remove",
             "vertex:allow-settings-get",
             "vertex:allow-settings-set",
+            "vertex:allow-theme-recovery",
+            "vertex:allow-use-stock-theme",
             "vertex:allow-trust-get",
             "vertex:allow-trust-set",
             "vertex:allow-trust-revoke",
@@ -307,6 +318,12 @@ const KERNEL: Grants = &[
             "vertex:allow-sessions-list",
             "vertex:allow-settings-get",
             "vertex:allow-settings-set",
+            "vertex:allow-theme-recovery",
+            "vertex:allow-use-stock-theme",
+            "vertex:allow-restore-theme",
+            "vertex:allow-appearance-update",
+            "vertex:allow-export-theme",
+            "vertex:allow-stage-theme",
             "vertex:allow-trust-get",
             "vertex:allow-trust-set",
             "vertex:allow-trust-revoke",
@@ -335,6 +352,9 @@ const KERNEL: Grants = &[
             "vertex:allow-plugin-readme",
             "vertex:allow-plugin-source-resolve",
             "vertex:allow-plugin-updates",
+            "vertex:allow-desktop-toggle",
+            "vertex:allow-desktop-keys",
+            "vertex:allow-login-item",
         ],
     ),
     (
@@ -344,6 +364,8 @@ const KERNEL: Grants = &[
             "vertex:allow-sessions-list",
             "vertex:allow-settings-get",
             "vertex:allow-settings-set",
+            "vertex:allow-theme-recovery",
+            "vertex:allow-use-stock-theme",
             "vertex:allow-quit-app",
             "vertex:allow-update-token-get",
         ],
@@ -355,8 +377,24 @@ const KERNEL: Grants = &[
         &[
             "vertex:allow-window-message",
             "vertex:allow-settings-get",
+            "vertex:allow-theme-recovery",
             "vertex:allow-plugins-list",
             "vertex:allow-plugin-read",
+        ],
+    ),
+    (
+        // The workspaces by name, and what their windows answer. No files, no settings to write, no plugin's code.
+        WindowKind::Desktop,
+        &[
+            "vertex:allow-window-open",
+            "vertex:allow-settings-get",
+            "vertex:allow-theme-recovery",
+            "vertex:allow-desktop-page",
+            "vertex:allow-desktop-places",
+            "vertex:allow-desktop-search",
+            "vertex:allow-desktop-run",
+            "vertex:allow-desktop-command",
+            "vertex:allow-desktop-hide",
         ],
     ),
 ];
@@ -368,15 +406,19 @@ pub fn plugin_on(manifest: &PluginManifest, kind: WindowKind, global: &Value, wo
     if !manifest.windows.contains(&kind) {
         return false;
     }
-    let pointer = format!("/plugins/enabled/{}", manifest.id);
+    let switch = |plugins: &Value| plugins["enabled"].get(&manifest.id).and_then(Value::as_bool);
     if let Some((local, trusted)) = workspace {
-        match local.pointer(&pointer).and_then(Value::as_bool) {
-            Some(false) => return false,
-            Some(true) if trusted => return true,
-            _ => {}
+        let plugins = &local["plugins"];
+        // As in workspaceSwitches, an ignored request to turn on cannot erase a lower layer's off.
+        for layer in [&plugins["composition"], plugins] {
+            match switch(layer) {
+                Some(false) => return false,
+                Some(true) if trusted => return true,
+                _ => {}
+            }
         }
     }
-    global.pointer(&pointer).and_then(Value::as_bool).unwrap_or(manifest.enabled_by_default)
+    switch(&global["plugins"]).unwrap_or(manifest.enabled_by_default)
 }
 
 /// The plugins of `catalog` on in a window ([`plugin_on`]).
@@ -402,7 +444,7 @@ pub fn capabilities<'a>(
         for permission in SHARED {
             capability = capability.permission(*permission);
         }
-        if !matches!(kind, WindowKind::About | WindowKind::Plugin) {
+        if !matches!(kind, WindowKind::About | WindowKind::Plugin | WindowKind::Desktop) {
             for permission in METADATA {
                 capability = scoped(capability, permission, &["**".to_owned()]);
             }
@@ -476,6 +518,20 @@ pub(crate) fn grant_files<R: Runtime>(app: &AppHandle<R>, label: &str, path: &st
     app.add_capability(capability).map_err(|e| e.to_string())
 }
 
+/// Permissions are fixed at the first grant for each id, even if a workspace replaces the provider later.
+#[derive(Default, Clone)]
+struct Granted(BTreeMap<String, Vec<String>>);
+
+impl Granted {
+    fn matches(&self, manifest: &PluginManifest) -> bool {
+        self.0.get(&manifest.id) == Some(&manifest.permissions)
+    }
+
+    fn everywhere(&self) -> bool {
+        self.0.values().flatten().any(|p| p == "files-outside-workspace")
+    }
+}
+
 /// The plugins' manifests (the core ones, then the installed ones), the core crates' grants, and what each label was
 /// granted.
 #[derive(Default)]
@@ -483,8 +539,8 @@ pub(crate) struct WindowGrants {
     core: Mutex<Vec<PluginManifest>>,
     catalog: Mutex<Vec<PluginManifest>>,
     crates: Mutex<Vec<(&'static str, Grants)>>,
-    /// Label → the plugins granted to it. A label is here once its base is granted.
-    granted: Mutex<HashMap<String, BTreeSet<String>>>,
+    /// A label is here once its base is granted.
+    granted: Mutex<HashMap<String, Granted>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -551,15 +607,43 @@ fn catalog_for<R: Runtime>(app: &AppHandle<R>, label: &str, catalog: &[PluginMan
 /// on in its session window.
 fn on_for<R: Runtime>(app: &AppHandle<R>, label: &str, kind: WindowKind, catalog: &[PluginManifest]) -> BTreeSet<String> {
     if kind == WindowKind::Plugin {
-        let (Some((plugin, _, _)), Some(session)) = (plugin_window_parts(label), session_label(label)) else { return BTreeSet::new() };
+        let (Some((plugin, window, _)), Some(session)) = (plugin_window_parts(label), session_label(label)) else { return BTreeSet::new() };
+        if !catalog.iter().any(|m| m.id == plugin && m.own_windows.iter().any(|w| w.id == window)) {
+            return BTreeSet::new();
+        }
         let mut on = on_for(app, &session, WindowKind::Session, catalog);
         on.retain(|id| id == plugin);
         return on;
     }
     let state = app.state::<AppState>();
-    let global = state.read_settings(app, Value::clone);
-    let workspace = workspace_of(app, label).map(|root| (crate::state::workspace_settings(&root), state.folder_trusted(app, &root)));
-    plugins_on(kind, catalog, &global, workspace.as_ref().map(|(local, trusted)| (local, *trusted)))
+    // A failed read isn't permission to grant a plugin enabled by default (or disabled only here).
+    let unavailable = || {
+        state.grants_pending.store(true, Ordering::Relaxed);
+        BTreeSet::new()
+    };
+    let workspace = if let Some(root) = workspace_of(app, label) {
+        let Ok(local) = crate::state::workspace_settings(&root) else { return unavailable() };
+        Some((local, state.folder_trusted(app, &root)))
+    } else {
+        None
+    };
+    state.try_read_settings(app, |global| {
+        plugins_on(kind, catalog, global, workspace.as_ref().map(|(local, trusted)| (local, *trusted)))
+    }).unwrap_or_else(|_| unavailable())
+}
+
+/// A lazy read can outlive the setting, workspace or own window declaration that made it eligible.
+pub(crate) fn check_load<R: Runtime>(app: &AppHandle<R>, label: &str, manifest: &PluginManifest) -> Result<(), String> {
+    let kind = WindowKind::of(label).ok_or("unknown plugin window")?;
+    if is_core(app, &manifest.id) || !on_for(app, label, kind, std::slice::from_ref(manifest)).contains(&manifest.id) {
+        return Err(format!("{} is not enabled in this window", manifest.id));
+    }
+    let state = app.state::<WindowGrants>();
+    let granted = lock(&state.granted);
+    if !granted.get(label).is_some_and(|plugins| plugins.matches(manifest)) {
+        return Err(format!("{} needs a restart for its permissions", manifest.id));
+    }
+    Ok(())
 }
 
 /// What plugin `plugin`'s window `id` is made from, when the session window `caller` may open it: the plugin is on
@@ -593,22 +677,19 @@ pub(crate) fn grant_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> Resul
     let root = if base { crate::reach::session_root(app, label) } else { None };
     let on = on_for(app, label, kind, &catalog);
     let had = granted.entry(label.to_owned()).or_default();
-    let new: Vec<&str> = on.iter().filter(|id| !had.contains(*id)).map(String::as_str).collect();
-    for capability in capabilities(label, kind, base, root.as_ref(), new.iter().copied(), &catalog, &crates)? {
+    let new: Vec<_> = catalog.iter().filter(|m| on.contains(&m.id) && !had.0.contains_key(&m.id)).collect();
+    for capability in capabilities(label, kind, base, root.as_ref(), new.iter().map(|m| m.id.as_str()), &catalog, &crates)? {
         app.add_capability(capability).map_err(|e| e.to_string())?;
     }
-    had.extend(new.into_iter().map(str::to_owned));
+    had.0.extend(new.into_iter().map(|m| (m.id.clone(), m.permissions.clone())));
     Ok(())
 }
 
 /// Whether a plugin granted to the window `label` asks for `files-outside-workspace`: it reaches every file.
 pub(crate) fn everywhere<R: Runtime>(app: &AppHandle<R>, label: &str) -> bool {
     let state = app.state::<WindowGrants>();
-    let catalog = catalog_for(app, label, &lock(&state.catalog));
     let granted = lock(&state.granted);
-    granted.get(label).is_some_and(|ids| {
-        catalog.iter().any(|m| ids.contains(&m.id) && m.permissions.iter().any(|p| p == "files-outside-workspace"))
-    })
+    granted.get(label).is_some_and(Granted::everywhere)
 }
 
 /// After a change to what's on (the settings, a workspace's, trust): grants every open window the plugins newly on for
@@ -621,7 +702,7 @@ pub(crate) fn regrant<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// The plugins some window was granted but which are off for it now: on until the app restarts.
+/// A window keeps its old grants until restart, including after an update changes a plugin's permissions.
 #[tauri::command]
 pub(crate) fn plugins_waiting_restart<R: Runtime>(app: AppHandle<R>) -> Vec<String> {
     let state = app.state::<WindowGrants>();
@@ -630,8 +711,13 @@ pub(crate) fn plugins_waiting_restart<R: Runtime>(app: AppHandle<R>) -> Vec<Stri
     let mut waiting = BTreeSet::new();
     for (label, had) in granted {
         let Some(kind) = WindowKind::of(&label) else { continue };
-        let on = on_for(&app, &label, kind, &catalog_for(&app, &label, &catalog));
-        waiting.extend(had.into_iter().filter(|id| !on.contains(id)));
+        let current = catalog_for(&app, &label, &catalog);
+        let on = on_for(&app, &label, kind, &current);
+        for id in had.0.keys() {
+            if !on.contains(id) || !current.iter().any(|m| &m.id == id && had.matches(m)) {
+                waiting.insert(id.clone());
+            }
+        }
     }
     waiting.into_iter().collect()
 }
@@ -670,6 +756,25 @@ mod tests {
     }
 
     #[test]
+    fn composition_overrides_only_workspace_switches_allowed_by_trust() {
+        let graph = manifest(json!({"id": "graph"}));
+        let global = json!({"plugins": {"enabled": {"graph": true}, "composition": {"enabled": {"graph": false}}}});
+        let mut local = json!({"plugins": {"enabled": {"graph": false}, "composition": {"enabled": {"graph": true}}}});
+        let on = |local: &Value, trusted| plugin_on(&graph, WindowKind::Session, &global, Some((local, trusted)));
+        assert!(plugin_on(&graph, WindowKind::Session, &global, None));
+        assert!(!on(&local, false));
+        assert!(on(&local, true));
+        assert!(!plugin_on(&graph, WindowKind::Main, &global, Some((&local, true))));
+        local["plugins"]["composition"]["enabled"]["graph"] = json!("true");
+        assert!(!on(&local, true));
+        local["plugins"]["composition"] = Value::Null;
+        assert!(!on(&local, true));
+        let muted = json!({"plugins": {"enabled": {"graph": true}, "composition": {"enabled": {"graph": false}}}});
+        assert!(!on(&muted, false));
+        assert!(!on(&muted, true));
+    }
+
+    #[test]
     fn a_plugins_grant_is_its_permissions_and_its_crates_commands() {
         const GIT: Grants = &[(WindowKind::Session, &["vertex-git:allow-git-status"]), (WindowKind::Main, &["vertex-git:allow-git-clone"])];
         let crates: &[(&str, Grants)] = &[("git", GIT)];
@@ -686,6 +791,19 @@ mod tests {
         let Err(error) = capabilities("session-a", WindowKind::Session, false, None, ["odd"], &unknown, &[]) else { panic!("an unknown permission was granted") };
         assert!(error.contains("camera"), "{error}");
         assert!(capabilities("session-a", WindowKind::Session, false, None, ["plain"], &[manifest(json!({"id": "plain"}))], &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn replacing_a_provider_cannot_reinterpret_a_live_file_grant() {
+        let local = manifest(json!({"id":"reader", "provides":"reader@1"}));
+        let broad = manifest(json!({"id":"reader", "provides":"reader@1", "permissions":["files-outside-workspace"]}));
+        let grant = |m: &PluginManifest| Granted(BTreeMap::from([(m.id.clone(), m.permissions.clone())]));
+        let live = grant(&local);
+        assert!(!live.matches(&broad));
+        assert!(!live.everywhere());
+        let after_restart = grant(&broad);
+        assert!(after_restart.everywhere());
+        assert!(!after_restart.matches(&local), "a narrower replacement also requires restart");
     }
 
     #[test]

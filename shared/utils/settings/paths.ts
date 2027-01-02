@@ -3,7 +3,7 @@
 export const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function getAt(target: unknown, path: string): unknown {
-    return path.split('.').reduce<unknown>((node, key) => (isPlainObject(node) ? node[key] : undefined), target)
+    return path.split('.').reduce<unknown>((node, key) => (isPlainObject(node) && Object.hasOwn(node, key) ? node[key] : undefined), target)
 }
 
 /** A copy of `target` with `value` at `path`. */

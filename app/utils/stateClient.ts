@@ -1,5 +1,6 @@
 import {vertexInvoke as invoke} from "~/utils/vertexInvoke";
 import {emit, listen, type UnlistenFn} from "@tauri-apps/api/event";
+import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import type {AppSession} from "#shared/types/app/sessions";
 import type {AppSettings} from "#shared/types/app/settings";
 import type {TrustRecords} from "#shared/utils/trust";
@@ -15,6 +16,9 @@ export const StateCommand = {
     sessionsRemove: 'sessions_remove',
     settingsGet: 'settings_get',
     settingsSet: 'settings_set',
+    appearanceUpdate: 'appearance_update',
+    exportTheme: 'export_theme',
+    stageTheme: 'stage_theme',
     trustGet: 'trust_get',
     trustSet: 'trust_set',
     trustRevoke: 'trust_revoke',
@@ -38,6 +42,9 @@ export const StateEvent = {
     flushDone: 'vertex://flush-done',
 } as const
 
+// Installed once per session window. Loading and failed startup have no editable session to flush.
+let beforeQuit: (() => Promise<boolean>) | undefined
+
 export const stateClient = {
     listSessions: () => invoke<AppSession[]>(StateCommand.sessionsList),
     /** Insert or shallow-merge by uuid; nested objects such as `context` are replaced whole. */
@@ -51,6 +58,16 @@ export const stateClient = {
     setSettings: (settings: AppSettings) => invoke(StateCommand.settingsSet, {settings}),
     onSettingsChanged: (cb: (settings: Partial<AppSettings>) => void): Promise<UnlistenFn> =>
         listen<Partial<AppSettings>>(StateEvent.settingsChanged, e => cb(e.payload)),
+
+    /** Settings only. Round-trip the unmodified snapshot, not a serialization of the normalized mirror. */
+    captureAppearance: (root: string | null) => invoke<string>(StateCommand.appearanceUpdate, {root, edit: null}),
+    saveAppearance: (root: string | null, base: string, updates: [string, unknown][]) =>
+        invoke(StateCommand.appearanceUpdate, {root, edit: {base, updates}}),
+    /** Explicit Settings action only. No source means a single file selection, not a stored path. */
+    stageTheme: (title: string, source: string | null) =>
+        invoke<{text: string, source: string | null} | null>(StateCommand.stageTheme, {title, source}),
+    /** One native Save dialog, no lasting file grant. `false` on cancellation. */
+    exportTheme: (design: object, title: string) => invoke<boolean>(StateCommand.exportTheme, {design, title}),
 
     /** Raw `trust.json`; normalise with `defaultTrustRecords`. */
     getTrust: () => invoke<unknown>(StateCommand.trustGet),
@@ -75,16 +92,23 @@ export const stateClient = {
     updateWorkspaceSettings: (root: string, updates: [string, unknown][]) =>
         invoke(StateCommand.workspaceSettingsUpdate, {root, updates}),
     reloadWorkspaceSettings: (root: string) => invoke(StateCommand.workspaceSettingsReload, {root}),
-    onWorkspaceSettingsChanged: (cb: (change: {root: string, settings: DeepPartial<AppSettings>}) => void): Promise<UnlistenFn> =>
-        listen<{root: string, settings: DeepPartial<AppSettings>}>(StateEvent.workspaceSettingsChanged, e => cb(e.payload)),
+    onWorkspaceSettingsChanged: (cb: () => void): Promise<UnlistenFn> =>
+        listen(`${StateEvent.workspaceSettingsChanged}/${getCurrentWebviewWindow().label}`, cb),
 
     takeOpenRequests: () => invoke<string[]>(StateCommand.takeOpenRequests),
     onOpenRequested: (cb: () => void): Promise<UnlistenFn> => listen(StateEvent.openRequested, () => cb()),
 
     /** Quit handshake: Rust asks every session window to flush before exiting. */
-    onFlushRequested: (cb: () => Promise<void>): Promise<UnlistenFn> => listen(StateEvent.flushRequested, () => cb()),
-    flushDone: (windowLabel: string) => emit(StateEvent.flushDone, windowLabel),
-    quit: () => invoke('quit_app'),
+    listenForQuit: () => listen<string>(StateEvent.flushRequested, async ({payload}) => {
+        const saved = !beforeQuit || await beforeQuit()
+        await emit(StateEvent.flushDone, [payload, getCurrentWebviewWindow().label, saved])
+    }),
+    onFlushRequested(cb: () => Promise<boolean>) {
+        beforeQuit = cb
+        return () => { if (beforeQuit === cb) beforeQuit = undefined }
+    },
+    quit: () => invoke<boolean>('quit_app'),
+    prepareReload: () => invoke<boolean>('quit_app', {checkOnly: true}),
     /** Quits as `quit` does and starts again, reopening the session windows that were open. */
     restart: () => invoke('restart_app'),
     /** Plugins turned off that some window still runs (and may call) until the app restarts. */

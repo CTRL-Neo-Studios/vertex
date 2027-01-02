@@ -61,7 +61,7 @@ async function onSubmit() {
         size="sm"
     >
         <template #body>
-            <UForm :validate :state class="p-2 w-full flex flex-col gap-3" data-git-sign-in @submit="onSubmit">
+            <UForm :validate :state class="w-full flex flex-col gap-3" data-git-sign-in @submit="onSubmit">
                 <UFormField v-if="props.hosts.length > 1" :label="t('plugins.git.signIn.host')" name="host">
                     <USelect v-model="state.host" :items="props.hosts.map(h => h.host)" class="w-full"/>
                 </UFormField>

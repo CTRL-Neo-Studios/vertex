@@ -10,7 +10,7 @@ const enabled = computed(() => aiConfigOf(aiContext().config.value).enabled)
     <UAlert
         v-if="!enabled"
         color="warning"
-        variant="subtle"
+        variant="soft"
         icon="i-lucide-power-off"
         :title="$t('plugins.ai.off')"
         :actions="[{label: $t('plugins.ai.turnOn'), color: 'warning', variant: 'outline', to: '/settings/ai/features'}]"

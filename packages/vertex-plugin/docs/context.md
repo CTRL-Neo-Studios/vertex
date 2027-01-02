@@ -1,7 +1,9 @@
 # The plugin's context
 
-`main.js` default-exports `definePlugin({setup})`. Vertex calls `setup(ctx)` once in each window the plugin runs in
-(`plugin.json`'s `windows`), with `ctx: PluginContext`.
+`main.js` default-exports `definePlugin({setup})`. Vertex calls `setup(ctx)` once per activation in a window
+(`plugin.json`'s `windows`), with `ctx: PluginContext`. Required services must be ready before Vertex imports the
+entry. Losing one ends that activation; its replacement starts a fresh one. Keep side effects in `setup`, not
+at module scope. Independent plugins can finish loading in either order.
 
 ```ts
 import {definePlugin} from '@type32/vertex-plugin'
@@ -17,8 +19,8 @@ export default definePlugin<Config>({
 })
 ```
 
-- **`setup` is synchronous.** What it registers belongs to the plugin and is removed when the plugin stops; an `await`
-  would leave that. Do async work inside what it registers (a command's `run`, `onSession`). A `setup` that throws, or
+- **`setup` is synchronous.** What it registers belongs to the plugin and is removed when the plugin stops. Start
+  async work with [`ctx.lifetime.task`](#lifetimes) or `onSession`. A `setup` that throws, or
   returns a promise, fails the plugin: it's stopped and the user is told "{name} couldn't start".
 - **Every registration returns what removes it.** Rarely needed: everything goes when the plugin stops, and what's
   registered in an `onSession` callback goes with the session.
@@ -55,6 +57,8 @@ The window's theme, for what CSS can't reach (a `<canvas>`, a chart library). `d
 reads a CSS custom property as the page resolves it now (`value('--ui-primary')`, `value('--ui-text-muted')`). Both
 are reactive: a `watchEffect` that reads them runs again when the user changes light and dark, the colours, or a
 workspace's theme. CSS and Tailwind classes follow the theme by themselves ([styles](ui.md#styles)).
+The [v1 theme contract](ui.md#theme-presets-v1) lists named parts, states and `--vertex-*` values.
+Existing readers of `--ui-primary` and other semantic colors do not have to switch APIs.
 
 ## Commands
 
@@ -73,26 +77,97 @@ ctx.commands.register({
 })
 ```
 
-Registered as `<plugin id>:<id>`. `menu` puts it in the menu bar's section (`app`, `file`, `edit`, `view`, `help`),
-after Vertex's items; `group` (default 100: the end) places it among Vertex's groups. `accelerator` is the menu item's
-shortcut, so it works while the item is in the menu. `palette` lists it in the command palette's Commands. `enabled`
-is asked whenever the menu or the palette is drawn.
+Registered as `<plugin id>:<id>`. `menu` puts it in the menu bar's (☰ on Windows and Linux) section (`app`, `file`, `edit`, `view`, `help`),
+after Vertex's items; `group` (default 100: the end) places it among Vertex's groups. `palette` lists it in the command
+palette's Commands. `enabled` is asked whenever the menu or the palette is drawn.
+
+`accelerator` is the keys it comes with: `CmdOrCtrl` or `Ctrl`, with `Alt` and `Shift`, and a letter, digit, one of
+`; = , - . / [ \ ] '` or the backquote, an arrow, `Enter`, `Space`…, or an F key alone. They work whether or not it's in the menu. The user
+can change them in Settings → Shortcuts, or give keys to a command without any, so most commands need none.
+Keys another command has already don't work for it: Vertex's come first. What has the focus (an editor's ⌘B) comes before all.
+
+### `ctx.commands.keys`
+
+`keys('open-graph')`: the keys a command has now, as `kbds` takes them (`['meta', 'shift', 'g']`), or `undefined`. A
+hint reads it rather than repeating `accelerator`: `:kbds="ctx.commands.keys('open-graph')"`. Reactive. Another
+plugin's or Vertex's command goes by its full id: `keys('graph:open')`, `keys('file.save')`.
 
 ### `ctx.commands.paletteGroup`
 
-A group of items in the command palette, computed when the palette opens: the open base's commands, each workflow.
+A group of items in the command palette: the open base's commands, each workflow.
 
 ```ts
 ctx.commands.paletteGroup({
     id: 'hello-recent',
     label: () => ctx.i18n.t('plugins.hello.recent'),
-    items: () => [{id: 'a', label: 'A note', icon: 'i-lucide-file', onSelect: () => {}}],
+    items: () => [{id: 'a', label: 'A note', icon: 'i-lucide-file', meta: 'Drafts', verb: 'Open', onSelect: () => {}}],
     order: 40,
 })
 ```
 
-`label()` and the items' labels are already translated. Groups sort by `order`: Vertex's Quick actions are 0,
-Commands 10, Files 100; default 50.
+`label()` and the items' texts are already translated. `items()` is read while the palette is open, and the palette
+matches the labels to what's typed. The group shows under All (a few of its items) and Commands (all of them), after
+Vertex's commands; groups sort by `order`, default 50.
+
+An item can also have:
+
+- `kbds` (`['meta', 'n']`): its keys, or `meta`: where it is ("Drafts"), quietly at the row's end. `description` shows
+  there when it has neither.
+- `verb`: what Enter does, in one word, for the bar at the bottom ("Open"). Default "Run".
+- `actions()`: more to do with it, in the Actions menu (⌘K), as groups of menu items.
+- `disabled`: dimmed, and Enter does nothing.
+
+Just before an item runs, the palette checks that the group is still registered and `items()` still has it, enabled.
+A group that throws is left out and named in the console.
+
+For more than `items()` can hold (the text of every chat), add `search`; for a tab of its own beside Notes, Text,
+Commands and Settings, `tab: true`:
+
+```ts
+ctx.commands.paletteGroup({
+    id: 'hello-letters',
+    label: () => ctx.i18n.t('plugins.hello.letters'),
+    tab: true,
+    items: () => latestLetters(),
+    search: async (query, {signal, limit}) => findLetters(query, limit, signal),
+})
+```
+
+`search` is called once typing pauses, and its rows show as they come, so put the best first. `items()` is then what
+the group shows without a query. `signal` aborts when the query changes or the palette closes; an answer after that is
+dropped. `bestMatches` ([`/text`](package.md#what-the-plugin-shares-with-vertex)) ranks names as the palette does.
+
+### `ctx.commands.paletteWidget`
+
+A small card that answers what's typed, above the palette's results: a sum, a note's word count, a unit.
+
+```ts
+ctx.commands.paletteWidget({
+    id: 'fathoms',
+    label: () => ctx.i18n.t('plugins.hello.fathoms'),
+    answer(query) {
+        const fathoms = /^(\d+) fathoms$/.exec(query)?.[1]
+        if (!fathoms) return
+        const metres = (Number(fathoms) * 1.8288).toFixed(1)
+        return {from: {title: query, note: 'Depth'}, to: {title: `${metres} m`, note: 'Metres'}, copy: metres}
+    },
+})
+```
+
+- `answer(query, signal)` is asked for every query, trimmed and never empty: return `undefined` fast for one that isn't
+  yours. It may be async. An answer that takes over a second, throws or comes after the query changed isn't shown.
+- The answer is a card of two parts, or of one without `from`. With `run`, Enter runs it (`verb` names it: "Open");
+  with only `copy`, Enter copies that.
+- For a card of your own, add a `component` or `mount` ([UI](ui.md)) and answer `{data}` with what it needs (and
+  `run`, `copy`). It gets `{answer}`.
+- With results under it the first result is selected, so a card never takes Enter from one; the up arrow reaches it.
+- Users turn a card off from its Actions menu or on Settings → Command palette, which lists the cards of plugins that
+  also run in the Settings window, and those turned off. `description()` says there what to type for it.
+
+### `ctx.commands.paletteWidgets`
+
+Every card registered in the window, each with its plugin's id and name: what a command palette of one's own asks.
+Reactive.
 
 ## Views
 
@@ -120,6 +195,9 @@ props.actions([{id: 'refresh', label: ctx.i18n.t('plugins.hello.refresh'), icon:
 
 - `defaultArea`: where it first goes (`left`, `right`, `bottom`, `hidden`) while the user's layout doesn't place it.
   The user moves it from there.
+  Supply a distinctive icon and a translated label: the same view can appear in an icon grid, list or edge strip.
+  A closing panel stops taking input immediately and unmounts after the reveal finishes unless reopened.
+  Clean up view-specific work on unmount; keep document edits in the session rather than in a sidebar.
 - `tab: true`: it may also open in a tab ([`session.views.openInTab`](session.md#sessionviewsshow-sessionviewsopenintab)),
   so it must work mounted twice at once.
 - `when(context)`: whether it can show in this window (`context.isWorkspace`, `context.activeFile`, `context.settings`).
@@ -144,7 +222,12 @@ ctx.views.tabKind({
 
 The component gets `TabProps`: `session` and `id`, the tab's id within the kind. `describe(id)` names the tab in the
 tab bar (already translated), `undefined` when what it shows is gone. `persist` reopens it after a relaunch, once
-`exists(id)` says it still has something to show.
+`exists(id)` says it still has something to show. Persistent tabs keep their position among the file tabs
+and participate in the window's recent-tab order. Mounts do not survive a tab switch.
+
+Three more are optional. `menu(id)` adds groups to the tab's right-click menu. `preview(id)` is the start of what it
+holds (Markdown is fine), shown under the pointer; it may be a promise. `panel: {view, show(id)}` names a panel view that
+can show it instead: dragging the tab to a side opens that view there and calls `show`.
 
 ### `ctx.views.fileViewer`
 
@@ -165,6 +248,9 @@ viewer reads the file itself, from `assetUrl` or through the session. `fileName`
 title; draw the header, title and status bar with `ViewerLayout` ([UI](ui.md#vertexs-components)), passing its
 `on-rename` to `onRename`. `modes` limits it to `workspace` or `singlespace` windows; the highest `priority` wins when
 several viewers match (default 0; Vertex's code editor, the fallback, is -100).
+
+If the viewer buffers edits before publishing `modelValue`, [register its buffer](session.md#sessiondocumentsregisterbuffer)
+so other plugins, Save and reload see the pending text.
 
 ### `ctx.views.statusItem`
 
@@ -256,6 +342,18 @@ by name, the page and its sub-entries by their labels, and the schema's fields; 
 
 Opens the Settings window (or brings it forward) at `/settings/<path>`, on the calling window's scope.
 
+### `ctx.settings.search`
+
+```ts
+const [first] = await ctx.settings.search('language', 5)
+await first?.open()
+```
+
+What the Settings window's own search finds, best first: pages, sections and settings, by their text in either
+language, each with its `label`, `page`, `icon` and `open()`, which shows it in the Settings window. An empty query gives
+every page. Plugins that only run in the Settings window aren't started for it: their schema's fields and their row
+on Plugins are found, a page they register themselves isn't.
+
 ### `ctx.home.action`
 
 A button on the start page, after New Workspace (Clone Workspace… is one). The plugin must run in the main window
@@ -287,14 +385,27 @@ A fenced code block drawn as a widget, in notes, callouts, table cells and canva
 ````ts
 ctx.editor.codeBlock({
     language: 'statblock',
-    mount(el, {codeContent, host}) {
-        el.textContent = `${host.notePath}: ${codeContent.length} characters`
-        return () => el.replaceChildren()
+    mount(el, {codeContent, host, source}) {
+        const button = document.createElement('button')
+        button.textContent = `${host.notePath}: ${codeContent.length} characters`
+        button.disabled = !source.editable
+        button.onclick = () => source.focus()
+        el.append(button)
+        return () => button.remove()
     },
 })
 ````
 
-It gets `codeContent` (the fence's text) and `host`.
+`CodeBlockProps` contains `codeContent` (the body without its final separator), `host` and `source`. The source
+follows this widget when text above it changes, even when another block has identical contents.
+
+- `source.editable` is false for a detached block, a read-only preview or a callout or table copy.
+- `source.focus()` reveals the source and places the cursor on its first body line.
+- `source.replace(text)` edits only the body, keeping both fences, as a separate editor undo step. Vertex supplies
+  the line break before the closing fence. Use `text` ending in a newline for a blank line before it.
+
+Both actions check again when called and return `false` if unavailable. Don't fall back to writing a copy.
+A replacement can unmount the widget. Use the handle from the new mount for the next edit.
 
 ### `ctx.editor.embed`
 
@@ -381,6 +492,33 @@ ctx.index.linkExtractor({
 text with each renamed target replaced (`rename`: old target → new) and how many changed; without it, links in these
 files aren't updated on a rename. For a format that holds Markdown inside JSON, read and rewrite the Markdown parts.
 
+## Lifetimes
+
+### `ctx.lifetime`
+
+`ctx.lifetime` belongs to the plugin in this window. `onSession` and `whenPlugin` each get a shorter lifetime as
+their second argument. Use that argument for work that depends on the session or service, even after an `await`.
+
+```ts
+ctx.onSession(async (session, owner) => {
+    const saved = await ctx.data.workspace?.get()
+    owner.run(() => {
+        // Only while this same session is live. Its listeners and Vue watchers end with it.
+        session.index.on(event => console.log(saved, event.type))
+        const timer = setInterval(() => console.log(session.index.files().length), 60_000)
+        owner.onDispose(() => clearInterval(timer))
+    })
+})
+```
+
+- `owner.run(fn)` enters this owner's scope for synchronous registrations. After cancellation it skips `fn`.
+  Re-enter after each `await`; a bare `ctx` call outside any scope belongs to the window plugin.
+- `owner.onDispose(fn)` releases a resource when the scope ends, immediately if already cancelled.
+- `owner.task(signal => …)` starts supervised work. Pass its `AbortSignal` (also `owner.signal`) to cancellable
+  operations. The host also supervises promises returned by `onSession` and `whenPlugin`. A rejection fails the
+  plugin only while its execution is current. On shutdown Vertex signals cancellation and waits for the work to
+  settle before releasing dependencies. Don't wait for disposal inside the task.
+
 ## Sessions
 
 ### `ctx.onSession`
@@ -391,7 +529,7 @@ ctx.onSession(session => {
 })
 ```
 
-Runs in a session window once its workspace's index is built (at once, if it already is), with the
+Runs in a session window once its workspace's index is built, with the
 [session](session.md). What it registers and listens to ends with the session. Views, viewers and the rest get the
 session as a prop; `onSession` is for work that isn't drawn (an index listener, a palette group of the workspace's).
 
@@ -399,8 +537,11 @@ session as a prop; `onSession` is for work that isn't drawn (an index listener, 
 
 ### `ctx.provide`, `ctx.use`, `ctx.whenPlugin`
 
-`provide(api)` offers an object to other plugins. `use(id)` is a running plugin's API, `undefined` when it isn't
-running in this window; `whenPlugin(id, fn)` runs `fn` with it now or once that plugin starts.
+Call `provide(api)` once during setup. Without `provides` the API is addressed by plugin id. With
+`"provides": "companion@1"` it is addressed **only** by that service key. Omitting a promised API fails setup.
+`use(key)` is a reactive lookup, `undefined` when unavailable. `whenPlugin(key, fn)` schedules `fn` whenever a
+compatible API becomes available. Its scope ends when either side stops. A replacement gets a fresh callback.
+Don't expect an optional provider to start first, or a callback to run before `whenPlugin` returns.
 
 ```ts
 ctx.whenPlugin('bases', bases => {
@@ -412,8 +553,102 @@ Put the plugin you use in `requires` (`"requires": ["bases"]`, or `"bases?"` whe
 APIs of Vertex's own plugins: `bases` (`registerView`, `Value`), `ai`, `chat`, `mermaid` (`Diagram`), `workflows`
 (`run`, `dryRun`, `registerNodes`, `Ops`: a run's changes drawn), and exports their types by name: a layout's
 component takes `BaseViewProps` (`defineProps<BaseViewProps>()`, from `@type32/vertex-plugin`), whose `context` has
-the base's rows (`result`), the view's options (`view`), `commit` for the base and `newItem`. A community plugin's API
-can be provided and used at run time, but it can't be typed yet.
+the base's rows (`result`), the view's options (`view`), `commit` for the base and `newItem`.
+
+**Community contracts.** A provider can distribute declarations separately, without a Vertex SDK release or any
+provider code in the consumer. For example, `npm pack` in Furball's `api/` produces `type32-vertex-furball-api-1.0.0.tgz`.
+Install that archive as a dev dependency. In `plugin.json` use `"requires": ["companion@1?"]`, then:
+
+```ts
+import type {} from '@type32/vertex-furball-api'
+import {definePlugin} from '@type32/vertex-plugin'
+
+export default definePlugin({
+    setup(ctx) {
+        ctx.whenPlugin('companion@1', (companion, owner) => {
+            owner.onDispose(companion.onNudge(text => console.log(text)))
+        })
+    },
+})
+```
+
+In the declaration package, start with `import type {} from '@type32/vertex-plugin'` so TypeScript resolves
+the SDK's re-exports even when the contract is imported first. Export `FurballApi` and augment the SDK with
+`declare module '@type32/vertex-plugin' { interface PluginApis { 'companion@1': FurballApi } }`.
+Use a `types` export only, the SDK as a peer, and `import type` on both sides. Check the provider object with
+`satisfies FurballApi`. The manifest major is the run-time compatibility promise, not a structural check of JS.
+An undeclared versioned lookup throws. Use the exact key without `?` in code.
+
+To list public event methods in the [runtime snapshot](start.md#inspect-the-running-window), use
+`ctx.provide(api, {events: ['onNudge']})`. Optional; names must be own methods like `onChange` (not getters).
+No callback is invoked by inspection. Don't put data in identifiers.
+
+Services own their events. `onNudge` observes a committed message in registration order. It cannot veto or edit
+the message. Dispatch doesn't wait for promises; Furball logs individual exceptions and rejections and continues.
+Register the unsubscribe function with the binding's lifetime. For many contributors use the service's registration
+list (e.g. `companion.source`), not several providers competing for the same key.
+
+### Provider and consumer from the template
+
+Make two copies of the template with ids `greeting-hello` and `greeting-reader`. Use the matching
+[SDK and Vertex builds](versions.md), `apiVersion: 1` and `minAppVersion: "1.0.0-beta.2"`. Remove the
+sample panel's `locales/` (no UI here). Put this contract in `src/greeting.d.ts` in each, or distribute
+it as a type-only package as above:
+
+```ts
+import type {} from '@type32/vertex-plugin'
+export interface Greeting {
+    greet(name: string): string
+    onGreeting(listener: (text: string) => void): () => void
+}
+declare module '@type32/vertex-plugin' {
+    interface PluginApis { 'greeting@1': Greeting }
+}
+```
+
+Reader: add `"requires": ["greeting@1"]` to `plugin.json`. Replace `src/main.ts`:
+
+```ts
+import {definePlugin} from '@type32/vertex-plugin'
+export default definePlugin({setup(ctx) {
+    ctx.whenPlugin('greeting@1', (api, owner) => {
+        owner.onDispose(api.onGreeting(text => console.log(text)))
+        api.greet('Vertex')
+    })
+}})
+```
+
+Run `bun run typecheck` and `bun run build`, then install the reader's `dist/` first. Inspect the
+workspace: `greeting-reader` waits with `missing` for `greeting@1`. Its entry hasn't run.
+
+Provider: add `"provides": "greeting@1"` and replace `src/main.ts`:
+
+```ts
+import {definePlugin} from '@type32/vertex-plugin'
+import type {Greeting} from './greeting'
+export default definePlugin({setup(ctx) {
+    const listeners = new Set<(text: string) => void>()
+    const api: Greeting = {
+        greet(name) {
+            const text = 'Hello, ' + name
+            for (const listener of listeners) listener(text)
+            return text
+        },
+        onGreeting(listener) {
+            listeners.add(listener)
+            return () => { listeners.delete(listener) }
+        },
+    }
+    ctx.provide(api, {events: ['onGreeting']})
+}})
+```
+
+Build and install it the same way. Refresh: `greeting@1` lists the provider, reader and `onGreeting`.
+This example calls listeners synchronously in order; a throw interrupts the call. To replace it, build
+a separate `greeting-howdy` with the same service key and a different greeting, disable the first,
+enable the second and restart. The reader doesn't change. No Cordis dependency or kernel edit is needed.
+
+### Chat tools
 
 Chat's `registerTool(ctx.plugin, def)` gives chats' models a tool, as `<plugin id>_<name>`. The model finds it
 through the chat's tool search by its `description`'s words; its card in the chat says the plugin's name and its
@@ -500,18 +735,27 @@ window where the plugin is on, and refuses any other.
 ctx.windows.define({id: 'list', component: () => import('./ListWindow.vue')})
 
 ctx.commands.register({id: 'open-list', label: 'plugins.hello.openList', palette: true, run: async () => {
-    const list = await ctx.windows.open('list', {params: {filter: 'today'}})
-    list.on(message => console.log('from the window', message))
-    await list.post({items: ['a', 'b']})
+    type Items = {type: 'items', items: string[]}
+    type Request = {type: 'open', id: string}
+    const list = await ctx.windows.open<Items, Request>('list', {params: {filter: 'today'}, signal: ctx.lifetime.signal})
+    list.on(message => {
+        if (message?.type === 'open' && typeof message.id === 'string') console.log('requested', message.id)
+    })
+    if (await list.ready) await list.post({type: 'items', items: ['a', 'b']})
 }})
 ```
 
 - **`define`** says what the window draws: a `component` or `mount` with `WindowProps`. Call it in `setup`, which runs
   in the window too, so the window finds it.
-- **`open(id, {params})`** opens the window, or brings it forward when this session window has it open already, and
-  returns its handle: `post(message)` and `on(fn)` (JSON both ways), `focus()`, `close()`, and `closed`, a promise
-  that resolves once it's gone. It closes with the session window that opened it. `params`, a JSON object, are what
-  it starts from (16 KB at most).
+- **`open(id, {params, signal})`** opens the window or brings the existing one forward. `params` is initial JSON
+  (16 KB at most), not a message queue. Use `focus()` and `close()` on the handle. `isOpen` isn't a readiness check.
+- Install `on(fn)` first. `ready` resolves `true` when the child has a listener or `false` if the handle ends first.
+  `post(message)` waits for readiness. The handle's `signal` aborts and `closed` resolves on native close,
+  cancellation or scope disposal. Stop watchers and pending work there. Releasing a handle does not close other
+  handles. The native window closes with its session window.
+- `open<ToWindow, ToSession>` and `WindowProps<ToWindow, ToSession>` take the same two JSON message types.
+  Validate incoming messages at runtime too. Have the session own the data and actions: send a fresh snapshot
+  when ready, never replay an old request on reopen.
 - **`isOpen(id)`**: whether this session window has it open.
 
 In the window, only the plugin runs (`ctx.window.kind` is `plugin`), with the app's settings, theme and language, and
@@ -520,8 +764,8 @@ from the plugin in the session window, and what it wants done there it asks for 
 window does to the workspace goes through the plugin and the contract. The plugin's `permissions` hold there too
 (`ctx.http` with `network`). A plugin it `requires` isn't running in the window.
 
-The component gets `WindowProps`: `params`, `channel` (`post`, `on`: to and from the plugin in the session window
-that opened it, and nothing else), and `window` (`setTitle`, `setSize`, `setAlwaysOnTop`, `position`, `setPosition`,
+The component gets `WindowProps`: `params`, `channel` (`post`, `on`, `signal`: to and from the plugin in the session
+window that opened it, and nothing else), and `window` (`setTitle`, `setSize`, `setAlwaysOnTop`, `position`, `setPosition`,
 `workArea`, `close`; positions and the work area, the screen without the menu bar, Dock or taskbar, in logical
 pixels). Vertex draws a bar at its top with its title, to drag it by.
 

@@ -63,7 +63,7 @@ export default definePlugin<WorkflowsConfig>({
 
         // Run workflow from the file menu and the palette. Workflows run on a workspace folder.
         context.onSession(session => {
-            if (!session.session.rootPath) return
+            if (!session.session.workspaceSession) return
             runner = useWorkflowRunner(session)
             onScopeDispose(() => { runner = undefined })
             const workflows = computed(() => session.index.files().filter(f => !f.isFolder && isWorkflow(extOf(f.fileName))))

@@ -4,6 +4,8 @@
 //! crates use its Rust API, [`api`].
 
 pub mod api;
+mod background;
+mod desktop;
 mod dialogs;
 mod fonts;
 mod grants;
@@ -14,6 +16,7 @@ mod sources;
 mod protocol;
 mod reach;
 mod state;
+mod themes;
 mod trash;
 mod updater;
 mod web;
@@ -49,7 +52,7 @@ struct DirectoryEntry {
 /// Reads multiple text files in parallel using Rust's native I/O and rayon for parallelism.
 /// This is much faster than calling readTextFile multiple times from the frontend
 /// because it reduces IPC overhead and uses efficient native I/O.
-#[tauri::command]
+#[tauri::command(async)]
 fn read_text_files_batch(paths: Vec<String>) -> Vec<FileReadResult> {
     paths
         .par_iter()
@@ -73,7 +76,7 @@ fn read_text_files_batch(paths: Vec<String>) -> Vec<FileReadResult> {
 /// bad entry doesn't cost the workspace its index: a link that leads nowhere, a folder without permission, something
 /// deleted mid-scan. A linked folder is followed, except one that leads back to a folder it's inside (a loop), which
 /// is listed without its contents.
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_directory_recursive(root_path: String) -> Result<Vec<DirectoryEntry>, String> {
     let root = Path::new(&root_path);
     let listing = fs::read_dir(root).map_err(|e| format!("Failed to read directory {}: {e}", root.display()))?;
@@ -203,57 +206,68 @@ async fn reveal_paths(paths: Vec<String>) -> Result<(), String> {
     api::blocking(move || tauri_plugin_opener::reveal_items_in_dir(&paths).map_err(|e| e.to_string())).await
 }
 
-/// Asks every session window to flush its pending session write (`vertex://flush-requested`; each answers with
-/// `flush_done` once its last write is done) and waits for them. The timeout only guards against a hung webview; normal
-/// flushes finish in milliseconds. From now on a destroyed session window keeps its session `open`, for the next launch.
-async fn flush_windows<R: Runtime>(app: &AppHandle<R>) {
-    use std::sync::{Arc, Mutex};
+fn flush_reply(pending: &mut std::collections::HashSet<String>, request: &str, payload: &str) -> Option<bool> {
+    let (token, label, saved) = serde_json::from_str::<(&str, &str, bool)>(payload).ok()?;
+    if token != request || !pending.remove(label) {
+        return None;
+    }
+    (!saved || pending.is_empty()).then_some(saved)
+}
+
+/// A failed save or a webview that hasn't answered must not authorize an exit. Late replies belong to their own request.
+async fn flush_windows<R: Runtime>(app: &AppHandle<R>) -> bool {
+    use std::sync::Mutex;
     use tauri::{Emitter, Listener};
 
-    app.state::<AppState>().set_quitting();
     let pending: std::collections::HashSet<String> = app
         .webview_windows()
         .into_keys()
         .filter(|l| l.starts_with(SESSION_WINDOW_PREFIX))
         .collect();
     if pending.is_empty() {
-        return;
+        return true;
     }
-    let pending = Arc::new(Mutex::new(pending));
-    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-    let tx = Arc::new(Mutex::new(Some(tx)));
-    let id = {
-        let (pending, tx) = (pending.clone(), tx.clone());
-        app.listen_any(state::EVENT_FLUSH_DONE, move |event| {
-            let label = event.payload().trim_matches('"').to_owned();
-            let mut p = pending.lock().unwrap();
-            p.remove(&label);
-            if p.is_empty() {
-                if let Some(tx) = tx.lock().unwrap().take() {
-                    let _ = tx.send(());
-                }
+    let request = uuid::Uuid::new_v4().to_string();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let replies = Mutex::new((pending, Some(tx)));
+    let expected = request.clone();
+    let id = app.listen_any(state::EVENT_FLUSH_DONE, move |event| {
+        let mut replies = replies.lock().unwrap();
+        let (pending, sender) = &mut *replies;
+        if let Some(saved) = flush_reply(pending, &expected, event.payload()) {
+            if let Some(sender) = sender.take() {
+                let _ = sender.send(saved);
             }
-        })
-    };
-    let _ = app.emit(state::EVENT_FLUSH_REQUESTED, ());
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), rx).await;
+        }
+    });
+    let _ = app.emit(state::EVENT_FLUSH_REQUESTED, request);
+    let saved = tokio::time::timeout(std::time::Duration::from_secs(3), rx).await;
     app.unlisten(id);
+    matches!(saved, Ok(Ok(true)))
 }
 
-/// Quits the app after every session window has flushed its pending session write.
+/// Reload uses the same check before requesting a relaunch through its existing process grant.
 #[tauri::command]
-async fn quit_app<R: Runtime>(app: AppHandle<R>) {
-    flush_windows(&app).await;
-    app.exit(0);
+async fn quit_app<R: Runtime>(app: AppHandle<R>, check_only: Option<bool>) -> bool {
+    if !flush_windows(&app).await {
+        return false;
+    }
+    if check_only != Some(true) {
+        app.state::<AppState>().set_quitting();
+        app.exit(0);
+    }
+    true
 }
 
 /// Restarts the app as quitting does, and the next launch reopens every session window that was open, whatever the
 /// recovery setting. How a plugin turned off loses its grants: Tauri can't take one back from a running app.
 #[tauri::command]
 async fn restart_app<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    flush_windows(&app).await;
-    state::mark_restart(&app)?;
-    app.request_restart();
+    if flush_windows(&app).await {
+        state::mark_restart(&app)?;
+        app.state::<AppState>().set_quitting();
+        app.request_restart();
+    }
     Ok(())
 }
 
@@ -271,6 +285,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             state::sessions_remove,
             state::settings_get,
             state::settings_set,
+            state::appearance_update,
+            dialogs::export_theme,
+            dialogs::stage_theme,
+            state::theme_recovery,
+            state::use_stock_theme,
+            state::restore_theme,
             state::trust_get,
             state::trust_set,
             state::trust_revoke,
@@ -312,6 +332,17 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             plugins::plugin_updates,
             windows::window_open,
             windows::window_message,
+            desktop::desktop_page,
+            desktop::desktop_places,
+            desktop::desktop_serve,
+            desktop::desktop_search,
+            desktop::desktop_answer,
+            desktop::desktop_run,
+            desktop::desktop_command,
+            desktop::desktop_toggle,
+            desktop::desktop_hide,
+            desktop::desktop_keys,
+            background::login_item,
             dialogs::dialog_open,
             dialogs::dialog_save,
         ]))
@@ -320,6 +351,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .setup(|app, _api| {
             app.manage(AppState::default());
             app.manage(grants::WindowGrants::default());
+            app.manage(windows::PluginWindows::default());
+            app.manage(desktop::Desktop::default());
             app.manage(reach::Reaches::default());
             app.manage(plugins::Watches::default());
             app.manage(plugins::Updates::default());
@@ -327,12 +360,35 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             app.state::<AppState>().on_settings_change(Box::new(move |_, new| plugins::sync_watches(&handle, new)));
             Ok(())
         })
+        .on_webview_ready(|_webview| {
+            #[cfg(target_os = "macos")]
+            windows::draw_every_frame(&_webview);
+        })
         .on_event(|app, event| {
-            if let RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } = event {
-                windows::destroyed(app, label);
+            if let RunEvent::WindowEvent { label, event, .. } = event {
+                match event {
+                    WindowEvent::Destroyed => windows::destroyed(app, label),
+                    WindowEvent::Focused(true) if label.starts_with(SESSION_WINDOW_PREFIX) => windows::session_focused(app),
+                    WindowEvent::Focused(false) if label == desktop::DESKTOP_WINDOW => desktop::left(app),
+                    WindowEvent::CloseRequested { api, .. } if label == desktop::DESKTOP_WINDOW => {
+                        api.prevent_close();
+                        desktop::hide(app);
+                    }
+                    _ => {}
+                }
             }
         })
         .build()
+}
+
+#[test]
+fn quit_requires_every_session_to_confirm_this_flush() {
+    let mut windows = std::collections::HashSet::from(["a".to_owned(), "b".to_owned()]);
+    assert_eq!(flush_reply(&mut windows, "now", r#"["before","a",true]"#), None);
+    assert_eq!(flush_reply(&mut windows, "now", r#"["now","b",true]"#), None);
+    assert_eq!(flush_reply(&mut windows, "now", r#"["now","b",true]"#), None);
+    assert_eq!(flush_reply(&mut windows.clone(), "now", r#"["now","a",false]"#), Some(false));
+    assert_eq!(flush_reply(&mut windows, "now", r#"["now","a",true]"#), Some(true));
 }
 
 #[cfg(all(test, unix))]

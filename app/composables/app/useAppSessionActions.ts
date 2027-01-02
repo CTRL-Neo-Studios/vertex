@@ -1,11 +1,10 @@
 import {pickToSave} from "~/utils/dialogs";
-import {create, exists, mkdir} from "@tauri-apps/plugin-fs";
+import {exists, mkdir, writeTextFile} from "@tauri-apps/plugin-fs";
 import {defaultAppSession} from "#shared/utils/defaults/apps";
-import {sessionWindowLabel} from "#shared/constants/app";
+import {fileNameFromPath, slashed} from "#shared/utils/fs/filenames";
 import type {AppSession} from "#shared/types/app/sessions";
 import {useAppSessions} from "~/composables/app/useAppSessions";
 import {useAppSessionNavigator} from "~/composables/app/useAppSessionNavigator";
-import {useAppWebviewWindows} from "~/composables/app/useAppWebviewWindows";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
 
 /**
@@ -17,7 +16,6 @@ import useQuickToasts from "~/composables/utility/useQuickToasts";
 export function useAppSessionActions() {
     const $sessions = useAppSessions()
     const $open = useAppSessionNavigator()
-    const $win = useAppWebviewWindows()
     const $qt = useQuickToasts()
     const $toast = useToast()
     const {t} = useNuxtApp().$i18n
@@ -69,7 +67,7 @@ export function useAppSessionActions() {
         }
 
         try {
-            await (await create(path)).close()
+            await writeTextFile(path, '', {createNew: true})
 
             if (openImmediately) {
                 await openSinglespaceFromPath(path)
@@ -88,7 +86,7 @@ export function useAppSessionActions() {
         if (!path) return
         if (await exists(path)) return $qt.error(t('app.home.folderExists'), path)
         try {
-            await mkdir(path, {recursive: true})
+            await mkdir(path)
         } catch (e) {
             return $qt.error(t('app.home.createFailed'), e instanceof Error ? e.message : String(e))
         }
@@ -107,7 +105,7 @@ export function useAppSessionActions() {
                     label: t('app.home.removeRecent'),
                     color: 'neutral' as const,
                     variant: 'outline' as const,
-                    onClick: () => void $sessions.removeAppSession(session.uuid),
+                    onClick: () => void $sessions.removeAppSession(session.uuid).catch(e => $qt.error(String(e))),
                 }],
             }),
         })
@@ -116,12 +114,25 @@ export function useAppSessionActions() {
     /** Opens `path` in its own window, or brings that window forward (unminimized) when it's open already. */
     async function openFromPath(path: string | undefined, sessionType: AppSession['sessionType']) {
         if (!path) return
-        await $sessions.load()
-        const existing = $sessions.getAppSessionFromAbsolutePath(path)
-        if (!(await exists(path))) return notFound(path, existing)
-        if (existing && await $win.showWindowWithLabel(sessionWindowLabel(existing.uuid))) return
-        const session = existing ?? await $sessions.addAppSession(defaultAppSession({rootFileOrFolderAbsolutePath: path, sessionType}))
-        await $sessions.createWindowFromAppSession(session)
+        path = slashed(path)
+        try {
+            await $sessions.load()
+            const existing = $sessions.getAppSessionFromAbsolutePath(path, sessionType)
+            // An already-open window can have unsaved work even if its root went offline.
+            if (!existing?.open && !(await exists(path))) {
+                notFound(path, existing)
+                return 'missing' as const
+            }
+            const session = existing ?? await $sessions.addAppSession(defaultAppSession({rootFileOrFolderAbsolutePath: path, sessionType}))
+            await $sessions.createWindowFromAppSession(session)
+        } catch (error) {
+            $toast.add({
+                title: t('app.home.openFailed', {name: fileNameFromPath(path)}),
+                description: `${path}: ${error}`,
+                color: 'error',
+                actions: [{label: t('app.home.retry'), onClick: () => openFromPath(path, sessionType)}],
+            })
+        }
     }
 
     /** Open a folder as a workspace (e.g. "Open Recent"). */

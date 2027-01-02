@@ -3,7 +3,8 @@
 </script>
 
 <template>
-    <div class="w-full flex items-center gap-0.5 px-2 py-1">
+    <!-- In a note there may not be room for all of it: it scrolls. -->
+    <div class="w-full flex shrink-0 items-center gap-0.5 overflow-x-auto no-scrollbar fade-edges px-2 py-1 [&>button]:shrink-0">
         <BasesViewsMenu/>
         <BasesResultsMenu/>
         <div class="grow"/>

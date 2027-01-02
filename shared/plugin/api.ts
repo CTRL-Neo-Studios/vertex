@@ -11,8 +11,8 @@ import type {Vault} from '#shared/utils/vault'
 import type {PanelViewId} from '#shared/types/app/settings'
 import type {
     CodeBlockDef, EditorActionDef, EditorHost, EmbedDef, FileMenuItemDef, FileTypeDef, HomeActionDef, LinkExtractorDef,
-    MarkdownSyntaxDef, NoteMenuItemDef, OverlayDef, PaletteGroupDef, PaneRuleDef, PanelViewDef, PluginMenuItem, PluginWindowDef, PluginWindowHandle,
-    SettingsPageDef, StatusItemDef, TabKindDef, ViewerDef, WindowMessage,
+    MarkdownSyntaxDef, NoteMenuItemDef, OverlayDef, PaletteGroupDef, PaletteWidgetDef, PaneRuleDef, PanelViewDef, PluginMenuItem, PluginWindowDef,
+    PluginWindowHandle, RegisteredPaletteWidget, SettingsPageDef, StatusItemDef, TabKindDef, ViewerDef, WindowMessage,
 } from './contributions'
 import type {PluginManifest, WindowKind} from './manifest'
 
@@ -34,7 +34,10 @@ export interface PluginCommand {
     run: () => unknown
     /** Evaluated whenever the menu or the palette is drawn. */
     enabled?: () => boolean
-    /** Native menu accelerator (`CmdOrCtrl+Shift+G`); it works as a shortcut while the item is in the menu. */
+    /**
+     * Its keys (`CmdOrCtrl+Shift+G`), in the menu or not, until the user picks others in Settings → Shortcuts. Keys another
+     * command has go to Vertex's first, then to whichever was registered first.
+     */
     accelerator?: string
     /** Shows it in the native menu: in `section`, after the kernel's items of the same group (default 100, at the end), groups separated. */
     menu?: { section: MenuSection, group?: number }
@@ -59,9 +62,59 @@ export interface DialogOptions {
     filters?: { name: string, extensions: string[] }[]
 }
 
+/** Committed changes to one indexed item. Paths are workspace-relative, including the old path of a move. */
+export interface WorkspaceChange {
+    readonly uuid: string
+    readonly type: 'create' | 'remove' | 'rename' | 'modify'
+    readonly path: string
+    readonly oldPath?: string
+    readonly isFolder: boolean
+    readonly revision: number
+    readonly text: boolean
+    readonly properties: boolean
+    readonly tags: boolean
+    readonly links: boolean
+    readonly unresolved: boolean
+}
+
+export interface DocumentSnapshot {
+    readonly uuid: string
+    readonly path: string
+    readonly revision: string
+    readonly text: string
+    readonly source: 'editor' | 'viewer' | 'disk'
+}
+
+export interface DocumentEdit {
+    snapshot: DocumentSnapshot
+    text: string
+}
+
+export interface DocumentEditError extends Error {
+    code: 'conflict' | 'write'
+    uuid: string
+    /** Uuids already committed, in order. A partial group remains one Files undo step. */
+    applied: string[]
+}
+
+/** A text viewer that holds edits before emitting its model. Both methods must be synchronous. */
+export interface DocumentBuffer {
+    read(): string
+    /** Cancel any pending emission, adopt this text and publish it to the tab. */
+    replace(text: string): void
+}
+
 /** What `onSession` callbacks get: the window's session once its index is built. */
 export interface SessionContext {
     session: ActiveSession
+    documents: {
+        /** A fresh snapshot, including pending edits. Pass this same snapshot to `apply`. */
+        read(uuid: string): Promise<DocumentSnapshot>
+        /** A single mounted Markdown edit uses editor undo unless `files` is requested. Throws `DocumentEditError`. */
+        apply(edits: readonly DocumentEdit[], label: string, undo?: 'files'): Promise<void>
+        /** Register from the file viewer's setup, never an embed. Removed with the component or by the returned function. */
+        registerBuffer(uuid: string, buffer: DocumentBuffer): () => void
+    }
     views: {
         /** Shows a panel view in its pane (out of Hidden, the area expanded); `false` when no pane can show it. */
         show(id: PanelViewId): boolean
@@ -88,6 +141,12 @@ export interface SessionContext {
         links(): { from: string, to: string }[]
         /** A file's link targets that find no file, as they are now. */
         unresolved(uuid: string): string[]
+        /** Committed index revision; zero for a missing item. Not a document write token. */
+        revision(uuid: string): number
+        /** Text-backed by its viewer, and able to originate links through the index. */
+        capabilities(uuid: string): {text: boolean, links: boolean}
+        /** Ordered batches after index mutations, including editor saves. Not raw filesystem notifications. */
+        onChange(listener: (changes: readonly WorkspaceChange[]) => void): () => void
         /**
          * Files created, removed and renamed (a move is a rename), whoever did it: Vertex (Files' New, Delete, Rename,
          * moves, their undo) or another program. A folder is one event, for the folder: `remove` lists every entry
@@ -102,8 +161,9 @@ export interface SessionContext {
          */
         search(query: string, options?: NoteSearchOptions): Promise<NoteSearch>
     }
-    /** The registered commands and palette groups, for a command palette. Reactive. */
+    /** The commands and palette groups, for a command palette. Reactive. */
     commands: {
+        /** Vertex's menu commands that something handles now (`plugin` is `kernel`), then the registered ones. */
         list(): readonly (PluginCommand & { plugin: string })[]
         paletteGroups(): readonly PaletteGroupDef[]
     }
@@ -114,14 +174,14 @@ export interface SessionContext {
     files: {
         /** A URL the webview can load an absolute path from (images, media). */
         assetUrl(path: string): string
-        /** Writes a workspace file's text, by uuid, and updates the index. */
+        /** Replaces a saved file's text, rejecting dirty buffers. Use documents.apply for read-modify-write. */
         write(uuid: string, text: string): Promise<void>
         /**
          * Creates an empty file named `name` in `folder` (workspace-relative, `''` for the top level; created when
          * missing) and indexes it. Throws when the path exists.
          */
         create(folder: string, name: string): Promise<ActiveWorkspaceFileIndex | undefined>
-        /** New text for notes, by uuid, as one step of Files' undo history named `label`; open tabs of them reload. */
+        /** Replaces saved files as one Files undo step; rejects dirty buffers. Use documents.apply for conditional edits. */
         edit(edits: { uuid: string, text: string }[], label: string): Promise<void>
         /** Moves files into `folder` (workspace-relative, `''` for the top level), with Files' clash prompts and undo. */
         move(uuids: string[], folder: string): Promise<unknown>
@@ -146,9 +206,10 @@ export interface SessionContext {
         openFolders: Ref<string[]>
         /**
          * The menu for rows of a file browser: one row's, a selection's, or the empty space's (`[]`). Plugins' items
-         * (`ctx.files.menuItem`) come first. `added` gets what Paste and Duplicate made.
+         * (`ctx.files.menuItem`) come first. `added` gets what Paste and Duplicate made. `open`: for a file that's
+         * already shown (its tab, its path above it), so without New, Open in tab and Paste.
          */
-        menuFor(uuids: string[], options?: { added?(uuids: string[]): void }): PluginMenuItem[][]
+        menuFor(uuids: string[], options?: { added?(uuids: string[]): void, open?: boolean }): PluginMenuItem[][]
         /** New note, New folder, then each file type's New; each asks for a name, then creates it in `folder` (default the top level). */
         newItems(folder?: string): PluginMenuItem[]
         /** Puts the files on the system clipboard as files (Finder and Explorer paste them too). */
@@ -158,8 +219,8 @@ export interface SessionContext {
         /** Deletes into a trash (with Undo), or asks first when deletes are for good (`fileConfig.deletedFiles`). */
         remove(uuids: string[]): Promise<unknown>
         /**
-         * The OS files of a drop into `folder`: copied, or moved when they're the workspace's own (`copy` copies them
-         * anyway). Call it inside the drop event. The new uuids.
+         * Drop into `folder`: move rows dragged within this window (`copy` duplicates them instead), or copy
+         * files from the OS. Call inside the drop event. Returns the resulting uuids.
          */
         importDrop(transfer: DataTransfer, folder: string, options?: { copy?: boolean }): Promise<string[]>
         drag: {
@@ -207,13 +268,15 @@ export interface SessionContext {
         /** The shown tab's id (a file's uuid, or another kind's id). */
         active(): string | null
         list(): { kind?: string, id: string }[]
+        /** The open tabs' ids, the last shown first. */
+        recent(): string[]
     }
     editor: {
         /** The note editor of a tab while it's mounted (its tab is shown). */
         viewOf(tabId: string): EditorView | undefined
         /** The embed a plugin registered for files of `extension` (lowercase, no dot): how `![[file]]` draws one. */
         embedFor(extension: string): EmbedDef | undefined
-        /** A text tab's buffer as it is now, saved or not; `undefined` for a tab that holds no text. */
+        /** A mounted or pending buffer, without reading disk. Use documents.read for any text file. */
         content(tabId: string): string | undefined
         /** The note tab shown last (a chat's edits go to it while a chat tab is shown). */
         lastShownNote(): string | undefined
@@ -226,6 +289,8 @@ export interface SessionContext {
 }
 
 export interface NoteSearchOptions {
+    /** Only lines of text: a note whose path matches is no hit of its own, and takes none of `limit`. */
+    text?: boolean
     /** `query` is a regular expression (Rust's `regex` syntax) instead of plain text. */
     regex?: boolean
     caseSensitive?: boolean
@@ -253,6 +318,18 @@ export interface NoteSearch {
     more: number
 }
 
+/** What `ctx.settings.search` finds: a page, a section or a setting, in the window's language. */
+export interface SettingsHit {
+    /** Unique among the hits. */
+    id: string
+    label: string
+    /** The page it's on; the same as `label` for a page. */
+    page: string
+    icon?: string
+    /** Shows it in the Settings window, on this window's scope. */
+    open(): Promise<void>
+}
+
 /** `session.files.outside`'s result. */
 export interface OutsideFiles {
     /** Uuids of the workspace's own files among them. */
@@ -278,7 +355,7 @@ export interface FileOpSkip {
 }
 
 /**
- * Plugins' APIs by plugin id. A plugin that offers one declares it in its `app/api.ts`:
+ * APIs by versioned service key (e.g. `companion@1`) or plugin id. A core plugin declares its API in `app/api.ts`:
  * `declare module '#shared/plugin/api' { interface PluginApis { 'my-plugin': MyApi } }`.
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by module augmentation
@@ -303,12 +380,22 @@ export interface PluginConfigAccess<Config> {
     overridden(path: string): boolean
 }
 
+/** Only a successfully committed change has `changed: true`. A skipped update returns the current value. */
+export interface StoreUpdate<T> {
+    changed: boolean
+    previous: T | undefined
+    value: T | undefined
+}
+
 /** A plugin's JSON document in one scope (`ctx.data`), kept by the kernel; writes are atomic. */
 export interface Store<T> {
-    /** `undefined` until something is set. */
+    /** `undefined` when absent. An unreadable or locked document rejects instead. */
     get(): Promise<T | undefined>
+    /** Whole-value replacement for a single writer. Retry a failed read before setting. */
     set(value: T): Promise<void>
-    /** Runs after every write to this document, from any window, with the new value; removed like a registration. */
+    /** Synchronous, pure transform. Recomputed on a conflicting write; `undefined` skips the write. */
+    update(change: (current: T | undefined) => T | undefined, options?: {signal?: AbortSignal}): Promise<StoreUpdate<T>>
+    /** Observes the latest committed value after writes from any window; removed like a registration. */
     onChange(fn: (value: T | undefined) => void): () => void
 }
 
@@ -328,7 +415,7 @@ export interface HostServices {
         delete(name: string): Promise<void>
     }
     data: {
-        /** The plugin's document in the app's data folder. */
+        /** Device-local records in the app's data folder. Keep private history here, not in the workspace. */
         global: Store<unknown>
         /** The plugin's document in the window's workspace (`.vertex/plugins-data/`); `undefined` outside a workspace window. */
         workspace: Store<unknown> | undefined
@@ -397,7 +484,20 @@ export interface TrustedFormatDef {
     hash(text: string): Promise<string | undefined>
 }
 
+/** The lifetime of one setup, session or service binding. Capture this before an await. */
+export interface PluginLifetime {
+    readonly signal: AbortSignal
+    /** Run synchronous registrations and Vue effects under this owner. Skipped once cancelled. */
+    run<T>(fn: () => T): T | undefined
+    /** Clean up on disposal, or immediately if already cancelled. */
+    onDispose(dispose: () => void): void
+    /** Start supervised work. A live rejection fails the plugin; shutdown signals and drains the work. */
+    task(fn: (signal: AbortSignal) => unknown): void
+}
+
 export interface PluginContext<Config = Record<string, unknown>> extends HostServices {
+    /** Window-level plugin lifetime. A session or optional service callback gets its own shorter one. */
+    readonly lifetime: PluginLifetime
     plugin: {
         id: string
         /** Its manifest's `name`, as Vertex shows it. */
@@ -416,8 +516,17 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
     commands: {
         /** Removed when the plugin stops, or with the session when called from an `onSession` callback. */
         register(command: PluginCommand): () => void
+        /**
+         * The keys a command has now, for a hint (`kbds`): the plugin's own by its id, another by its full one
+         * (`file.save`, `graph:open`). `undefined` for none. Reactive.
+         */
+        keys(command: string): string[] | undefined
         /** A group in the command palette. */
         paletteGroup(def: PaletteGroupDef): () => void
+        /** A card that answers a query, above the command palette's results. */
+        paletteWidget(def: PaletteWidgetDef): () => void
+        /** Every widget registered in this window, for a palette or its settings. Reactive. */
+        paletteWidgets(): readonly RegisteredPaletteWidget[]
     }
     views: {
         panel(def: PanelViewDef): () => void
@@ -437,6 +546,11 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
         page(def: SettingsPageDef): () => void
         /** Opens the Settings window (or brings it forward) on this window's scope, at `/settings/<path>`. */
         open(path: string): Promise<void>
+        /**
+         * What the Settings window's own search finds, best first, at most `limit` (default 20); every page for an empty
+         * `query`. It starts no plugin that only runs in the Settings window.
+         */
+        search(query: string, limit?: number): Promise<SettingsHit[]>
     }
     home: {
         action(def: HomeActionDef): () => void
@@ -464,23 +578,26 @@ export interface PluginContext<Config = Record<string, unknown>> extends HostSer
      */
     windows: {
         define(def: PluginWindowDef): () => void
-        open(id: string, options?: { params?: Record<string, WindowMessage> }): Promise<PluginWindowHandle>
+        open<ToWindow = WindowMessage, ToSession = WindowMessage>(id: string, options?: {
+            params?: Record<string, WindowMessage>
+            signal?: AbortSignal
+        }): Promise<PluginWindowHandle<ToWindow, ToSession>>
         isOpen(id: string): Promise<boolean>
     }
-    /** Runs for the window's session once its index is built (now, if it already is); what it starts stops with the session. */
-    onSession(fn: (session: SessionContext) => unknown): void
-    /** This plugin's API, for the plugins that `use` it. */
-    provide(api: object): void
-    /** Another plugin's API: `undefined` when it isn't running in this window. */
-    use<K extends keyof PluginApis>(id: K): PluginApis[K] | undefined
-    /** Runs `fn` with another plugin's API once it's provided: now, or when that plugin starts. */
-    whenPlugin<K extends keyof PluginApis>(id: K, fn: (api: PluginApis[K]) => void): void
+    /** Runs for each ready session. A returned promise is supervised by the session lifetime. */
+    onSession(fn: (session: SessionContext, lifetime: PluginLifetime) => unknown): void
+    /** Offer one API during setup. List its public subscription methods for inspection, never their payloads. */
+    provide<T extends object>(api: T, options?: {events: readonly (keyof T & `on${string}`)[]}): void
+    /** Reactive lookup. Use the exact key in `requires` without `?`; undefined when unavailable here. */
+    use<K extends keyof PluginApis>(key: K): PluginApis[K] | undefined
+    /** Runs when an API is available, until the provider or caller stops. Rebinds on replacement. */
+    whenPlugin<K extends keyof PluginApis>(key: K, fn: (api: PluginApis[K], lifetime: PluginLifetime) => unknown): void
 }
 
 export interface PluginDefinition<Config = Record<string, unknown>> {
     /**
-     * Runs once per window. Synchronous: what it registers belongs to the plugin's effect scope, which an `await` would
-     * leave. Async work belongs in what it registers (commands, `onSession`).
+     * Runs synchronously once per activation, after required services are available. Use `ctx.lifetime.task`
+     * or `onSession` for async work. A required service replacement starts a fresh activation.
      */
     setup(ctx: PluginContext<Config>): void
 }
@@ -488,9 +605,15 @@ export interface PluginDefinition<Config = Record<string, unknown>> {
 /** A plugin's entry (`app/plugin.ts`) default-exports `definePlugin({setup(ctx) {…}})`; `Config` types `ctx.config`. */
 export const definePlugin = <Config = Record<string, unknown>>(definition: PluginDefinition<Config>): PluginDefinition<Config> => definition
 
+/** A loaded entry, before activation installs any of its contributions. */
+export interface PluginModule {
+    default: PluginDefinition
+    styles?: string | null
+}
+
 /** A plugin the host can start: its manifest and how to load its entry. */
 export interface PluginEntry {
     manifest: PluginManifest
     source: PluginSource
-    load(): Promise<{ default: PluginDefinition }>
+    load(signal: AbortSignal): Promise<PluginModule>
 }

@@ -40,6 +40,13 @@ describe('pluginNavGroups', () => {
         expect(core.find(i => i.label === 'Canvas')!.icon).toBe('i-lucide-puzzle')
     })
 
+    it('leaves only the gear for a plugin switched off before restart', () => {
+        const disabled = [plugin(manifest('chat', 'Chat', schema), 'core', false)]
+        const registered = [page({id: 'chat', label: 'chat'}, 'chat')]
+        expect(pluginNavGroups(registered, disabled, options).core).toEqual([])
+        expect(pluginSettingsRoute('chat', registered, disabled[0]!.entry.manifest, options.base)).toBe('/settings/chat')
+    })
+
     it('sorts by the UI language', () => {
         const zh = pluginNavGroups([], [plugin(manifest('a', '画布', schema), 'core'), plugin(manifest('b', '编辑', schema), 'core')], {...options, locale: 'zh-CN'})
         expect(zh.core.map(i => i.label)).toEqual(['编辑', '画布'])

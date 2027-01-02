@@ -8,7 +8,7 @@ A folder named by the plugin's id:
 | --- | --- |
 | `plugin.json` | The manifest. |
 | `main.js` | One ES module with no imports; its default export is `definePlugin({setup})`. |
-| `styles.css` | Optional. Put in the page when the plugin loads, before its code runs. |
+| `styles.css` | Optional. Installed after import, just before `setup`. Removed on failure or teardown. |
 | `locales/<locale>.json` | Optional. The plugin's strings. |
 | `README.md` | Optional. Shown in the plugin's details in Settings and in the install dialog, as Markdown: no HTML; links open in the browser; images in the plugin's folder draw, others only when the reader asks. Say there what the plugin does, how to use it and what it asks for. |
 | anything else | Assets, read through [`ctx.plugin.assetUrl`](context.md#ctxpluginid-ctxpluginversion-ctxpluginsource-ctxpluginasseturl). |
@@ -32,11 +32,18 @@ Unknown keys are errors; the build lists every problem.
 | `apiVersion` | `1`. Vertex refuses a plugin that asks for a newer one ([Versions](versions.md)). |
 | `minAppVersion` | Optional. The oldest Vertex it runs in (`0.9.2`, or a pre-release, `1.0.0-beta.2`); an older one keeps it off ([Versions](versions.md#minappversion)). |
 | `windows` | Optional. The kinds of window it runs in: `session` (a workspace or a file), `main` (the start page), `settings`. Default `["session"]`. A plugin with a settings page of its own runs in `settings` too. |
-| `requires` | Optional. Plugin ids it needs (`["bases"]`); a trailing `?` marks one it uses when it's there (`"chat?"`). Without a required one, it's off and Settings says why. |
+| `provides` | Optional. One service key for the API offered in setup, e.g. `"companion@1"`. The name follows the plugin id rules. The positive integer after `@` is the contract major, independent of the provider's package version. |
+| `requires` | Optional. Plugin ids or exact service keys (`["bases", "companion@1?"]`). A trailing `?` marks an optional integration. Required services gate import. Settings explains missing, incompatible, failed or cyclic dependencies. |
 | `permissions` | Optional. `network`, `secrets`, `files-outside-workspace`, `notifications` ([what each grants](config.md#permissions)). |
 | `enabledByDefault` | Optional. Ignored for a plugin someone installs, which the install turns on. |
 | `config` | Optional. Its settings: `schema` (drawn by Settings), `overridable` (what a workspace may change) ([Config](config.md)). |
 | `ownWindows` | Optional. Windows of its own it may open ([`ctx.windows`](context.md#windows-of-its-own)): each `{id, width, height, minWidth?, minHeight?, resizable?, bare?}`, sizes in logical pixels from 100 to 4000; `bare`: no frame or bar, see-through, drawn and moved by the plugin. The install dialog says it opens windows; Vertex opens no other. |
+
+Select one provider per service name by enabling only that plugin in the window. If several claim it, even at
+different majors, Vertex won't choose by load order. Disable the others and restart if requested. An already
+running provider retains its slot until restart. Optional integrations don't constrain start order: if a provider
+is missing or incompatible the plugin still runs without that integration. A plugin's own window runs alone.
+See [Other plugins](context.md#other-plugins) for typed lookup and replacement.
 
 ## The build
 
@@ -82,7 +89,7 @@ The helpers are Vertex's own, the ones its features use:
 | `@type32/vertex-plugin/vault` | `Vault` (what [`session.files.vault`](session.md#sessionfilesvault) returns), path helpers, tags, patterns, frontmatter written as Obsidian writes it (`setFrontmatterProperty`, `removeFrontmatterProperty`). |
 | `@type32/vertex-plugin/links` | Wiki links in Markdown text: `getInternalLinks`, `rewriteLinks`, `renameTargets` (for a [link extractor](context.md#ctxindexlinkextractor)). |
 | `@type32/vertex-plugin/files` | File names and kinds: `fileNameFromPath`, `getFileExtensionFromPath`, `isImage`, `isPlainTextFile`, `IMAGE_TYPES`. |
-| `@type32/vertex-plugin/text` | Line diffs: `lineDiff`, `diffCounts` (what `TextDiff` draws). |
+| `@type32/vertex-plugin/text` | Line diffs: `lineDiff`, `diffCounts` (what `TextDiff` draws). Names against a query: `bestMatches`, `nameMatcher` (what the palette ranks by). |
 
 ## Dependencies
 
@@ -119,5 +126,3 @@ language. Where it says "already translated" (a header button's label, a tab's `
   offers (files through the session, the network through `ctx.http`, the keychain through `ctx.secrets`).
 - **Imports at run time**, besides its own files through `ctx.plugin.assetUrl`: `main.js` has none.
 - **A sandbox.** A plugin runs as Vertex does; users are told so ([Trust](trust.md)).
-- **Another community plugin's typed API.** `ctx.provide` works for any plugin, but `ctx.use` is typed for Vertex's own
-  plugins' APIs only ([`ctx.use`](context.md#ctxprovide-ctxuse-ctxwhenplugin)).

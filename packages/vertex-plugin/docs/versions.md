@@ -78,6 +78,32 @@ so a plugin that declares one sets `minAppVersion` to the first Vertex with them
 1.8.0 adds `ctx.views.paneRule` and its types (`PaneRuleDef`, `PaneRuleProps`), for Vertex's own plugins: an
 installed plugin can't use it, so nothing changes for one.
 
+**Development builds: SDK `1.9.0-beta.1`, Vertex `1.0.0-beta.2`.** These are local version gates, not a published
+release. The new host keeps `apiVersion: 1`. Existing `definePlugin` bundles need no Cordis import or rebuild.
+The session adds conditional document edits and viewer buffers, index change batches, revisions and file capabilities.
+`/vault` adds `parseNoteMeta(text, properties)` for body tags, links and embeds from a live snapshot.
+[Code block renderers](context.md#ctxeditorcodeblock) now get `CodeBlockProps.source` to focus or replace a
+live fence. Existing renderers that only read `codeContent` and `host` need no changes.
+[Shared stores](config.md#data) add `update` for conflict-aware edits. Plugin windows add typed messages,
+readiness and cancellation. Existing JSON files and window ids stay the same.
+The command palette takes more from a plugin: items' `kbds`, `meta`, `verb` and `actions`, groups with `tab` and `search`,
+and [cards](context.md#ctxcommandspalettewidget) (`ctx.commands.paletteWidget`). Groups come after Vertex's commands now,
+whatever their `order`. With it: `ctx.settings.search`, `session.tabs.recent`, `text` in `session.index.search`'s options,
+`bestMatches` and `nameMatcher` in `/text`, and Vertex's own menu commands in `session.commands.list()`.
+Users can change shortcuts: a command's `accelerator` is its default, works outside the menu too, and
+[`ctx.commands.keys`](context.md#ctxcommandskeys) says what a hint should show.
+The [runtime snapshot](start.md#inspect-the-running-window) includes optional `events` metadata passed
+to `provide`. Providers without metadata still publish their API.
+A plugin using these additions, versioned services or [lifetimes](context.md#lifetimes) must declare
+`"minAppVersion": "1.0.0-beta.2"` or later. A bare `1.0.0` would also admit beta.1.
+Vertex checks the API and minimum version before import;
+an incompatible installed plugin appears in Settings with the reason.
+
+Versioned [services](context.md#other-plugins) use a separate contract major. Change the key for an
+incompatible API; a provider declaring `companion@2` cannot satisfy `companion@1`. A provider must implement
+the whole contract for its key. Make new optional members detectable before calling them. Older presets and
+Vertex builds reject `provides` and service keys in `requires`; use a matching SDK and host.
+
 The contract's `/ui` components are Vue components drawn with Nuxt UI, so they follow those packages: a plugin that
 draws with them may need changes when Vertex moves to Nuxt UI's next major. One drawn through `mount` doesn't
 ([UI](ui.md)).

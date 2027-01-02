@@ -8,9 +8,13 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 pub use crate::notes::snippet;
-pub use crate::state::{workspace_root, write_atomic, write_bytes_atomic};
+pub use crate::state::{use_stock_theme, workspace_root, write_atomic, write_bytes_atomic};
 pub use crate::grants::{capabilities, plugins_on, Grants, PluginManifest, WindowKind};
 pub use crate::reach::{gate, Entry};
+#[cfg(target_os = "macos")]
+pub use crate::background::reopened;
+pub use crate::background::{keeps_running, BACKGROUND_FLAG};
+pub use crate::desktop::DESKTOP_WINDOW;
 pub use crate::windows::{open_launch_windows, show_main, MAIN_WINDOW};
 
 /// Lets the windows where plugin `plugin` is on call the crate's commands, per kind (`grants`). Call it in the crate's
@@ -27,11 +31,6 @@ pub fn set_plugins<R: Runtime>(app: &AppHandle<R>, manifests: &[&str]) -> Result
     crate::plugins::sync_watches(app, &settings(app));
     crate::plugins::start_update_checks(app);
     Ok(())
-}
-
-/// What the app does to each window the kernel builds (its title bar style): set once, before [`open_launch_windows`].
-pub fn set_window_style<R: Runtime>(app: &AppHandle<R>, style: impl Fn(&tauri::WebviewWindow<R>) + Send + Sync + 'static) {
-    app.manage(crate::windows::WindowStyle(Box::new(style)));
 }
 
 /// The service every keychain entry of the app is saved under; entries differ by account.

@@ -7,6 +7,9 @@
 			"searchPlaceholder": "Search...",
 			"addView": "Add view",
 			"configureView": "Configure view",
+			"more": "More actions",
+			"close": "Close",
+			"remove": "Remove",
 			"viewName": "View name",
 			"layout": "Layout",
 			"viewNameEmpty": "View name cannot be empty.",
@@ -223,6 +226,7 @@
 			"newCommand": "New Base…",
 			"newDescription": "Creates a new base in the workspace root.",
 			"saveFailed": "Could not save the file.",
+			"changed": "The file changed. Reopen it before editing again.",
 			"createFailed": "Unable to create the file.",
 			"propertyTypes": {
 				"menu": "Property type",

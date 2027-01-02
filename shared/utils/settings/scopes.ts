@@ -1,6 +1,7 @@
-import type {AppSettings} from "#shared/types/app/settings";
+import type {AppSettings, WorkspaceComposition} from "#shared/types/app/settings";
 import type {DeepPartial} from "#shared/types/types";
-import type {OverrideLevel, PluginManifest} from "#shared/plugin/manifest";
+import {PLUGIN_ID, type OverrideLevel, type PluginManifest} from "#shared/plugin/manifest";
+import {hiddenViewIds, isPanelViewId} from "#shared/utils/panelLayout";
 import {defaultAppSettings} from "#shared/utils/defaults/apps";
 import {getAt, isPlainObject, withAt} from "#shared/utils/settings/paths";
 
@@ -38,10 +39,21 @@ export const WORKSPACE_OVERRIDABLE = {
     themeConfig: 'workspace',
     viewConfig: 'workspace',
     'advancedThemeConfig.customCss': 'trustedWorkspace',
+    'advancedThemeConfig.preset': 'trustedWorkspace',
+    'advancedThemeConfig.night': 'trustedWorkspace',
+    'advancedThemeConfig.own': 'trustedWorkspace',
+    'advancedThemeConfig.inherit': 'trustedWorkspace',
+    'advancedThemeConfig.policy': 'trustedWorkspace',
+    'advancedThemeConfig.stylesOff': 'trustedWorkspace',
+    'advancedThemeConfig.snippets': 'trustedWorkspace',
+    'advancedThemeConfig.portableStyles': 'trustedWorkspace',
+    'advancedThemeConfig.previous': 'trustedWorkspace',
+    'advancedThemeConfig.designs': 'trustedWorkspace',
     fileConfig: 'workspace',
     // Value-aware (`applicableOverrides`): any workspace may turn a plugin off; only a trusted one may turn one on, as
     // that runs its code with the vault.
     'plugins.enabled': 'workspace',
+    'plugins.composition': 'workspace',
     // Where the community plugins a workspace uses come from, so another device can install them (Settings → Plugins
     // writes them; Rust's folder watches read the user's own).
     'plugins.sources': 'workspace',
@@ -75,19 +87,42 @@ export function isOverridden(local: DeepPartial<AppSettings>, path: string): boo
     return value !== undefined && !(isPlainObject(value) && Object.keys(value).length === 0)
 }
 
+function addSwitches(out: Record<string, boolean>, switches: unknown, trusted: boolean) {
+    if (!isPlainObject(switches)) return
+    for (const [id, on] of Object.entries(switches)) {
+        if ((on === false || (trusted && on === true)) && id.length <= 50 && PLUGIN_ID.test(id)) out[id] = on
+    }
+}
+
+/** Read only selections, never extra metadata from a workspace file. */
+export function workspaceComposition(local: DeepPartial<AppSettings>): WorkspaceComposition {
+    const raw = local.plugins?.composition
+    const enabled = {}
+    addSwitches(enabled, raw?.enabled, true)
+    return {enabled, hidden: Array.isArray(raw?.hidden) ? [...new Set(hiddenViewIds(raw.hidden).filter(isPanelViewId))] : []}
+}
+
+/** Settings and missing-plugin recovery show requested switches, including ones awaiting trust. */
+export function workspaceSwitches(local: DeepPartial<AppSettings>, trusted = true): Record<string, boolean> {
+    const enabled = {}
+    // Filter each layer first: an untrusted request to turn on must not cancel a workspace's off.
+    addSwitches(enabled, local.plugins?.enabled, trusted)
+    addSwitches(enabled, local.plugins?.composition?.enabled, trusted)
+    return enabled
+}
+
 /** The overrides that apply: allowlisted, the trusted-only ones only in a trusted workspace, and plugins turned on only there. */
 export function applicableOverrides(local: DeepPartial<AppSettings>, trusted: boolean, allowlist: Allowlist): DeepPartial<AppSettings> {
     let out: DeepPartial<AppSettings> = {}
     for (const [path, level] of Object.entries(allowlist)) {
-        const value = getAt(local, path)
-        if (value === undefined || (level === 'trustedWorkspace' && !trusted)) continue
+        if (path === 'plugins.composition' || (level === 'trustedWorkspace' && !trusted)) continue
         if (path === 'plugins.enabled') {
-            for (const [id, on] of Object.entries(isPlainObject(value) ? value : {})) {
-                if (on === false || (on === true && trusted)) out = withAt(out, `plugins.enabled.${id}`, on)
-            }
+            const enabled = workspaceSwitches(local, trusted)
+            if (Object.keys(enabled).length) out = withAt(out, path, enabled)
             continue
         }
-        out = withAt(out, path, value)
+        const value = getAt(local, path)
+        if (value !== undefined) out = withAt(out, path, value)
     }
     return out
 }

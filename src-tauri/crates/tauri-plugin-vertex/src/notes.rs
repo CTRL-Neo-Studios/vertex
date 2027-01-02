@@ -31,6 +31,8 @@ pub fn snippet(text: &str, needle: &str) -> Option<String> {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SearchOptions {
+    /// Lines only: no hit for a path that matches.
+    text: bool,
     regex: bool,
     case_sensitive: bool,
     /// Workspace-relative.
@@ -94,7 +96,7 @@ fn search(root: &Path, query: &str, options: &SearchOptions) -> Result<NoteSearc
     let context = options.context.unwrap_or(0).min(5);
     walk(root, &root.join(folder), &mut |relative, text| {
         let mut add = |hit: NoteHit| if found.hits.len() < limit { found.hits.push(hit) } else { found.more += 1 };
-        if matcher.is_match(relative) {
+        if !options.text && matcher.is_match(relative) {
             add(NoteHit { path: relative.to_owned(), line: None, snippet: None });
         }
         let lines: Vec<&str> = text.lines().collect();
@@ -174,6 +176,9 @@ mod tests {
             ]
         );
         assert_eq!(found.more, 0);
+        // `text`: the note whose name matches takes none of the limit.
+        let lines = search(&root, "kraken", &SearchOptions { text: true, limit: Some(1), ..Default::default() }).unwrap();
+        assert_eq!((lines.hits, lines.more), (vec![hit("a.md", Some(2), Some("The Gilded Kraken inn."))], 2));
         assert!(search(&root, "  ", &SearchOptions::default()).unwrap().hits.is_empty());
         // Plain text stays literal: "." matches a dot only.
         assert_eq!(search(&root, "inn.", &SearchOptions::default()).unwrap().hits.len(), 1);

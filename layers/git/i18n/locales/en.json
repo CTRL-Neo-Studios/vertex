@@ -140,6 +140,7 @@
         "noFiles": "No file changes",
         "parents": "Parents",
         "copyId": "Copy commit id",
+        "idCopied": "Commit id copied.",
         "close": "Close"
       },
       "signIn": {

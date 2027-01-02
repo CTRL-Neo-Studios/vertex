@@ -105,7 +105,7 @@ function menu(group: QueryGroup, index: number): ContextMenuItem[][] {
             @click="ctx.open.value = 'group'"
         />
     </div>
-    <div v-else class="flex-1 min-h-0 flex gap-2 overflow-x-auto p-3 text-sm">
+    <div v-else class="flex-1 min-h-0 flex gap-2 overflow-x-auto fade-edges p-3 text-sm" data-flow>
         <div
             v-for="(group, index) in columns"
             :key="String(keyOf(group))"
@@ -148,15 +148,16 @@ function menu(group: QueryGroup, index: number): ContextMenuItem[][] {
                     />
                 </div>
             </UContextMenu>
-            <div class="flex-1 min-h-0 overflow-y-auto px-2 flex flex-col gap-2">
+            <div class="flex-1 min-h-0 overflow-y-auto fade-edges px-2 flex flex-col gap-2">
                 <!-- content-visibility lets the browser skip laying out cards far down a long column; not in a note (see
                      Cards.vue). -->
                 <BasesCard
                     v-for="row in group.rows"
                     :key="row.path"
                     :row="row"
+                    :data-flow-id="row.path"
                     :default-ratio="0.5"
-                    class="shrink-0 pb-2"
+                    class="shrink-0 bg-default pb-2"
                     :class="{'[content-visibility:auto] [contain-intrinsic-size:auto_42px]': ctx.embed !== 'note'}"
                     :draggable="movable"
                     @dragstart="(event: DragEvent) => event.dataTransfer?.setData(CARD, row.path)"

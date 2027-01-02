@@ -2,11 +2,12 @@
 import type {Chat} from "@ai-sdk/vue";
 import type {VertexChatMessage} from "../../shared/types";
 import {writeText} from "@tauri-apps/plugin-clipboard-manager";
+import {glide, tickOff} from "#shared/plugin/motion";
 import {ask} from "@tauri-apps/plugin-dialog";
 import {chatContext, chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
 import {scrollRequest, useChatActions} from "../lib/actions";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 
 /**
  * A chat's messages with their actions (copy, edit, retry, rewind, branches, context). Apart from the prompt, so
@@ -19,8 +20,9 @@ import {useNotify} from "../lib/notify";
  */
 const props = defineProps<{ chatId: string, chat: Chat<VertexChatMessage>, inSidePanel?: boolean }>()
 
-const {t, te} = useI18n()
+const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const session = chatSession()!
 const {summary, editMessage, retryMessage, rewindTo, appliedAfter, showBranch, branchesOf} = useChats(session)
 const {showContext} = useChatActions(session)
@@ -68,8 +70,8 @@ watch(scrollRequest, async (request) => {
 	await nextTick()
 	setTimeout(() => {
 		const go = () => messagesRef.value?.scrollToMessage(request.messageId, false)
-		go()
-		if (!root.value) return
+		if (!root.value) return go()
+		glide(root.value.parentElement!, go)
 		const observer = new ResizeObserver(go)
 		observer.observe(root.value)
 		setTimeout(() => observer.disconnect(), 1000)
@@ -79,11 +81,6 @@ watch(scrollRequest, async (request) => {
 const lastId = computed(() => props.chat.messages.at(-1)?.id)
 const busy = computed(() => props.chat.status === 'submitted' || props.chat.status === 'streaming')
 const isStreaming = (message: VertexChatMessage) => props.chat.status === 'streaming' && message.id === lastId.value
-
-function errorText(e: unknown) {
-	const message = e instanceof Error ? e.message : String(e)
-	return te(message) ? t(message) : message
-}
 
 async function act(run: () => Promise<unknown>) {
 	try {
@@ -100,9 +97,10 @@ const textOf = (message: VertexChatMessage) => message.parts.flatMap(p => p.type
 const branches = computed(() => Object.fromEntries(Object.entries(branchesOf(props.chatId)).map(([id, branch]) => [id, [branch]])))
 const editing = ref<{ id: string, text: string } | null>(null)
 
-async function copyMessage(message: VertexChatMessage) {
+async function copyMessage(event: MouseEvent, message: VertexChatMessage) {
+	const button = event.currentTarget as HTMLElement
 	await writeText(textOf(message))
-	$qt.success(t('plugins.chat.copied'))
+	tickOff(button, t('plugins.chat.copied'))
 }
 
 function sendEdit() {
@@ -144,13 +142,14 @@ async function rewind(message: VertexChatMessage) {
 </script>
 
 <template>
-	<div ref="root" :class="['mx-auto w-full py-4', inSidePanel ? 'px-2' : 'px-4 max-w-3xl']">
+	<div ref="root" :class="['mx-auto w-full py-4', inSidePanel ? 'px-2' : 'px-4 max-w-3xl']" data-flow>
 		<div v-if="from > 0" class="flex justify-center pb-4">
 			<UButton size="xs" color="neutral" variant="soft" icon="i-lucide-chevrons-up"
 			         :label="$t('plugins.chat.showEarlier', { count: Math.min(WINDOW, from) })" data-chat-earlier
 			         @click="showEarlier"/>
 		</div>
-		<UChatMessages ref="messages" :messages="shown" :status="chat.status" should-auto-scroll>
+		<UChatMessages ref="messages" :messages="shown" :status="chat.status" should-auto-scroll
+		               :ui="{ viewport: 'top-auto bottom-(--prompt-height)' }">
 			<template #indicator>
 				<UChatShimmer :text="$t('plugins.chat.thinking')" class="text-sm"/>
 			</template>
@@ -191,7 +190,7 @@ async function rewind(message: VertexChatMessage) {
 					</template>
 					<UTooltip :text="$t('plugins.chat.copy')">
 						<UButton icon="i-lucide-copy" size="sm" color="neutral" variant="ghost"
-						         :aria-label="$t('plugins.chat.copy')" @click="copyMessage(message)"/>
+						         :aria-label="$t('plugins.chat.copy')" @click="copyMessage($event, message)"/>
 					</UTooltip>
 					<UTooltip v-if="message.role === 'user'" :text="$t('plugins.chat.edit')">
 						<UButton icon="i-lucide-pencil" size="sm" color="neutral" variant="ghost"

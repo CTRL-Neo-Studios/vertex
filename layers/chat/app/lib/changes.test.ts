@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {ChatChange, VertexChatMessage} from "../../shared/types";
-import {changesSummary, chatChangeOf, chatChangeTabId, newNotePath, textChange} from "./changes";
+import {applyReviewedEdit, changesSummary, chatChangeOf, chatChangeTabId, newNotePath} from "./changes";
 
 describe('newNotePath', () => {
     it('keeps workspace-relative note paths, adding .md where missing', () => {
@@ -15,17 +15,23 @@ describe('newNotePath', () => {
     })
 })
 
-describe('textChange', () => {
-    const apply = (from: string, to: string) => {
-        const c = textChange(from, to)
-        return from.slice(0, c.from) + c.insert + from.slice(c.to)
-    }
+describe('applyReviewedEdit', () => {
+    const snapshot = {uuid: 'id', path: 'A.md', text: 'draft', revision: '1', source: 'editor'} as const
+    const read = async () => snapshot
 
-    it('covers only what differs, so a mounted editor keeps the rest (and its cursor)', () => {
-        expect(textChange('one two three', 'one 2 three')).toEqual({from: 4, to: 7, insert: '2'})
-        // Repeated letters around the edit: start and end don't overlap.
-        expect(textChange('aaa', 'aaaa')).toEqual({from: 3, to: 3, insert: 'a'})
-        for (const [from, to] of [['', 'new'], ['old', ''], ['abc', 'abc'], ['ab', 'ba'], ['xaay', 'xay']]) expect(apply(from!, to!)).toBe(to)
+    it('leaves a changed or moved note alone, including when rewinding', async () => {
+        const documents = {read, apply: async () => { throw new Error('unexpected write') }}
+        expect(await applyReviewedEdit(documents, 'id', 'A.md', 'old', 'new', 'Apply')).toBe(false)
+        expect(await applyReviewedEdit(documents, 'id', 'B.md', 'draft', 'old', 'Rewind')).toBe(false)
+        const removed = async () => { throw Object.assign(new Error('removed'), {code: 'conflict'}) }
+        expect(await applyReviewedEdit({...documents, read: removed}, 'id', 'A.md', 'draft', 'old', 'Rewind')).toBe(false)
+    })
+
+    it('reports a race after review as a conflict, but does not hide write failures', async () => {
+        const documents = {read, apply: async () => { throw Object.assign(new Error('changed'), {code: 'conflict'}) }}
+        expect(await applyReviewedEdit(documents, 'id', 'A.md', 'draft', 'new', 'Apply')).toBe(false)
+        documents.apply = async () => { throw Object.assign(new Error('disk full'), {code: 'write'}) }
+        await expect(applyReviewedEdit(documents, 'id', 'A.md', 'draft', 'old', 'Rewind')).rejects.toThrow('disk full')
     })
 })
 

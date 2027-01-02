@@ -81,8 +81,7 @@ const {bind, over} = useListDrag((from, to) => write(moved(order.value, from, to
                 <BasesFormulaPage v-else-if="adding" @back="adding = false" @close="open = false"/>
                 <template v-else>
                     <UInput v-model="query" :placeholder="t('plugins.bases.findOrCreate')" icon="i-lucide-search" size="sm" variant="subtle" class="w-full mb-1" autofocus/>
-                    <!-- WebKit's overlay scrollbar takes clicks over the row ends: keep the chevrons clear of it. -->
-                    <div class="max-h-80 overflow-y-auto pe-3">
+                    <div class="max-h-80 overflow-y-auto fade-edges">
                         <div
                             v-for="row in rows"
                             :key="row.property.id"
@@ -96,7 +95,7 @@ const {bind, over} = useListDrag((from, to) => write(moved(order.value, from, to
                                 <UIcon :name="row.property.icon" class="size-4 shrink-0 text-muted"/>
                                 <span class="truncate">{{ row.property.label }}</span>
                             </label>
-                            <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-chevron-right" @click="editing = row.property.id"/>
+                            <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-chevron-right" :aria-label="t('plugins.bases.editNamed', {name: row.property.label})" @click="editing = row.property.id"/>
                         </div>
                     </div>
                     <UButton
@@ -105,8 +104,7 @@ const {bind, over} = useListDrag((from, to) => write(moved(order.value, from, to
                         :label="t('plugins.bases.addProperty', {name: creatable})"
                         @click="addProperty"
                     />
-                    <USeparator class="my-1"/>
-                    <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-square-function" block class="justify-start" :label="t('plugins.bases.addFormula')" @click="adding = true"/>
+                    <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-square-function" block class="mt-2 justify-start" :label="t('plugins.bases.addFormula')" @click="adding = true"/>
                     <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-eye-off" block class="justify-start" :label="t('plugins.bases.hideAll')" @click="write([])"/>
                 </template>
             </div>

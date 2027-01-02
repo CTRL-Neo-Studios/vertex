@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-restore-theme"
+description = "Enables the restore_theme command without any pre-configured scope."
+commands.allow = ["restore_theme"]
+
+[[permission]]
+identifier = "deny-restore-theme"
+description = "Denies the restore_theme command without any pre-configured scope."
+commands.deny = ["restore_theme"]

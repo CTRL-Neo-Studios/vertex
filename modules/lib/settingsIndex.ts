@@ -9,6 +9,8 @@ export interface SettingsIndexEntry {
     page: string
     /** The page's title. */
     title: string
+    /** A title result opens the page itself; unlike a section or row, it has no anchor. */
+    pageLink?: true
     section?: string
     label: string
     description?: string
@@ -112,6 +114,6 @@ export function indexFile(source: string, at: string, page: string, kernel: bool
     const ast = descriptor.template?.ast as unknown as Node | undefined
     if (ast) walk(ast, undefined, new Map())
     // The page itself, under its title.
-    if (title) entries.unshift({page, title, label: title, kernel})
+    if (title) entries.unshift({page, title, label: title, pageLink: true, kernel})
     return {entries: entries.map(e => ({...e, title})), unreadable}
 }

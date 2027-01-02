@@ -131,6 +131,12 @@ export interface TabKindDef extends UiSlot<TabProps> {
     persist?: boolean
     /** Whether a saved tab still has something to show, checked before it's reopened; absent = always. */
     exists?(id: string): boolean
+    /** Its own items in the tab's right-click menu, after the ones that close tabs. */
+    menu?(id: string): PluginMenuItem[][]
+    /** The start of what it holds (Markdown is fine), for the preview under the pointer. */
+    preview?(id: string): string | undefined | Promise<string | undefined>
+    /** A panel view that can show it instead: dragging the tab to a side opens that view there, then calls `show`. */
+    panel?: { view: PanelViewId, show(id: string): unknown }
 }
 
 // File viewers
@@ -242,23 +248,107 @@ export interface FileMenuItemDef {
 
 // Palette
 
+/** A row in the command palette. Its texts are already translated. */
 export interface PaletteItem {
+    /** Unique in its group. */
     id: string
     label: string
+    /** Drawn as `meta` when there's no `meta`. */
     description?: string
     icon?: string
+    /** Drawn dimmed, and Enter does nothing. */
     disabled?: boolean
+    /** Its keys at the row's end (`['meta', 'n']`), in place of `meta`; a hint only. */
+    kbds?: string[]
+    /** Where it is, quietly at the row's end (a folder, the chat a message is in). */
+    meta?: string
+    /** What Enter does, in one word, for the palette's bar ("Open"); default "Run". */
+    verb?: string
+    /** More to do with it, in the Actions menu (⌘K) after what Enter does. Asked when the menu opens. */
+    actions?(): PluginMenuItem[][]
     onSelect(): unknown
 }
 
-/** A group in the command palette, computed when it's drawn (the open base's commands, each workflow). */
+export interface PaletteSearchOptions {
+    /** Aborted once the query changed or the palette closed: what comes back later isn't shown. */
+    signal: AbortSignal
+    /** As many as the palette can show. */
+    limit: number
+}
+
+/**
+ * A group in the command palette, under All and Commands (the open base's commands, each workflow), or with `tab` under
+ * All and a tab of its own (Chats). A group that throws is left out, and named in the console.
+ */
 export interface PaletteGroupDef {
     id: string
     /** Already translated. */
     label(): string
+    /** Its rows, read when the palette draws; it matches their labels to the query itself, unless there's a `search`. */
     items(): PaletteItem[]
-    /** Groups sort by it, then by registration; the kernel's Quick actions are 0, Commands 10, Files 100. Default 50. */
+    /** Groups sort by it, then by registration, after Vertex's commands. Default 50. */
     order?: number
+    /** Its `label` is a tab beside Notes, Text, Commands and Settings. */
+    tab?: true
+    /**
+     * Finds its rows for a query, best first, once typing pauses (for what `items` can't hold: the text of every chat).
+     * `items` then is what the group shows without a query.
+     */
+    search?(query: string, options: PaletteSearchOptions): PaletteItem[] | Promise<PaletteItem[]>
+}
+
+export interface PaletteAnswerPart {
+    title: string
+    note?: string
+}
+
+/** What Enter does with a widget's answer: `run`, else `copy` goes to the clipboard. */
+export interface PaletteAnswerActions {
+    run?(): unknown
+    copy?: string
+    /** What `run` does, in one word, for the palette's bar ("Open"); default "Run". */
+    verb?: string
+}
+
+/** A card of two parts (`12 × 7` → `84`), or of one without `from`. */
+export interface PaletteCard extends PaletteAnswerActions {
+    from?: PaletteAnswerPart
+    to: PaletteAnswerPart
+}
+
+/** For a widget that draws itself: anything its `component` or `mount` needs. */
+export interface PaletteData extends PaletteAnswerActions {
+    data: unknown
+}
+
+export type PaletteAnswer = PaletteCard | PaletteData
+
+export interface PaletteWidgetProps {
+    answer: PaletteAnswer
+}
+
+/**
+ * Answers a query with a small card above the palette's results (a sum, a note's words). Without a `component` or
+ * `mount` the answer is a `PaletteCard`, which the palette draws. Users can turn each widget off.
+ */
+export interface PaletteWidgetDef extends UiSlot<PaletteWidgetProps> {
+    /** Unique within the plugin; it's registered as `<plugin id>:<id>`. */
+    id: string
+    /** Already translated: over the card, and its switch in Settings. */
+    label(): string
+    /** Already translated: what to type for it, beside its switch ("Type a sum, like 12*(4+3)."). */
+    description?(): string
+    /**
+     * Asked for every query, trimmed and never empty, so say no (`undefined`) fast. An answer that throws, or takes
+     * over a second, isn't shown; `signal` aborts when it's no longer wanted.
+     */
+    answer(query: string, signal: AbortSignal): PaletteAnswer | undefined | Promise<PaletteAnswer | undefined>
+}
+
+/** A widget as the palette sees it: its id with its plugin's (`tasks:today`), and whose it is. */
+export interface RegisteredPaletteWidget extends PaletteWidgetDef {
+    plugin: string
+    pluginName: string
 }
 
 // Settings and home
@@ -330,8 +420,23 @@ export interface EditorHost {
     notePath: string
 }
 
+/** A live, mapped fence. Methods return false for a stale widget, a read-only editor or a nested copy. */
+export interface SourceBlock {
+    readonly editable: boolean
+    /** Reveal the source and place the cursor at the start of the body. */
+    focus(): boolean
+    /** Replace only the body as one editor edit. The separator before the closing fence is supplied by Vertex. */
+    replace(codeContent: string): boolean
+}
+
+export interface CodeBlockProps {
+    codeContent: string
+    host: EditorHost
+    source: SourceBlock
+}
+
 /** A fenced code block a plugin draws (` ```mermaid `), in notes, callouts, table cells and canvas cards. */
-export interface CodeBlockDef extends UiSlot<{ codeContent: string, host: EditorHost }> {
+export interface CodeBlockDef extends UiSlot<CodeBlockProps> {
     /** The fence's info string. */
     language: string
 }
@@ -412,18 +517,20 @@ export interface LinkExtractorDef {
 export type WindowMessage = null | boolean | number | string | WindowMessage[] | { [key: string]: WindowMessage }
 
 /** Messages one way and the other: `post` sends one, `on` hears them (and returns what stops it). */
-export interface WindowChannel {
-    post(message: WindowMessage): Promise<void>
-    on(fn: (message: WindowMessage) => void): () => void
+export interface WindowChannel<Outgoing = WindowMessage, Incoming = WindowMessage> {
+    /** Aborted on close or cancellation. Use this to end any work started for the channel. */
+    readonly signal: AbortSignal
+    post(message: Outgoing): Promise<void>
+    on(fn: (message: Incoming) => void): () => void
 }
 
 /**
  * What a plugin's window is drawn with: the `params` it was opened with, its `channel` to the plugin in the session
  * window that opened it (the only way to the workspace: there's none in the window), and the window itself.
  */
-export interface WindowProps {
+export interface WindowProps<ToWindow = WindowMessage, ToSession = WindowMessage> {
     params: Record<string, WindowMessage>
-    channel: WindowChannel
+    channel: WindowChannel<ToSession, ToWindow>
     window: {
         setTitle(title: string): Promise<void>
         /** Its inner size, in logical pixels. */
@@ -447,10 +554,12 @@ export interface PluginWindowDef extends UiSlot<WindowProps> {
 }
 
 /** A window of the plugin's, as the session window that opened it holds it: its channel, and its life. */
-export interface PluginWindowHandle extends WindowChannel {
+export interface PluginWindowHandle<ToWindow = WindowMessage, ToSession = WindowMessage> extends WindowChannel<ToWindow, ToSession> {
+    /** `post` waits for the child's first listener. False when closed or cancelled before then. */
+    readonly ready: Promise<boolean>
     focus(): Promise<void>
     close(): Promise<void>
-    /** Resolves once the window is gone (closed by the user, by `close`, or with its session window). */
+    /** Resolves on window close or when the opening scope releases this channel. */
     closed: Promise<void>
 }
 
@@ -458,6 +567,7 @@ export interface PluginWindowHandle extends WindowChannel {
 export interface ContributionPoints {
     command: PluginCommand & { plugin: string }
     paletteGroup: PaletteGroupDef
+    paletteWidget: RegisteredPaletteWidget
     panel: PanelViewDef
     overlay: OverlayDef
     paneRule: PaneRuleDef

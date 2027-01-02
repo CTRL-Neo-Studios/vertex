@@ -2,7 +2,7 @@ import type {EmbedMount, InternalLink} from "@type32/codemirror-rich-obsidian-ed
 import type {EmbedDef} from "#shared/plugin/api";
 import type {ActiveSession} from "#shared/types/active/sessions";
 import {fileNameFromPath, getFileExtensionFromPath, isPlainTextFile} from "#shared/utils/fs/filenames";
-import {embeds} from "~/utils/contributions";
+import {embeds} from "~/utils/editor";
 import {fileUrl} from "~/utils/fileUrl";
 import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIndex";
 

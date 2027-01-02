@@ -54,7 +54,7 @@ const actions = computed(() => !!(props.url || props.claim || props.update || pr
                 <ul v-if="facts.length" class="space-y-0.5 text-muted" data-plugin-details-facts>
                     <li v-for="fact in facts" :key="fact">{{ fact }}</li>
                 </ul>
-                <div v-if="readme" class="border-t border-default pt-4" data-plugin-readme>
+                <div v-if="readme" class="pt-2" data-plugin-readme>
                     <MarkdownText :value="readme" :asset-url/>
                 </div>
             </div>

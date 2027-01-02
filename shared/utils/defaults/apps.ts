@@ -1,8 +1,9 @@
 import type {AppFileConfig, AppPluginsConfig, AppSettings, AppTrustConfig, AppViewConfig, HeaderToolsPosition, SessionRecoveryMode} from "#shared/types/app/settings";
 import type {AppSession, AppSessionContext, SavedTab} from "#shared/types/app/sessions";
 import {defaultAppAdvancedThemeConfig, defaultAppThemeConfig} from "#shared/utils/defaults/themes";
-import {isPanelViewId, normalizePanelLayout} from "#shared/utils/panelLayout";
+import {currentViewId, isPanelViewId, normalizePanelLayout} from "#shared/utils/panelLayout";
 import {withMovedPaths} from "#shared/utils/settings/legacy";
+import {slashed} from "#shared/utils/fs/filenames";
 import type {DeepPartial} from "#shared/types/types";
 
 const RECOVERY_MODES: readonly SessionRecoveryMode[] = ['none', 'workspaces', 'singlespaces', 'both']
@@ -22,6 +23,7 @@ export function defaultAppSettings(raw?: LegacySettings): AppSettings {
         : data?.openLastOpenedWindows ? 'workspaces' : 'none'
     return {
         recoverSessions,
+        keepRunning: data?.keepRunning === true,
         language: data?.language || 'system',
         themeConfig: defaultAppThemeConfig(data?.themeConfig),
         advancedThemeConfig: defaultAppAdvancedThemeConfig(data?.advancedThemeConfig),
@@ -29,6 +31,7 @@ export function defaultAppSettings(raw?: LegacySettings): AppSettings {
         trustConfig: defaultAppTrustConfig(data?.trustConfig),
         fileConfig: defaultAppFileConfig(data?.fileConfig),
         plugins: defaultAppPluginsConfig(data?.plugins),
+        shortcuts: Object.fromEntries(Object.entries(isLoose(data?.shortcuts) ? data.shortcuts : {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
 		deviceId: data?.deviceId || crypto.randomUUID(),
         updateChannel: data?.updateChannel || 'stable'
     } satisfies AppSettings
@@ -83,7 +86,7 @@ type LegacyContext = Partial<AppSessionContext> & {
 }
 
 export function defaultAppSession(data?: LegacySession): AppSession {
-    const root = data?.rootFileOrFolderAbsolutePath || ''
+    const root = slashed(data?.rootFileOrFolderAbsolutePath || '')
     return {
         uuid: data?.uuid || crypto.randomUUID(),
         sessionType: data?.sessionType || 'workspace',
@@ -96,17 +99,21 @@ export function defaultAppSession(data?: LegacySession): AppSession {
     } satisfies AppSession
 }
 
-const panelViews = (current: unknown, legacy: unknown[]) => (Array.isArray(current) ? current : legacy).filter(isPanelViewId)
+const panelViews = (current: unknown, legacy: unknown[]) =>
+    [...new Set((Array.isArray(current) ? current : legacy).map(currentViewId))].filter(isPanelViewId)
 
-/** A saved tab as `{kind, id}`, when both are non-empty strings. */
+const tabIndex = (index: unknown): index is number => typeof index === 'number' && Number.isSafeInteger(index) && index >= 0
+
 function savedTab(value: unknown): SavedTab | undefined {
-    const {kind, id} = (value ?? {}) as Partial<Record<keyof SavedTab, unknown>>
-    return typeof kind === 'string' && kind && typeof id === 'string' && id ? {kind, id} : undefined
+    const {kind, id, index} = (value ?? {}) as Partial<Record<keyof SavedTab, unknown>>
+    if (typeof kind === 'string' && kind && typeof id === 'string' && id) {
+        return tabIndex(index) ? {kind, id, index} : {kind, id}
+    }
 }
 
 /** `root`: the workspace root, to turn old absolute paths into relative ones (the index's `relativePath`); others are dropped. */
 export function defaultAppSessionContext(data?: LegacyContext, root = ''): AppSessionContext {
-    const relative = (path: string) => root && path.length > root.length && path.startsWith(root) && /[\\/]/.test(path[root.length]!)
+    const relative = (path: string) => root && path.length > root.length && slashed(path).startsWith(root) && /[\\/]/.test(path[root.length]!)
         ? path.slice(root.length + 1)
         : undefined
     const paths = (current: string[] | undefined, legacy: string[] | undefined) =>
@@ -125,6 +132,7 @@ export function defaultAppSessionContext(data?: LegacyContext, root = ''): AppSe
         openedFolderPaths: paths(data?.openedFolderPaths, data?.openedAbsoluteFolderPaths),
         lastFocusedFilePath: data?.lastFocusedFilePath ?? (data?.lastFocusedAbsoluteFilePath && relative(data.lastFocusedAbsoluteFilePath)),
         openedTabs: tabs.flatMap(tab => savedTab(tab) ?? []),
+        recentTabIndices: Array.isArray(data?.recentTabIndices) ? data.recentTabIndices.filter(tabIndex) : undefined,
         lastFocusedTab: savedTab(focused),
         shownPanelViews: panelViews(data?.shownPanelViews, [data?.leftPanelView, data?.rightPanelView]),
         leftPanelCollapsed: data?.leftPanelCollapsed === true,
@@ -133,18 +141,24 @@ export function defaultAppSessionContext(data?: LegacyContext, root = ''): AppSe
     } satisfies AppSessionContext
 }
 
+export const PANEL_COLUMNS = [1, 2, 3, 4, 5, 6]
+
 export function defaultAppViewConfig(data?: DeepPartial<AppViewConfig>): AppViewConfig {
+    const columns = data?.panels?.columns
     return {
         editorPanel: {
             showStatusBar: data?.editorPanel?.showStatusBar || 'always-shown',
             selectionToolbar: data?.editorPanel?.selectionToolbar ?? true,
             slashMenu: data?.editorPanel?.slashMenu ?? true,
             blockHandle: data?.editorPanel?.blockHandle ?? true,
+            foldArrows: data?.editorPanel?.foldArrows || 'always',
             headerHistory: headerToolsPosition(data?.editorPanel?.headerHistory, 'left'),
             headerFormatting: headerToolsPosition(data?.editorPanel?.headerFormatting, 'right'),
         },
         panels: {
             style: data?.panels?.style === 'strip' ? 'strip' : 'buttons',
+            navigation: data?.panels?.navigation === 'list' ? 'list' : 'grid',
+            columns: typeof columns === 'number' && PANEL_COLUMNS.includes(columns) ? columns : 3,
             ...normalizePanelLayout(data?.panels),
         },
     } satisfies AppViewConfig

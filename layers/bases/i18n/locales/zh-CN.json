@@ -7,6 +7,9 @@
 			"searchPlaceholder": "搜索…",
 			"addView": "添加视图",
 			"configureView": "配置视图",
+			"more": "更多操作",
+			"close": "关闭",
+			"remove": "移除",
 			"viewName": "视图名称",
 			"layout": "布局",
 			"viewNameEmpty": "视图名称不能为空。",
@@ -223,6 +226,7 @@
 			"newCommand": "新建数据库…",
 			"newDescription": "在工作区根目录新建数据库。",
 			"saveFailed": "无法保存文件。",
+			"changed": "文件已更改，请重新打开后再编辑。",
 			"createFailed": "无法创建文件。",
 			"propertyTypes": {
 				"menu": "属性类型",

@@ -63,7 +63,7 @@ function directions(property?: string) {
                         class="w-28"
                         @update:model-value="d => write(rows.toSpliced(i, 1, {...row, direction: d as Row['direction']}))"
                     />
-                    <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" @click="write(rows.toSpliced(i, 1))"/>
+                    <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('plugins.bases.remove')" @click="write(rows.toSpliced(i, 1))"/>
                 </div>
                 <UButton
                     size="sm"

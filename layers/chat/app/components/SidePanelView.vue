@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import type {PanelViewProps} from "#shared/plugin/api";
 import {useChats} from "../lib/chats";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 
 const props = defineProps<PanelViewProps>()
 
 /** The Chat panel view: the side panel's chat, or a way to start one. */
 const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const {sidePanelChatId, createChat, showInSidePanel} = useChats(props.session)
 
 async function newSidePanelChat() {
     try {
         showInSidePanel((await createChat()).id)
     } catch (e) {
-        $qt.error(t('plugins.chat.actionFailed'), e instanceof Error ? e.message : String(e))
+        $qt.error(t('plugins.chat.actionFailed'), errorText(e))
     }
 }
 

@@ -1,5 +1,3 @@
-/*@import url('https://fonts.cdnfonts.com/css/segoe-ui-variable-static-display');*/
-/*@import url('https://fonts.cdnfonts.com/css/sf-pro-display');*/
 @import 'tailwindcss';
 @import '@nuxt/ui';
 /* The workflows plugin's canvas (@type32/workflows/vue) is built from Nuxt UI classes. Nuxt UI scans the layers' own
@@ -14,14 +12,44 @@
     &::-webkit-scrollbar { display: none; }
 }
 
-/* Only a thin horizontal scrollbar (the file tree's wide rows); the vertical one stays hidden. */
-@utility scrollbar-x {
-    &::-webkit-scrollbar { width: 0; height: 6px; }
-    &::-webkit-scrollbar-thumb { background: var(--ui-border-accented); border-radius: 9999px; }
-    &::-webkit-scrollbar-track, &::-webkit-scrollbar-corner { background: transparent; }
+/* Reka gives context triggers inline pointer-events:auto. Don't punch through a modal's body lock. */
+.vertex-context-trigger {
+    pointer-events: inherit !important;
 }
 
-/* A scroll area's fading edges; `useScrollFade` sets `fade-top` once it's scrolled and `fade-bottom` while there's more below. */
+/* A side panel's list: its scrollbar sits in the panel's padding (`--panel-gutter`, set by `PanelPane`), and its room is
+   kept when nothing scrolls, so rows don't change width. `scroll`, over any `auto`: WebKit's `scrollbar-gutter` keeps
+   the system bar's width, not ours. */
+@utility panel-scroll {
+    margin-inline-end: var(--panel-gutter, 0px);
+    overflow-y: scroll !important;
+}
+
+/* Every scrollbar in every window: no track, the thumb shows while the pointer is over the area. In the base layer, so
+   `no-scrollbar` wins. The note's own bar (`LayoutWrapper`) uses the same colours. */
+@layer base {
+    :root {
+        --scroll-thumb: color-mix(in oklab, var(--ui-text-highlighted) 22%, transparent);
+        --scroll-thumb-active: color-mix(in oklab, var(--ui-text-highlighted) 42%, transparent);
+    }
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+        min-height: 40px;
+        min-width: 40px;
+        border: 4px solid transparent;
+        border-radius: 9999px;
+        background-color: transparent;
+        background-clip: content-box;
+    }
+    :hover::-webkit-scrollbar-thumb { background-color: var(--scroll-thumb); }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-active); }
+}
+
+/* A settings group's card, opaque so its list's search can stick over the rows. */
+:root { --settings-card: color-mix(in oklab, var(--ui-text-highlighted) 4%, var(--ui-bg)); }
+
+/* A scroll area's fading edges; `useScrollFade` sets `fade-*` on the sides with more past them. */
 @property --fade-top {
     syntax: '<length>';
     inherits: false;
@@ -34,26 +62,86 @@
     initial-value: 0px;
 }
 
+@property --fade-left {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --fade-right {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+/* A row brought into view (a jump, the keyboard) stops clear of the fade. */
 .scroll-fade {
     --fade-top: 0px;
     --fade-bottom: 0px;
     -webkit-mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
     mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
-    transition: --fade-top 200ms ease, --fade-bottom 200ms ease;
+    transition: --fade-top var(--vertex-feedback) ease, --fade-bottom var(--vertex-feedback) ease;
+    scroll-padding-block: var(--fade-size, 2rem);
 }
 
 .scroll-fade.fade-top {
-    --fade-top: 2rem;
+    --fade-top: var(--fade-size, 2rem);
 }
 
 .scroll-fade.fade-bottom {
-    --fade-bottom: 2rem;
+    --fade-bottom: var(--fade-size, 2rem);
+}
+
+.scroll-fade-x {
+    --fade-left: 0px;
+    --fade-right: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+    mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+    transition: --fade-left var(--vertex-feedback) ease, --fade-right var(--vertex-feedback) ease;
+    scroll-padding-inline: var(--fade-size, 2rem);
+}
+
+.scroll-fade-x.fade-left {
+    --fade-left: var(--fade-size, 2rem);
+}
+
+.scroll-fade-x.fade-right {
+    --fade-right: var(--fade-size, 2rem);
+}
+
+/* A code file's long lines fade past the edge (under the numbers, which stay). */
+.cm-code-editor .cm-scroller { @apply fade-edges; --fade-left-size: 0px; }
+
+/* `fade-edges`: the same fade in CSS alone, on every side of a scroll area with more past it. No script, so it's what a
+   dialog, a menu or a plugin uses; a webview without scroll timelines cuts instead. `--fade-size` sets how far it
+   reaches, `--fade-top-size` and its like one side (0px where a sticky row covers it). A small scroll fades a little. */
+@keyframes vertex-fade-top { to { --fade-top: var(--fade-top-size, var(--fade-size, 2rem)); } }
+@keyframes vertex-fade-bottom { from { --fade-bottom: var(--fade-bottom-size, var(--fade-size, 2rem)); } }
+@keyframes vertex-fade-left { to { --fade-left: var(--fade-left-size, var(--fade-size, 2rem)); } }
+@keyframes vertex-fade-right { from { --fade-right: var(--fade-right-size, var(--fade-size, 2rem)); } }
+
+@utility fade-edges {
+    @supports (animation-timeline: scroll()) {
+        mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent), linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+        mask-composite: intersect;
+        animation-name: vertex-fade-top, vertex-fade-bottom, vertex-fade-left, vertex-fade-right;
+        /* It goes by the scroll position, not by time: any duration above zero is the same, and `linear` keeps it even. */
+        animation-duration: 1ms;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(self block), scroll(self block), scroll(self inline), scroll(self inline);
+        animation-range: 0px var(--fade-size, 2rem), calc(100% - var(--fade-size, 2rem)) 100%;
+    }
 }
 
 /* Vertex's own theme. `static`: every variable is defined, since community plugins' Tailwind classes read them as
    variables (`@type32/vertex-plugin/tailwind.css`: `tw:font-sans` is `var(--font-sans)`; Tailwind's and Nuxt UI's
    values are written into their classes). */
 @theme static {
+    /* A plain `transition-*` takes as long as the theme's own: here for plugins' classes, on `:root` below for the rest
+       (the editor's stylesheet comes with Tailwind's own value). */
+    --default-transition-duration: var(--vertex-feedback);
+
     --font-sans: 'Geist', 'Inter', sans-serif;
 
     --font-mono: 'Geist Mono', 'JetBrains Mono', 'Google Sans Code', monospace, ui-monospace;
@@ -117,42 +205,7 @@
     --ncm-text-xmuted: var(--ui-text-muted);
     --ncm-overlay-bg: rgba(var(--ui-bg), 0.98);
 
-    div[data-tauri-decorum-tb] {
-        pointer-events: none;
-        div[data-tauri-drag-region] {
-            pointer-events: none;
-        }
-    }
-
-    .cm-content {
-        .cm-line {
-            &:has(.cm-heading-1) {
-                @apply pb-4 -scroll-mt-36;
-            }
-
-            &:has(.cm-heading-2) {
-                @apply pb-2 -scroll-mt-96;
-            }
-
-            &:has(.cm-heading-3) {
-                @apply pb-1 scroll-mt-[calc(32px+45px+var(--ui-header-height))] lg:scroll-mt-[calc(32px+var(--ui-header-height))];
-            }
-
-            &:has(.cm-heading-4) {
-                @apply pb-0.5 scroll-mt-[calc(24px+45px+var(--ui-header-height))] lg:scroll-mt-[calc(24px+var(--ui-header-height))];
-            }
-
-            .cm-heading-3 {
-                @apply text-toned;
-            }
-
-            .cm-heading-4, .cm-heading-5, .cm-heading-6 {
-                @apply text-toned/85;
-            }
-
-            @apply text-pretty;
-        }
-    }
+    .cm-content .cm-line { @apply text-pretty; }
 }
 
 .dark {
@@ -169,9 +222,63 @@
     --ncm-overlay-bg: rgba(var(--ui-bg), 0.98);
 }
 
-/* The file tree: a row whose name runs under its tag or arrow, pinned at the panel's edge (`data-clip`, set by the tree
-   with `--clip`, where the tag starts measured from the name's left), fades the name out before the tag. The mask
-   is on the name only, so the row's own highlight stays whole. */
+/* The file tree: a name that runs past the panel's edges, or under the tag or arrow pinned there (`data-clip`, set by
+   the tree with `--clip-from` and `--clip-to`, measured from the name's left), fades out before them. The mask is on the
+   name only, so the row's own highlight stays whole. */
 [data-clip] [data-grab] {
-    mask-image: linear-gradient(to right, #000 calc(var(--clip) - 1.5rem), transparent var(--clip));
+    mask-image: linear-gradient(to right, transparent var(--clip-from), #000 calc(var(--clip-from) + var(--clip-fade)), #000 calc(var(--clip-to) - 1.5rem), transparent var(--clip-to));
+}
+
+/* The tree's rows: accent for the file that's open, grey for what's selected, fainter under the pointer. Rows are as wide
+   as the longest name, so the fill is drawn over the part in view (`--view-x`, `--view-w`, set by the tree). Clipped to
+   its row: while the tree springs back from an edge, the part in view is past it, and the fill would widen the tree. */
+[data-part=files] [role=treeitem] { overflow-x: clip; }
+[data-part=files] [role=treeitem]::before {
+    content: '';
+    position: absolute;
+    inset: 1px auto 1px var(--view-x, 0);
+    width: var(--view-w, 100%);
+    z-index: -1;
+    border-radius: var(--radius-md);
+    background: transparent;
+    transition: background-color var(--vertex-feedback);
+}
+[data-part=files] [role=treeitem]:focus-visible { outline: none; }
+[data-part=files] [role=treeitem]:focus-visible::before { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
+[data-part=files] :where([role=treeitem]):hover::before { background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent); }
+[data-part=files] [aria-selected=true]::before { background: color-mix(in oklab, var(--ui-text-highlighted) 10%, transparent); }
+[data-part=files] [aria-current=page]::before { background: color-mix(in oklab, var(--ui-primary) 16%, transparent); }
+/* Among several selected rows, the open file still has to show whether it's one of them. */
+[data-part=files][data-several] [aria-current=page][aria-selected=true]::before { background: color-mix(in oklab, var(--ui-primary) 32%, transparent); }
+
+/* What's chosen among others (a tab, a panel button): its mark is drawn here, behind it, and slides over from the one
+   chosen before (`slideMark`). Its look goes on the element's own `::before`. */
+.sliding-mark {
+    position: relative;
+    isolation: isolate;
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        transform-origin: 0 0;
+        pointer-events: none;
+    }
+}
+
+/* The window fading over to other colours (`fadeOver`). Clicks go to what's under it. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--vertex-pane-enter); }
+
+/* Menus, dialogs, tooltips, switches and the like move as Nuxt UI has them. */
+:root { --default-transition-duration: var(--vertex-feedback); }
+
+/* Done: a tick on the button itself, in place of its icon (`tickOff`). */
+:root { --vertex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+[data-copied=true] [data-slot=leadingIcon] {
+    color: var(--ui-primary);
+    background: currentColor;
+    mask: var(--vertex-tick) center / contain no-repeat;
+    & > * { display: none; }
 }

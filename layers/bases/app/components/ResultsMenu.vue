@@ -57,7 +57,7 @@ async function exportCsv() {
         />
         <template #content>
             <div class="w-[300px] p-2 flex flex-col gap-1">
-                <div class="flex items-center gap-2 px-1">
+                <div class="flex items-center gap-2 px-1 pb-2">
                     <span class="grow text-sm">{{ t('plugins.bases.limit') }}</span>
                     <UInput
                         type="number"
@@ -69,7 +69,6 @@ async function exportCsv() {
                         @update:model-value="value => limit(Number(value))"
                     />
                 </div>
-                <USeparator class="my-1"/>
                 <UButton
                     v-if="limited"
                     size="sm"

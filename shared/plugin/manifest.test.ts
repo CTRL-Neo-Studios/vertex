@@ -19,6 +19,13 @@ describe('validateManifest', () => {
         }
     })
 
+    it('reports malformed field types instead of aborting discovery of unrelated plugins', () => {
+        for (const type of ['constructor', ['text'], {}]) {
+            const result = validateManifest({...valid, config: {schema: [{type, key: 'bad', label: 'Bad', default: ''}]}})
+            expect(result.ok ? [] : result.errors).toEqual([expect.stringContaining('config.schema[0]')])
+        }
+    })
+
     it('refuses an API newer than this build', () => {
         const result = validateManifest({...valid, apiVersion: API_VERSION + 1})
         expect(result.ok).toBe(false)
@@ -45,6 +52,18 @@ describe('validateManifest', () => {
         const result = validateManifest({...valid, requires: ['graph-view', 'Bad Id?']})
         expect(result.ok).toBe(false)
         if (!result.ok) expect(result.errors).toHaveLength(2)
+    })
+
+    it('distinguishes installed ids from exact service majors and optional requirements', () => {
+        expect(validateManifest({...valid, provides: 'chart@12', requires: ['ai', 'map@1?', 'index@2']}).ok).toBe(true)
+        expect(parseRequirement('map@1?')).toEqual({id: 'map@1', optional: true})
+        for (const key of ['@1', 'map@0', 'map@01', 'map@1.2', 'map@1@2', 'Bad@1', 'map@-2']) {
+            expect(validateManifest({...valid, provides: key}).ok).toBe(false)
+            expect(validateManifest({...valid, requires: [key]}).ok).toBe(false)
+        }
+        expect(validateManifest({...valid, provides: 'map'}).ok).toBe(false)
+        expect(validateManifest({...valid, provides: 'map@1', requires: ['map@1?']}).ok).toBe(false)
+        expect(validateManifest({...valid, requires: ['map@1', 'map@1?']}).ok).toBe(false)
     })
 
     it('keeps ids within Tauri plugin names (vertex-<id>, 64 characters)', () => {

@@ -27,7 +27,6 @@ const lit = computed(() => hovered.value || open.value)
 const GAP = 6
 const DOT = 2
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
-const still = matchMedia('(prefers-reduced-motion: reduce)')
 let size = {width: 0, height: 0}
 let shown = new Float32Array(0)
 let frame = 0
@@ -46,10 +45,7 @@ function draw() {
     g.fillStyle = getComputedStyle(el).color
     const step = width / count
     for (let i = 0; i < count; i++) {
-        const level = shown[i]!
-        // Reduced motion: the bars stay dots, and only brighten with the sound.
-        const bar = still.matches ? DOT : Math.max(DOT, level * (height - 4))
-        g.globalAlpha = still.matches ? 0.6 + 0.4 * level : 1
+        const bar = Math.max(DOT, shown[i]! * (height - 4))
         g.beginPath()
         g.roundRect(Math.round(i * step + (step - DOT) / 2), (height - bar) / 2, DOT, bar, DOT / 2)
         g.fill()

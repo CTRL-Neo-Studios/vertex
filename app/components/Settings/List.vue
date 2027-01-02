@@ -67,8 +67,12 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
         <p class="text-sm text-muted">{{ empty }}</p>
     </SettingsRow>
     <template v-else>
-        <SettingsRow stacked>
-            <div class="flex items-center gap-3">
+        <!-- Stays at the top while the list scrolls: a long list is where the search is needed. -->
+        <SettingsRow
+            stacked data-settings-list-tools
+            class="sticky top-0 z-10 rounded-xl bg-(--settings-card) after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-linear-to-b after:from-(--settings-card)"
+        >
+            <div class="flex flex-wrap items-center gap-3">
                 <UCheckbox
                     v-if="selecting"
                     :model-value="allState"
@@ -76,7 +80,7 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
                     :aria-label="t('app.settings.list.selectAll')"
                     @update:model-value="on => toggle(selectableShown.map(item => item.id), on === true)"
                 />
-                <UInput v-model="query" class="flex-1 min-w-0" size="sm" icon="i-lucide-search" :placeholder data-settings-list-search/>
+                <UInput v-model="query" class="flex-1 basis-40 min-w-0" size="sm" icon="i-lucide-search" :placeholder :aria-label="placeholder" data-settings-list-search/>
                 <USelect
                     v-if="filters?.length"
                     :model-value="filter ?? filters[0]!.id"
@@ -101,11 +105,11 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
             </div>
         </SettingsRow>
         <template v-for="{item, heading} in rows" :key="item.id">
-            <SettingsRow v-if="heading" stacked>
+            <SettingsRow v-if="heading" stacked data-settings-list-heading>
                 <h3 class="text-xs font-medium text-dimmed">{{ heading }}</h3>
             </SettingsRow>
             <SettingsRow stacked :data-settings-list-row="item.id">
-                <div class="flex items-center gap-3 min-h-7">
+                <div class="flex flex-wrap items-center gap-3 min-h-7">
                     <UCheckbox
                         v-if="selecting"
                         :model-value="selected.has(item.id)"
@@ -113,7 +117,7 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
                         :aria-label="t('app.settings.list.select')"
                         @update:model-value="on => toggle([item.id], on === true)"
                     />
-                    <div class="flex-1 min-w-0">
+                    <div class="flex-1 basis-40 min-w-0">
                         <slot name="row" :item/>
                     </div>
                     <slot name="actions" :item/>

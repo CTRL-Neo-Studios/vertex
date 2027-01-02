@@ -10,7 +10,7 @@ import {useActiveWorkspaceIndex} from "~/composables/active/useActiveWorkspaceIn
  * the app's own edits do (self-write marks, index moves, open tabs told to reload), so the file tree, backlinks and
  * tabs stay in sync and the watcher doesn't re-process the run's own writes.
  */
-export function useWorkspaceVault(session: ActiveSession): Vault {
+export function useWorkspaceVault(session: ActiveSession, writeDocument: (uuid: string, text: string) => Promise<void>): Vault {
     const root = session.rootPath
     if (!root) throw new Error('Workflows need a workspace folder')
     const $index = useActiveWorkspaceIndex(session)
@@ -51,6 +51,8 @@ export function useWorkspaceVault(session: ActiveSession): Vault {
         read: path => readTextFile(abs(path)),
         async write(path, text) {
             const full = abs(path)
+            const file = $index.getFileByPath(full)
+            if (file) return writeDocument(file.uuid, text)
             $index.markSelfWrite(full)
             await writeTextFile(full, text)
             await $index.updateIndex(full, text)

@@ -49,7 +49,7 @@ async function open() {
 </script>
 
 <template>
-    <div class="flex flex-col overflow-hidden rounded-lg bg-elevated/40 ring ring-default cursor-pointer hover:ring-accented" @click="open">
+    <div class="flex flex-col overflow-hidden rounded-lg cursor-pointer hover:bg-elevated" @click="open">
         <div v-if="imageId" :style="coverStyle" class="w-full shrink-0 bg-center bg-no-repeat bg-elevated"/>
         <div class="px-2 pt-2 truncate text-[15px] font-semibold text-highlighted">{{ title }}</div>
         <div v-for="id in order.slice(1)" :key="id" class="px-2 pt-0.5 min-w-0">

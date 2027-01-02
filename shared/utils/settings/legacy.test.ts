@@ -33,6 +33,31 @@ describe('settings that moved', () => {
         expect(written).toEqual(moved)
     })
 
+    it('merges the two link plugins\' switches into `links`, leaving no old key', () => {
+        const enabled = (switches: Record<string, boolean>) => defaultAppSettings({plugins: {enabled: switches}}).plugins.enabled
+        expect(enabled({git: false, backlinks: false, 'outgoing-links': false})).toEqual({git: false, links: false})
+        expect(enabled({backlinks: false})).toEqual({})
+        expect(enabled({'outgoing-links': false})).toEqual({})
+        expect(enabled({backlinks: false, 'outgoing-links': true})).toEqual({links: true})
+        expect(enabled({git: false})).toEqual({git: false})
+        expect(enabled({links: true, backlinks: false, 'outgoing-links': false})).toEqual({links: true})
+    })
+
+    it('merges them in a workspace\'s file and its composition with the next write', () => {
+        const raw = {plugins: {
+            enabled: {backlinks: false, git: false},
+            composition: {enabled: {backlinks: false, 'outgoing-links': false}, hidden: ['files']},
+        }}
+        const moved = withMovedPaths(raw)
+        expect(moved).toEqual({plugins: {enabled: {git: false}, composition: {enabled: {links: false}, hidden: ['files']}}})
+        expect(movedPathsIn(raw)).toEqual([
+            ['plugins.enabled.backlinks', 'plugins.enabled.links'],
+            ['plugins.composition.enabled.backlinks', 'plugins.composition.enabled.links'],
+            ['plugins.composition.enabled.outgoing-links', 'plugins.composition.enabled.links'],
+        ])
+        expect(movedPathsIn(moved)).toEqual([])
+    })
+
     it('moves each old path once', () => {
         const from = LEGACY_PATHS.map(([f]) => f)
         expect(new Set(from).size).toBe(from.length)

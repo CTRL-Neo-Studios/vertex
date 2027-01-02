@@ -48,7 +48,8 @@ defineExpose({message})
             @keydown.meta.enter.prevent="run(false)"
             @keydown.ctrl.enter.prevent="run(false)"
         />
-        <div class="flex gap-1.5">
+        <!-- In a narrow panel the second button takes a line of its own instead of running out of the panel. -->
+        <div class="flex flex-wrap gap-1.5">
             <UTooltip v-if="props.write" :text="t('plugins.git.ai.write')">
                 <UButton
                     size="sm"
@@ -66,7 +67,7 @@ defineExpose({message})
                 <UButton class="flex-1" block size="sm" :label="t('plugins.git.commit')" :disabled="!canCommit" @click="run(false)"/>
             </UTooltip>
             <UTooltip :text="t('plugins.git.commitPushHint')">
-                <UButton size="sm" color="neutral" variant="outline" :label="t('plugins.git.commitPush')" :disabled="!canCommit" @click="run(true)"/>
+                <UButton class="grow justify-center" size="sm" color="neutral" variant="outline" :label="t('plugins.git.commitPush')" :disabled="!canCommit" @click="run(true)"/>
             </UTooltip>
         </div>
     </div>

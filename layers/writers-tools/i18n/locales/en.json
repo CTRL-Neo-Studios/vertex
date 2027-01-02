@@ -5,7 +5,12 @@
 			"analyzeText": "Analyze Text",
 			"words": "Words",
 			"lines": "Lines",
-			"paragraphs": "Paragraphs"
+			"paragraphs": "Paragraphs",
+			"note": "Note",
+			"count": "{count} word | {count} words",
+			"reading": "{count} min to read",
+			"open": "Open",
+			"askWords": "Type “words”, or “words in” and a note's name."
 		}
 	}
 }

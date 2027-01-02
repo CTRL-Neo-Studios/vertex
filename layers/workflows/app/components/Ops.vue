@@ -30,8 +30,8 @@ const rows = computed(() => props.ops.map(op => {
 
 <template>
     <p v-if="!rows.length" class="text-sm text-muted">{{ t('plugins.workflows.workflow.noChanges') }}</p>
-    <ul v-else class="divide-y divide-default rounded-md border border-default text-xs">
-        <li v-for="(row, i) in rows" :key="i" class="flex flex-col gap-1 p-2">
+    <ul v-else class="space-y-1 text-xs">
+        <li v-for="(row, i) in rows" :key="i" class="flex flex-col gap-1 rounded-md bg-elevated/60 p-2">
             <div class="flex items-center gap-1.5 min-w-0">
                 <UIcon :name="row.icon" class="size-3.5 shrink-0 text-muted"/>
                 <span class="text-toned shrink-0">{{ row.label }}</span>

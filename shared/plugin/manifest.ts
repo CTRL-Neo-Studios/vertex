@@ -71,7 +71,9 @@ export interface PluginManifest {
     minAppVersion?: string
     /** The windows it runs in; default `['session']`. */
     windows?: WindowKind[]
-    /** Plugin ids it needs; a trailing `?` marks one it uses when it's there. */
+    /** The versioned service supplied by `ctx.provide`, independent of this plugin's id. */
+    provides?: string
+    /** Plugin ids or versioned service keys; a trailing `?` marks an optional integration. */
     requires?: string[]
     permissions?: PluginPermission[]
     /** Whether it's on until the user turns it off; default `true`. */
@@ -113,7 +115,11 @@ export const pluginWindows = (manifest: PluginManifest): WindowKind[] => manifes
 
 export type ManifestResult = { ok: true, manifest: PluginManifest } | { ok: false, errors: string[] }
 
-const KEYS = new Set(['id', 'name', 'version', 'description', 'icon', 'author', 'repository', 'apiVersion', 'minAppVersion', 'windows', 'requires', 'permissions', 'enabledByDefault', 'config', 'ownWindows'])
+const KEYS = new Set(['id', 'name', 'version', 'description', 'icon', 'author', 'repository', 'apiVersion', 'minAppVersion', 'windows', 'provides', 'requires', 'permissions', 'enabledByDefault', 'config', 'ownWindows'])
+function isService(key: string) {
+    const at = key.indexOf('@')
+    return at > 0 && at <= MAX_ID && PLUGIN_ID.test(key.slice(0, at)) && /^[1-9]\d*$/.test(key.slice(at + 1))
+}
 const isString = (v: unknown): v is string => typeof v === 'string'
 const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString)
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -133,7 +139,7 @@ const FIELD_KEYS: Record<ConfigField['type'], string[]> = {
 function validateField(f: unknown, at: string, errors: string[]) {
     if (!isObject(f)) return void errors.push(`${at} must be an object`)
     const type = f.type as ConfigField['type']
-    if (!(type in FIELD_KEYS)) return void errors.push(`${at}.type must be one of ${Object.keys(FIELD_KEYS).join(', ')}`)
+    if (!isString(type) || !Object.hasOwn(FIELD_KEYS, type)) return void errors.push(`${at}.type must be one of ${Object.keys(FIELD_KEYS).join(', ')}`)
     for (const key of Object.keys(f)) {
         if (!['key', 'type', 'label', 'description', 'info', 'default', ...FIELD_KEYS[type]].includes(key)) errors.push(`${at} has an unknown key "${key}"`)
     }
@@ -247,12 +253,18 @@ export function validateManifest(raw: unknown, appVersion?: string): ManifestRes
             errors.push(`"windows" must be a non-empty list of ${WINDOW_KINDS.join(', ')}`)
         }
     }
+    if (m.provides !== undefined && (!isString(m.provides) || !isService(m.provides))) {
+        errors.push('"provides" must be a service name and positive contract major, like "companion@1"')
+    }
     if (m.requires !== undefined) {
-        if (!isStringList(m.requires)) errors.push('"requires" must be a list of plugin ids')
+        const seen = new Set<string>()
+        if (!isStringList(m.requires)) errors.push('"requires" must be a list of plugin ids or service keys')
         else for (const entry of m.requires) {
             const {id} = parseRequirement(entry)
-            if (!PLUGIN_ID.test(id)) errors.push(`"requires" has an invalid plugin id "${entry}"`)
-            else if (id === m.id) errors.push('"requires" lists the plugin itself')
+            if (!PLUGIN_ID.test(id) && !isService(id)) errors.push(`"requires" has an invalid plugin id or service "${entry}"`)
+            else if (id === m.id || id === m.provides) errors.push('"requires" lists the plugin itself')
+            else if (seen.has(id)) errors.push(`"requires" lists "${id}" twice`)
+            seen.add(id)
         }
     }
     if (m.permissions !== undefined) {

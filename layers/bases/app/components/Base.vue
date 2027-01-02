@@ -58,7 +58,7 @@ const layoutProps = {context: ctx}
 
 <template>
     <div v-if="problem !== null" class="w-full p-6" :class="{'pt-12': !embed}">
-        <UAlert color="error" variant="subtle" icon="i-lucide-file-x" :title="t('plugins.bases.invalid')"/>
+        <UAlert color="error" variant="soft" icon="i-lucide-file-x" :title="t('plugins.bases.invalid')"/>
         <p class="mt-3 font-mono text-xs text-muted whitespace-pre-wrap">{{ problem }}</p>
     </div>
     <div v-else class="w-full flex flex-col" :class="{'flex-1 h-full': embed !== 'note'}">

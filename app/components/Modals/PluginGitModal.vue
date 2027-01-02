@@ -84,7 +84,7 @@ function submit() {
                     />
                     <UButton color="neutral" variant="outline" :loading="looking" :label="t('app.settings.plugins.gitModal.lookUp')" @click="lookUp"/>
                 </div>
-                <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-x" :description="error" data-plugin-git-error/>
+                <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-x" :description="error" data-plugin-git-error/>
                 <template v-if="found">
                     <p class="text-sm text-muted">{{ found.origin }}</p>
                     <URadioGroup v-model="pick" :items="choices" data-plugin-git-pick/>

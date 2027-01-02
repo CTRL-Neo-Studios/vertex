@@ -50,9 +50,9 @@ const actions = (p: AiModelProfile): DropdownMenuItem[][] => [
 <template>
     <SettingsScrollLayout :title="t('plugins.ai.models.title')" v-if="ai" global-only>
         <template #header-trailing>
-            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-plus" :label="t('plugins.ai.models.add')" @click="add"/>
+            <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-plus" :label="t('plugins.ai.models.add')" @click="add"/>
         </template>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <AiOffBanner/>
             <SettingsSection :title="t('plugins.ai.nav.models')" :description="t('plugins.ai.models.description')">
                 <SettingsList
@@ -69,9 +69,9 @@ const actions = (p: AiModelProfile): DropdownMenuItem[][] => [
                         <NuxtLink :to="linkTo(item.id)" class="group block min-w-0">
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <span class="text-sm font-medium truncate group-hover:text-primary">{{ item.name || t('plugins.ai.models.unnamed') }}</span>
-                                <UBadge v-if="isDefault(item)" size="sm" variant="subtle" :label="t('plugins.ai.models.isDefault')"/>
-                                <UBadge v-if="item.tools === false" size="sm" color="neutral" variant="subtle" :label="t('plugins.ai.models.toolsOff')"/>
-                                <UBadge v-if="item.params" size="sm" color="neutral" variant="subtle" :label="t('plugins.ai.models.customParams')"/>
+                                <UBadge v-if="isDefault(item)" size="sm" variant="soft" :label="t('plugins.ai.models.isDefault')"/>
+                                <UBadge v-if="item.tools === false" size="sm" color="neutral" variant="soft" :label="t('plugins.ai.models.toolsOff')"/>
+                                <UBadge v-if="item.params" size="sm" color="neutral" variant="soft" :label="t('plugins.ai.models.customParams')"/>
                             </div>
                             <div class="text-xs text-muted truncate">{{ subtitle(item) }}</div>
                         </NuxtLink>

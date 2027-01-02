@@ -84,7 +84,7 @@ async function remove() {
             </UTooltip>
         </template>
 
-        <div v-if="profile" class="space-y-4">
+        <div v-if="profile" class="space-y-7">
             <AiOffBanner/>
             <SettingsSection :title="t('plugins.ai.models.general')" :description="isDefault ? t('plugins.ai.models.isDefault') : undefined">
                 <SettingsRow :label="t('plugins.ai.models.name')">

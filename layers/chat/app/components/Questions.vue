@@ -42,13 +42,13 @@ function given(at: number) {
 </script>
 
 <template>
-    <div class="my-2 rounded-md border border-default text-sm">
+    <div class="my-2 rounded-lg bg-elevated/50 pb-1 text-sm">
         <div class="flex items-center gap-2 px-3 py-2">
             <UIcon name="i-lucide-message-circle-question" class="size-4 text-muted shrink-0"/>
             <span class="font-medium grow">{{ $t('plugins.chat.questions.title', { count: questions.length }) }}</span>
             <span v-if="output && 'skipped' in output" class="text-xs text-muted">{{ $t('plugins.chat.questions.skipped') }}</span>
         </div>
-        <div v-for="(q, i) in questions" :key="i" class="border-t border-default px-3 py-2 flex flex-col gap-1.5">
+        <div v-for="(q, i) in questions" :key="i" class="px-3 py-2 flex flex-col gap-1.5">
             <p>{{ q.question }}</p>
             <p v-if="output && 'answers' in output" class="text-muted">{{ given(i) }}</p>
             <template v-else-if="!output">
@@ -71,17 +71,17 @@ function given(at: number) {
                 <UInput
                     v-model="own[i]"
                     size="xs"
-                    variant="soft"
+                    variant="outline"
                     :placeholder="q.options?.length ? $t('plugins.chat.questions.other') : $t('plugins.chat.questions.answer')"
                     :disabled
                     @keydown.enter.prevent="submit"
                 />
             </template>
         </div>
-        <p v-if="output && 'reply' in output" class="border-t border-default px-3 py-2 text-muted">
+        <p v-if="output && 'reply' in output" class="px-3 py-2 text-muted">
             {{ $t('plugins.chat.questions.replied', { reply: output.reply }) }}
         </p>
-        <div v-if="!output" class="border-t border-default px-3 py-2 flex justify-end gap-1">
+        <div v-if="!output" class="px-3 py-2 flex justify-end gap-1">
             <UButton size="xs" color="neutral" variant="ghost" :label="$t('plugins.chat.questions.skip')" :disabled
                      @click="emit('answer', { skipped: true })"/>
             <UButton size="xs" :label="$t('plugins.chat.questions.submit')" :disabled="disabled || !answered" @click="submit"/>

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-desktop-answer"
+description = "Enables the desktop_answer command without any pre-configured scope."
+commands.allow = ["desktop_answer"]
+
+[[permission]]
+identifier = "deny-desktop-answer"
+description = "Denies the desktop_answer command without any pre-configured scope."
+commands.deny = ["desktop_answer"]

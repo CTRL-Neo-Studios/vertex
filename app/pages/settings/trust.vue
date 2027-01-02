@@ -82,7 +82,7 @@ const addFile = () => attempt(async () => {
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.trust.title')" v-if="config" global-only>
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection
                 :title="t('app.settings.trust.remembers')"
                 :dirty="config.trustConfig.fileTrust !== 'content'"
@@ -92,6 +92,7 @@ const addFile = () => attempt(async () => {
                     <USelect
                         class="w-56"
                         :items="fileTrustItems"
+                        :aria-label="t('app.settings.trust.fileTrust')"
                         :model-value="config.trustConfig.fileTrust"
                         @update:model-value="setFileTrust($event as AppTrustConfig['fileTrust'])"
                     />

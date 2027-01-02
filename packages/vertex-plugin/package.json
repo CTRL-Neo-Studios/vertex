@@ -1,6 +1,6 @@
 {
   "name": "@type32/vertex-plugin",
-  "version": "1.8.0",
+  "version": "1.9.0-beta.1",
   "private": false,
   "description": "Vertex SDK - Types, the host's shared modules and a Vite preset for Vertex community plugins.",
   "type": "module",
@@ -45,30 +45,30 @@
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
-    "@codemirror/commands": "^6.11.1",
-    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/lint": "^6.9.8",
-    "@codemirror/search": "^6.7.2",
+    "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
+    "@codemirror/view": "^6.44.5",
     "@internationalized/date": "^3.12.4",
-    "@lezer/common": "^1.5.5",
+    "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",
-    "@lezer/markdown": "^1.8.1",
-    "@nuxt/ui": "^4.13.0",
+    "@lezer/markdown": "^1.8.3",
+    "@nuxt/ui": "^4.13.3",
     "@tailwindcss/vite": "^4.3.5",
-    "@type32/codemirror-rich-obsidian-editor": "^0.5.0",
+    "@type32/codemirror-rich-obsidian-editor": "^0.5.5",
     "@type32/obsidian-bases-parser": "^0.5.1",
     "tailwindcss": "^4.3.5",
-    "vue": "^3.5.45"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
     "@tailwindcss/node": "^4.3.5",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "typescript": "6.0.3",
-    "vite": "^8.3.8"
+    "vite": "^8.4.6"
   },
   "peerDependencies": {
     "@type32/workflows": "^0.1.3",

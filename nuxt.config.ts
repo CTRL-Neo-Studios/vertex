@@ -13,6 +13,22 @@ const EDITOR = '@type32/codemirror-rich-obsidian-editor'
  */
 const NUXT_UI_COMPOSABLES = '@nuxt/ui/composables'
 
+/**
+ * The system's Reduce Motion is ignored, on the user's request, in every stylesheet: Vertex's, Nuxt UI's (whose
+ * keyframes and `motion-reduce:` classes follow it) and the packages'.
+ */
+const alwaysMoves = {
+    postcssPlugin: 'vertex-always-moves',
+    AtRule: {
+        media(rule: {params: string}) {
+            if (!rule.params.includes('prefers-reduced-motion')) return
+            rule.params = rule.params
+                .replace(/\(prefers-reduced-motion:\s*reduce\)/g, '(width < 0px)')
+                .replace(/\(prefers-reduced-motion:\s*no-preference\)/g, '(width >= 0px)')
+        },
+    },
+}
+
 export default defineNuxtConfig({
     devtools: {enabled: true},
     $production: {devtools: {enabled: false}},
@@ -43,18 +59,20 @@ export default defineNuxtConfig({
 		]
 	},
 
-    css: ["~/assets/css/main.css"],
+    css: ["~/assets/css/main.css", "~/assets/css/workspace.css"],
 
     compatibilityDate: "2026-10-14",
 
     fonts: {
         priority: ['local', 'google'],
         families: [
-            {name: 'SF Pro', provider: 'local'},
-            {name: 'SF Mono', provider: 'local'},
             {name: 'Inter', provider: 'local'},
             {name: 'Inter Variable', provider: 'local'},
-            {name: 'Inter Display', provider: 'local'},
+            // `global`: only named in themes and settings, where the module can't see that it's used.
+            {name: 'Inter Display', provider: 'local', global: true},
+            {name: 'IBM Plex Sans', provider: 'local', global: true},
+            {name: 'IBM Plex Serif', provider: 'local', global: true},
+            {name: 'IBM Plex Mono', provider: 'local', global: true},
             {name: 'Geist', provider: 'local'},
             {name: 'Geist Mono', provider: 'local'},
         ]
@@ -63,7 +81,18 @@ export default defineNuxtConfig({
     // Model vendor logos (Settings → AI, `ModelBadges.vue`): picked at runtime, so bundle them.
     icon: {
         clientBundle: {
+            scan: true,
             icons: [
+                // Runtime panel names and editor controls also need glyphs on an offline desktop.
+                'lucide:files', 'lucide:notebook-tabs', 'lucide:square-arrow-out-up-right', 'lucide:square-arrow-out-down-left',
+                'lucide:messages-square', 'lucide:message-square', 'lucide:pencil', 'lucide:table-of-contents',
+                'lucide:git-branch', 'lucide:file-check', 'lucide:file-diff', 'lucide:undo-2', 'lucide:redo-2',
+                'lucide:bold', 'lucide:italic', 'lucide:strikethrough', 'lucide:highlighter', 'lucide:tags',
+                'lucide:text', 'lucide:type', 'lucide:list', 'lucide:table', 'lucide:layout-dashboard',
+                ...[1, 2, 3, 4, 5, 6].map(level => `lucide:heading-${level}`),
+                // The palette's commands and its row menu.
+                'lucide:save', 'lucide:maximize', 'lucide:paint-bucket', 'lucide:copy-x', 'lucide:square-x', 'lucide:bug',
+                'lucide:square-chevron-right', 'lucide:pen-line', 'lucide:text-search', 'lucide:layers',
                 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:meta',
                 'simple-icons:mistralai', 'simple-icons:deepseek', 'simple-icons:qwen', 'simple-icons:alibabacloud',
                 'simple-icons:microsoft', 'simple-icons:nvidia', 'simple-icons:perplexity', 'simple-icons:ollama',
@@ -85,6 +114,7 @@ export default defineNuxtConfig({
         // Additional environment variables can be found at
         // https://v2.tauri.app/reference/environment-variables/
         envPrefix: ["VITE_", "TAURI_"],
+        css: {postcss: {plugins: [alwaysMoves]}},
         server: {
             // Tauri requires a consistent port
             strictPort: true,

@@ -35,10 +35,12 @@ describe('app strings', () => {
 })
 
 // The rule community plugins' strings are held to when they're built (the SDK's preset), plus every app locale.
-describe.each([...catalogs.keys()].filter(c => c !== 'app'))('%s plugin strings', (id) => {
-    it('has a file per app locale, the same keys and params in each, under plugins.<id>, and what its manifest names', () => {
-        const manifest = Object.entries(manifests).find(([path]) => path.includes(`/layers/${id}/`))?.[1]
-        expect(checkPluginMessages(id, catalogs.get(id)!, manifest, appLocales)).toEqual([])
+const plugins = new Map(Object.values(manifests).map(manifest => [manifest.id, manifest]))
+describe.each([...new Set([...plugins.keys(), ...catalogs.keys()])].filter(id => id !== 'app'))('%s plugin strings', id => {
+    it('covers every declared field and supplies all app locales when it has strings', () => {
+        const files = catalogs.get(id)
+        expect(plugins.has(id)).toBe(true)
+        expect(checkPluginMessages(id, files ?? {}, plugins.get(id), files ? appLocales : [])).toEqual([])
     })
 })
 

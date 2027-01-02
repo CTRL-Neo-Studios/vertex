@@ -51,6 +51,13 @@ Nothing here is built. Each part starts with a spike, because each rests on some
 
 # Part A: App-level windows
 
+
+**Coordination with [Vertex-Cordis R6](Vertex-Cordis%20Architecture%20Plan.md#r6-persistence-and-application-wide-work)
+(28 Dec 2026):** R6 keeps the session responsible for its own agenda and companion requests. Rust owns window
+identity, routing and conditional record commits. Workspace-specific reminder claims stay on this device. The
+hidden start window is not a scheduler. A0 is still required before choosing a new app-wide owner; no new window
+permission, app-level window or broadcast channel is implied by the typed session channels.
+
 ## A0: Spike, the hidden start window
 A plugin in `main` is what would own the kitty's window, and `main` is hidden most of the time.
 
@@ -59,8 +66,13 @@ A plugin in `main` is what would own the kitty's window, and `main` is hidden mo
   and read the log for a minute.
 
 ### Acceptance
-- [ ] Known: whether timers and events still reach a plugin in the hidden start window on macOS, and how late. If
+- [x] Known: whether timers and events still reach a plugin in the hidden start window on macOS, and how late. If
   they don't, the owner of an app-level window is the kernel alone (A1 says so), not a plugin instance in `main`.
+
+**Result (31 Dec 2026, with [UX9](UI%20Redesign%20Plan.md#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026)):
+messages arrive, timers can't be relied on.** A workspace window minimised for 10 s, 2, 6 and 11 minutes answered a
+message from the kernel in 8 to 11 ms. The palette's own page, hidden, stopped running until it was shown again. So the
+kernel owns an app-level window and keeps the time; a page only answers.
 
 ## A1: A plugin's window owned by the app
 

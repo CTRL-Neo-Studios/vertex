@@ -73,7 +73,7 @@ const featureKeys = [FEATURES]
 <!-- settings-index: /settings/ai/features -->
 <template>
     <SettingsScrollLayout :title="t('plugins.ai.features.title')">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection :title="t('plugins.ai.features.masterSection')" :dirty="config.isDirty([ENABLED], DEFAULTS)" @reset="config.reset([ENABLED], DEFAULTS)">
                 <SettingsRow :setting="config.path(ENABLED)" :label="t('plugins.ai.features.enabled')" :description="t('plugins.ai.features.enabledDescription')" :info="t('plugins.ai.features.enabledInfo')">
                     <USwitch :model-value="aiOn" @update:model-value="set(ENABLED, $event)"/>
@@ -109,7 +109,7 @@ const featureKeys = [FEATURES]
                 <SettingsRow v-if="untrusted" stacked>
                     <UAlert
                         color="warning"
-                        variant="subtle"
+                        variant="soft"
                         icon="i-lucide-shield-alert"
                         :title="t('plugins.ai.features.untrusted')"
                         :actions="[{label: t('plugins.ai.features.trustWorkspace'), color: 'warning', variant: 'outline', onClick: () => ctx.trust.trustFolder(config.root!, true)}]"

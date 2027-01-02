@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
 import {setColumnSize, toDisplay} from "@type32/obsidian-bases-parser";
+import {useRowMotion} from "#shared/plugin/rows";
 import type {BaseViewProps} from "../api";
 import {bareId, fullId, useBaseContext} from "../lib/useBaseContext";
 import {useGroupFolds} from "../lib/useGroupFolds";
@@ -39,6 +40,9 @@ const layout = computed(() => layoutItems(ctx.result.value.groups, {
 // fits an unsized column (40–300px): its values', and for file and note properties also its header's (icon and label);
 // a formula's header doesn't count (observed: `num` stays 40px).
 const scroller = useTemplateRef<HTMLDivElement>('scroller')
+const moving = useRowMotion(() => scroller.value ?? undefined, () =>
+    [...scroller.value?.querySelectorAll<HTMLElement>('[data-row]') ?? []].map(el => [el.dataset.row!, el] as const))
+watch(layout, () => moving())
 const live = ref<{ id: string, width: number } | null>(null)
 let canvas: CanvasRenderingContext2D | null = null
 function measure(texts: string[]) {
@@ -249,11 +253,13 @@ function onKeydown(event: KeyboardEvent) {
     <div
         ref="scroller"
         tabindex="0"
-        class="bases-table relative flex-1 min-h-0 overflow-auto text-sm outline-none"
+        class="bases-table relative flex-1 min-h-0 overflow-auto fade-edges [--fade-top-size:0px] text-sm outline-none"
+        :class="hasSummaries && '[--fade-bottom-size:0px]'"
         @keydown="onKeydown"
     >
         <div :style="{width: `${totalWidth}px`, minWidth: '100%'}">
-            <div class="sticky top-0 z-20 flex bg-default border-b border-default" :style="{height: `${LINE_HEIGHT}px`}">
+            <!-- As wide as the columns, so its line ends with them. -->
+            <div class="sticky top-0 z-20 flex w-fit bg-default border-b border-default" :style="{height: `${LINE_HEIGHT}px`}" data-flow>
                 <BasesTableHeader
                     v-for="id in columns"
                     :key="id"
@@ -268,6 +274,8 @@ function onKeydown(event: KeyboardEvent) {
                 <div
                     v-for="{item, top} in shown"
                     :key="item.kind === 'row' ? `r${item.index}:${layout.rows[item.index]!.path}` : `${item.kind}${item.groupIndex}`"
+                    :data-row="`${item.groupIndex} ${item.kind === 'row' ? layout.rows[item.index]!.path : item.kind}`"
+                    data-flow
                     class="absolute left-0 flex"
                     :style="{top: `${top}px`, height: `${item.kind === 'row' ? rowHeight : LINE_HEIGHT}px`, width: `${totalWidth}px`}"
                 >
@@ -306,7 +314,7 @@ function onKeydown(event: KeyboardEvent) {
                     </template>
                 </div>
             </div>
-            <div v-if="hasSummaries" class="sticky bottom-0 z-20 flex bg-default border-t border-default" :style="{height: `${LINE_HEIGHT}px`}">
+            <div v-if="hasSummaries" class="sticky bottom-0 z-20 flex w-fit bg-default border-t border-default" :style="{height: `${LINE_HEIGHT}px`}">
                 <div v-for="id in columns" :key="id" class="h-full shrink-0" :style="{width: `${width(id)}px`}">
                     <BasesSummaryCell :id="id" :summaries="ctx.result.value.summaries" :rows="ctx.result.value.rows"/>
                 </div>

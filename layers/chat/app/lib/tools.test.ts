@@ -183,15 +183,15 @@ describe('chatTools', () => {
     })
 
     it('Write mode: editNote stages the note with its one matching passage replaced, and refuses missing or repeated ones', async () => {
-        const staged: [string, string, boolean][] = []
+        const staged: [string, string, boolean, string?][] = []
         const tools = chatTools(deps({
             mode: 'write',
             read: async path => path === 'A.md' ? 'one two one three' : null,
-            stage: async (path, markdown, create) => { staged.push([path, markdown, create]); return {status: 'staged'} },
+            stage: async (path, markdown, create, expected) => { staged.push([path, markdown, create, expected]); return {status: 'staged'} },
         }), new Set())
         expect(Object.keys(tools)).toEqual(expect.arrayContaining(['createNote', 'writeNote', 'editNote']))
         expect(await run(tools.editNote, {path: 'A.md', find: 'two', replace: '2'})).toEqual({status: 'staged'})
-        expect(staged).toEqual([['A.md', 'one 2 one three', false]])
+        expect(staged).toEqual([['A.md', 'one 2 one three', false, 'one two one three']])
         expect(await run(tools.editNote, {path: 'A.md', find: 'one', replace: '1'})).toEqual({error: expect.stringContaining('more than once')})
         expect(await run(tools.editNote, {path: 'A.md', find: 'four', replace: '4'})).toEqual({error: expect.stringContaining('not found')})
         expect(await run(tools.editNote, {path: 'B.md', find: 'x', replace: 'y'})).toEqual({error: expect.stringContaining('"B.md"')})
@@ -241,6 +241,22 @@ describe('plugins\' tools', () => {
         scope.stop()
         expect(chatTools(deps({session}), new Set()).tasks_add).toBeUndefined()
         expect(toolsPrompt('read', 'x', true)).not.toContain('Tasks (')
+    })
+
+    it('never runs a retained call after removal or a new registration under the same name', async () => {
+        const remove = registerTool(tasks, add)
+        const read = chatTools(deps({session}), new Set())
+        const write = chatTools(deps({session, mode: 'write'}), new Set())
+        remove()
+        calls.length = 0
+        expect(await run(read.tasks_add, {title: 'unapproved'})).toHaveProperty('error')
+        const release = registerTool(tasks, add)
+        try {
+            expect(await run(write.tasks_add, {title: 'old approval'})).toHaveProperty('error')
+            expect(calls).toEqual([])
+        } finally {
+            release()
+        }
     })
 
     it('one that writes is refused in Read, asked first in Suggest and Write; a throw reaches the model as its error', async () => {

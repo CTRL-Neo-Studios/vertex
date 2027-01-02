@@ -10,6 +10,32 @@
 <tr>
 <td>
 
+`vertex:allow-appearance-update`
+
+</td>
+<td>
+
+Enables the appearance_update command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-appearance-update`
+
+</td>
+<td>
+
+Denies the appearance_update command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-clipboard-files-get`
 
 </td>
@@ -140,6 +166,266 @@ Denies the describe_paths command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-desktop-answer`
+
+</td>
+<td>
+
+Enables the desktop_answer command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-answer`
+
+</td>
+<td>
+
+Denies the desktop_answer command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-command`
+
+</td>
+<td>
+
+Enables the desktop_command command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-command`
+
+</td>
+<td>
+
+Denies the desktop_command command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-hide`
+
+</td>
+<td>
+
+Enables the desktop_hide command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-hide`
+
+</td>
+<td>
+
+Denies the desktop_hide command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-keys`
+
+</td>
+<td>
+
+Enables the desktop_keys command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-keys`
+
+</td>
+<td>
+
+Denies the desktop_keys command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-page`
+
+</td>
+<td>
+
+Enables the desktop_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-page`
+
+</td>
+<td>
+
+Denies the desktop_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-places`
+
+</td>
+<td>
+
+Enables the desktop_places command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-places`
+
+</td>
+<td>
+
+Denies the desktop_places command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-run`
+
+</td>
+<td>
+
+Enables the desktop_run command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-run`
+
+</td>
+<td>
+
+Denies the desktop_run command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-search`
+
+</td>
+<td>
+
+Enables the desktop_search command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-search`
+
+</td>
+<td>
+
+Denies the desktop_search command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-serve`
+
+</td>
+<td>
+
+Enables the desktop_serve command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-serve`
+
+</td>
+<td>
+
+Denies the desktop_serve command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-desktop-toggle`
+
+</td>
+<td>
+
+Enables the desktop_toggle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-desktop-toggle`
+
+</td>
+<td>
+
+Denies the desktop_toggle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-dialog-open`
 
 </td>
@@ -192,6 +478,32 @@ Denies the dialog_save command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-export-theme`
+
+</td>
+<td>
+
+Enables the export_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-export-theme`
+
+</td>
+<td>
+
+Denies the export_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-http-fetch`
 
 </td>
@@ -211,6 +523,32 @@ Enables the http_fetch command without any pre-configured scope.
 <td>
 
 Denies the http_fetch command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-login-item`
+
+</td>
+<td>
+
+Enables the login_item command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-login-item`
+
+</td>
+<td>
+
+Denies the login_item command without any pre-configured scope.
 
 </td>
 </tr>
@@ -556,6 +894,32 @@ Denies the restart_app command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-restore-theme`
+
+</td>
+<td>
+
+Enables the restore_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-restore-theme`
+
+</td>
+<td>
+
+Denies the restore_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-reveal-paths`
 
 </td>
@@ -842,6 +1206,32 @@ Denies the settings_set command without any pre-configured scope.
 <tr>
 <td>
 
+`vertex:allow-stage-theme`
+
+</td>
+<td>
+
+Enables the stage_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-stage-theme`
+
+</td>
+<td>
+
+Denies the stage_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `vertex:allow-system-fonts`
 
 </td>
@@ -887,6 +1277,32 @@ Enables the take_open_requests command without any pre-configured scope.
 <td>
 
 Denies the take_open_requests command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-theme-recovery`
+
+</td>
+<td>
+
+Enables the theme_recovery command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-theme-recovery`
+
+</td>
+<td>
+
+Denies the theme_recovery command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1199,6 +1615,32 @@ Enables the update_token_set command without any pre-configured scope.
 <td>
 
 Denies the update_token_set command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:allow-use-stock-theme`
+
+</td>
+<td>
+
+Enables the use_stock_theme command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`vertex:deny-use-stock-theme`
+
+</td>
+<td>
+
+Denies the use_stock_theme command without any pre-configured scope.
 
 </td>
 </tr>

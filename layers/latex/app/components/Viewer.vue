@@ -33,8 +33,8 @@ const emit = defineEmits<{
     >
         <template #default>
             <div class="w-full flex flex-col flex-1 h-full pb-10">
-                <div class="flex-1 grid grid-cols-2 grid-rows-1 w-full min-h-0 pb-6">
-                    <UScrollArea orientation="vertical" class="no-scrollbar border-r border-r-default overflow-auto">
+                <div class="flex-1 grid grid-cols-2 grid-rows-1 gap-3 w-full min-h-0 pb-6">
+                    <UScrollArea orientation="vertical" class="no-scrollbar overflow-auto fade-edges">
                         <CodeEditor
                             :disabled="disabled || renaming"
                             :colorMode="$cm.value"
@@ -44,8 +44,9 @@ const emit = defineEmits<{
                             @update:model-value="() => contentSaved = false"
                         />
                     </UScrollArea>
-                    <div class="overflow-auto">
-                        <UScrollArea orientation="vertical" class="w-full h-full no-scrollbar">
+                    <!-- The paper is white in every theme; what's written on it fades, not the paper. -->
+                    <div class="me-3 overflow-hidden rounded-lg bg-white">
+                        <UScrollArea orientation="vertical" class="w-full h-full no-scrollbar fade-edges">
                             <ClientOnly class="math-document" id="latex-macros">
                                 <Latex class="w-full h-full items-center justify-center p-3 px-6 relative font-math" :content="content"/>
                             </ClientOnly>

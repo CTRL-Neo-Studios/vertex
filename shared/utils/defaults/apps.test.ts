@@ -65,6 +65,12 @@ describe('defaultAppSession', () => {
         expect(defaultAppSessionContext({}).shownPanelViews).toEqual([])
     })
 
+    it('reads the two link views as `links`, once, in the first one\'s place', () => {
+        expect(defaultAppSessionContext({shownPanelViews: ['files', 'backlinks', 'toc', 'forelinks']}).shownPanelViews).toEqual(['files', 'links', 'toc'])
+        expect(defaultAppSessionContext({shownPanelViews: ['toc', 'forelinks']}).shownPanelViews).toEqual(['toc', 'links'])
+        expect(defaultAppSessionContext({leftPanelView: 'files', rightPanelView: 'backlinks'}).shownPanelViews).toEqual(['files', 'links'])
+    })
+
     it('reads the old chat and view tabs as saved tabs, keeping only well-formed view ids', () => {
         const context = defaultAppSessionContext({openedChatIds: ['c1'], openedViewIds: ['gitHistory', 'split', '../x', 'plugin:view'], lastFocusedViewId: 'gitHistory'})
         expect(context.openedTabs).toEqual([{kind: 'chat', id: 'c1'}, {kind: 'view', id: 'gitHistory'}, {kind: 'view', id: 'plugin:view'}])
@@ -72,6 +78,15 @@ describe('defaultAppSession', () => {
         expect(defaultAppSessionContext({lastFocusedChatId: 'c1', lastFocusedViewId: 'gitHistory'}).lastFocusedTab).toEqual({kind: 'chat', id: 'c1'})
         expect(defaultAppSessionContext({lastFocusedViewId: 'separator'}).lastFocusedTab).toBeUndefined()
         expect([defaultAppSessionContext({}).openedTabs, defaultAppSessionContext({}).lastFocusedTab]).toEqual([[], undefined])
+    })
+
+    it('restores interleaved plugin tabs and ignores invalid history positions', () => {
+        const context = defaultAppSessionContext({
+            openedTabs: [{kind: 'view', id: 'toc', index: 1}, {kind: 'view', id: 'git', index: -1}],
+            recentTabIndices: [2, 1.5, 0, -1, '1' as never],
+        })
+        expect(context.openedTabs).toEqual([{kind: 'view', id: 'toc', index: 1}, {kind: 'view', id: 'git'}])
+        expect(context.recentTabIndices).toEqual([2, 0])
     })
 
     it('drops malformed saved tabs and ignores the old fields once there are saved tabs', () => {

@@ -46,11 +46,6 @@ function zoomOut() {
 function resetZoom() {
     zoom.value = 100
 }
-
-const fileSizeKB = computed(() => {
-    // This would come from actual file metadata
-    return '0 KB'
-})
 </script>
 
 <template>
@@ -71,14 +66,18 @@ const fileSizeKB = computed(() => {
             <div class="flex items-center gap-1">
                 <UButton 
                     icon="i-lucide-minus"
+                    color="neutral"
+                    :aria-label="$t('app.editor.ui.zoomOut')"
                     size="xs"
                     variant="ghost"
                     @click="zoomOut"
                     :disabled="zoom <= 10"
                 />
-                <UBadge size="sm" variant="subtle" class="font-mono min-w-12 text-center">{{ zoom }}%</UBadge>
+                <UBadge size="sm" color="neutral" variant="soft" class="font-mono min-w-12 justify-center">{{ zoom }}%</UBadge>
                 <UButton 
                     icon="i-lucide-plus"
+                    color="neutral"
+                    :aria-label="$t('app.editor.ui.zoomIn')"
                     size="xs"
                     variant="ghost"
                     @click="zoomIn"
@@ -86,6 +85,8 @@ const fileSizeKB = computed(() => {
                 />
                 <UButton 
                     icon="i-lucide-refresh-ccw"
+                    color="neutral"
+                    :aria-label="$t('app.editor.ui.zoomReset')"
                     size="xs"
                     variant="ghost"
                     @click="resetZoom"
@@ -94,7 +95,7 @@ const fileSizeKB = computed(() => {
         </template>
         
         <template #default>
-            <div class="w-full h-full pb-6 flex items-center justify-center overflow-hidden bg-muted/30">
+            <div class="w-full h-full pb-6 flex items-center justify-center overflow-hidden">
                 <img
                     ref="imageRef"
                     :src="assetUrl"
@@ -107,13 +108,7 @@ const fileSizeKB = computed(() => {
         </template>
         
         <template #status-bar>
-            <div class="flex items-center gap-3 text-xs text-dimmed">
-                <span class="font-mono">
-                    {{ imageSize.width }} × {{ imageSize.height }} px
-                </span>
-                <USeparator orientation="vertical" class="h-3"/>
-                <span class="font-mono">{{ fileSizeKB }}</span>
-            </div>
+            <span class="font-mono text-xs text-dimmed">{{ imageSize.width }} × {{ imageSize.height }} px</span>
         </template>
     </ViewerLayout>
 </template>

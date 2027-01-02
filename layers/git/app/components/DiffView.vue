@@ -63,7 +63,7 @@ async function openFile() {
 <template>
     <TextDiff :sides :failed="!spec || failed">
         <template #header="{added, removed, binary}">
-            <div class="shrink-0 flex items-center gap-2 px-4 h-10 border-b border-default text-sm">
+            <div class="shrink-0 flex items-center gap-2 px-4 h-10 text-sm">
                 <UIcon name="i-lucide-git-compare" class="size-4 shrink-0 text-muted"/>
                 <span class="font-medium truncate shrink-0 max-w-1/2">{{ name }}</span>
                 <span class="text-xs text-dimmed truncate">{{ dir }}</span>

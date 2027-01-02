@@ -136,7 +136,7 @@ const wide = computed(() => width.value >= 720)
             :description="t('plugins.git.history.emptyHint')"
         />
         <div v-else :class="['flex-1 min-h-0 flex', wide ? 'flex-row' : 'flex-col']">
-            <div v-bind="containerProps" class="flex-1 min-h-0 min-w-0 overflow-y-auto" data-git-history>
+            <div v-bind="containerProps" class="flex-1 min-h-0 min-w-0 overflow-y-auto fade-edges" data-git-history>
                 <div v-bind="wrapperProps">
                     <div
                         v-for="{data: commit, index} in list"

@@ -6,6 +6,8 @@ export type SessionRecoveryMode = 'none' | 'workspaces' | 'singlespaces' | 'both
 export interface AppSettings {
     /** Which session windows to reopen on launch. Replaces the old `openLastOpenedWindows` boolean. */
     recoverSessions: SessionRecoveryMode,
+    /** Global only. Closing the last window leaves Vertex running (the kernel's `background.rs`). Opening at login isn't a setting: the system keeps it. */
+    keepRunning: boolean,
     /** UI language code (`en`, `zh-CN`), or `system` to follow the OS language. */
     language: string,
     themeConfig: AppThemeConfig,
@@ -17,9 +19,16 @@ export interface AppSettings {
     fileConfig: AppFileConfig,
     /** Plugins: which are on, and their config. Workspace-overridable as their manifests allow (`settingsAllowlist`). */
     plugins: AppPluginsConfig,
+    /** Global only. Command id → the user's keys (`CmdOrCtrl+Shift+L`), or `''` for none; kept for commands this device doesn't have now. */
+    shortcuts: Record<string, string>,
 	deviceId: string,
     /** Update channel (stable, beta, …); sent to the updater backend as `x-updater-channel`. */
     updateChannel: string
+}
+
+export interface WorkspaceComposition {
+    enabled: Record<string, boolean>
+    hidden: string[]
 }
 
 export interface AppPluginsConfig {
@@ -28,6 +37,8 @@ export interface AppPluginsConfig {
      * any off; only a trusted one may turn one on.
      */
     enabled: Record<string, boolean>,
+    /** Workspace only: selections layered over the ordinary switches and saved panel layout. */
+    composition?: WorkspaceComposition,
     /**
      * Plugin id → its config, as stored: a plugin's schema defaults apply when it runs (`pluginConfig`). Kept for plugins
      * this device doesn't have. Typed for the plugins that declare `PluginConfigs`.
@@ -77,8 +88,35 @@ export interface AppThemeConfig {
     colorMode: 'light' | 'dark' | 'system'
 }
 
+export type ThemePart = 'palette' | 'type' | 'surfaces' | 'layout' | 'editor' | 'motion'
+/** An appearance setting changed by hand. It stays on top of any theme picked. */
+export type OwnSetting = keyof AppThemeConfig | 'layout'
+export interface CssSnippet {
+    name: string
+    css: string
+    enabled: boolean
+}
+
 export interface AppAdvancedThemeConfig {
     customCss: string,
+    /** One complete JSON document. Never recursively merge a workspace layout with a user layout. */
+    preset: string,
+    /** Another theme by night; `preset` and `portableStyles` are then the day's. */
+    night?: {preset: string, portableStyles?: {name: string, css: string}[]}
+    /** Absent in older versions: whatever differs from the defaults. */
+    own?: OwnSetting[]
+    /** A workspace's: the parts of `preset` that follow User's. */
+    inherit?: ThemePart[]
+    /** `author`: a picked theme replaces the changes made by hand. Default: they stay. */
+    policy?: 'keep' | 'author'
+    previous?: string
+    designs?: string[]
+    /** User-only installed originals. A workspace can use a local copy but cannot install one. */
+    themePackages?: string[]
+    /** Restricted rules copied with the applied design, never mixed into personal snippets. */
+    portableStyles?: {name: string, css: string}[]
+    snippets?: CssSnippet[]
+    stylesOff?: boolean
 }
 
 export interface AppViewConfig {
@@ -87,6 +125,8 @@ export interface AppViewConfig {
         selectionToolbar: boolean,
         slashMenu: boolean,
         blockHandle: boolean,
+        /** When the arrows that fold headings, lists and code show: beside the `block` under the pointer, all while it's over the `editor`, or only beside what's `folded`. */
+        foldArrows: 'always' | 'block' | 'editor' | 'folded' | 'never',
         /** Where the header shows undo/redo and the formatting buttons; `hidden` turns them off. */
         headerHistory: HeaderToolsPosition,
         headerFormatting: HeaderToolsPosition,
@@ -116,6 +156,9 @@ export interface PanelLayout {
 }
 
 export interface AppPanelsConfig extends PanelLayout {
-    /** `buttons`: in the side panels (a list on the left, icons in the right's header); `strip`: icon strips at the window's edges. The bottom area always has its buttons in its own header. */
+    /** `buttons`: in the panels; `strip`: icons at the window's edges. */
     style: 'buttons' | 'strip',
+    /** Left in-panel buttons only. A narrow pane may fit fewer than `columns` per row. */
+    navigation: 'grid' | 'list',
+    columns: number,
 }

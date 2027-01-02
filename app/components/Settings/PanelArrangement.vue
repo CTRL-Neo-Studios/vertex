@@ -30,7 +30,7 @@ const menu = (list: PanelList) => (index?: number) =>
         <div v-for="list in lists" :key="list" class="flex flex-col gap-1.5 min-w-0">
             <span class="text-xs font-medium text-muted">{{ t(`app.panels.lists.${list}`) }}</span>
             <PanelButtons
-                class="rounded-md border border-default p-1 min-h-24"
+                class="rounded-md bg-elevated/60 p-1 min-h-24"
                 :list
                 variant="list"
                 :slots="slotsOf(list)"

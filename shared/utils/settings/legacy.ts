@@ -32,7 +32,17 @@ export const LEGACY_PATHS: readonly (readonly [from: string, to: string])[] = [
 
 type Table = readonly (readonly [string, string])[]
 
-/** Applies the table in order (a row's old path may be where an earlier row put it); the rows that moved something. */
+/**
+ * The backlinks and outgoing-links plugins became `links`: off if both were off, on if one was turned on (a workspace's
+ * may answer a global off), else unset, the default. Two rows of the table can't say that.
+ */
+const LINK_SWITCHES = ['plugins.enabled', 'plugins.composition.enabled']
+    .map(at => ({from: [`${at}.backlinks`, `${at}.outgoing-links`], to: `${at}.links`}))
+
+/**
+ * Applies the table in order (a row's old path may be where an earlier row put it), then the merged switches; the rows
+ * that moved something.
+ */
 function applyMoves<T>(raw: T, table: Table): { out: T, moved: (readonly [string, string])[] } {
     let out = raw
     const moved: (readonly [string, string])[] = []
@@ -43,6 +53,16 @@ function applyMoves<T>(raw: T, table: Table): { out: T, moved: (readonly [string
         moved.push(row)
         if (getAt(out, to) === undefined) out = withAt(out, to, value)
         out = withoutAt(out, from)
+    }
+    for (const {from, to} of LINK_SWITCHES) {
+        const switches = from.map(path => getAt(out, path))
+        const on = switches.includes(true) || (switches.every(v => v === false) ? false : undefined)
+        if (on !== undefined && getAt(out, to) === undefined) out = withAt(out, to, on)
+        for (const [i, path] of from.entries()) {
+            if (switches[i] === undefined) continue
+            moved.push([path, to])
+            out = withoutAt(out, path)
+        }
     }
     return {out, moved}
 }

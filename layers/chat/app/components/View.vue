@@ -8,15 +8,16 @@ import {useScrollFade, ViewerLayout} from "~/plugin/ui";
 import {chatContext, chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
 import {useChatActions} from "../lib/actions";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 import {useChatAttach} from "../lib/attach";
 import {ASK_USER, toolsUnsupported} from "../lib/tools";
 
 /** One conversation: header, messages, prompt. In a tab it offers "move to side panel"; in the side panel, "open in tab". */
 const props = defineProps<{ chatId: string, inSidePanel?: boolean }>()
 
-const {t, te} = useI18n()
+const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const session = chatSession()!
 const {
 	vault,
@@ -89,11 +90,6 @@ watch([() => props.chatId, () => locked.value || vault.value === null], async ([
 onMounted(() => {
 	if (vault.value === null) refresh()
 })
-
-function errorText(e: unknown) {
-	const message = e instanceof Error ? e.message : String(e)
-	return te(message) ? t(message) : message
-}
 
 const scrollEl = useTemplateRef<HTMLElement>('scrollEl')
 const fade = useScrollFade(scrollEl)
@@ -168,8 +164,11 @@ function onPaste(event: ClipboardEvent) {
 	})
 }
 const sendError = ref('')
-const banner = computed(() => sendError.value || chat.value?.error?.message)
-const unsaved = computed(() => saveError(props.chatId).value)
+const banner = computed(() => sendError.value || (chat.value?.error && errorText(chat.value.error)))
+const unsaved = computed(() => {
+	const error = saveError(props.chatId).value
+	return error && errorText(error)
+})
 const retrying = ref(false)
 
 async function retry() {
@@ -387,21 +386,23 @@ const MENU = 'w-max min-w-48 max-w-80'
 		</div>
 
 		<template v-else-if="chat">
-			<!-- `scroll-pt-*`: a message scrolled to (Show in chat) starts below the tab's header. -->
+			<!-- In a tab the fade reaches below the header, so messages are gone before its title. -->
 			<div ref="scrollEl"
-			     :class="['flex-1 min-h-0 overflow-y-auto', inSidePanel ? [fade, 'scroll-pt-2'] : 'pt-10 scroll-pt-12']"
-			     :style="{ paddingBottom: `${promptHeight}px` }">
+			     :class="['flex-1 min-h-0 overflow-y-auto', fade, !inSidePanel && 'pt-10 [--fade-size:4.5rem]']"
+			     :style="{ paddingBottom: `${promptHeight}px`, '--prompt-height': `${promptHeight}px` }">
 				<!-- Its own component: typing in the prompt re-renders this body, and with the messages in it, every one of them
 				     (the reusable template renders without the compiler's slot optimizations). -->
 				<ChatThread :chat-id="chatId" :chat :in-side-panel/>
 			</div>
 
-			<div ref="promptArea"
-				:class="['absolute inset-x-0 bottom-0 z-10 mx-auto w-full flex flex-col gap-2 pb-3', inSidePanel ? 'px-2' : 'px-4 max-w-3xl']">
+			<!-- Messages end above the prompt: solid behind it, and a fade over the last of them. -->
+			<div ref="promptArea" data-flow
+				:style="{ background: 'linear-gradient(to top, var(--under) calc(100% - 1.5rem), transparent)' }"
+				:class="['absolute inset-x-0 bottom-0 z-10 mx-auto w-full flex flex-col gap-2 pt-6 pb-3', inSidePanel ? 'px-2 [--under:var(--vertex-ground)]' : 'px-4 max-w-3xl [--under:var(--ui-bg)]']">
 				<UAlert
 					v-if="unsaved"
 					color="warning"
-					variant="subtle"
+					variant="soft"
 					icon="i-lucide-save-off"
 					:title="$t('plugins.chat.saveFailed')"
 					:description="unsaved"
@@ -410,7 +411,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 				<UAlert
 					v-if="banner"
 					color="error"
-					variant="subtle"
+					variant="soft"
 					icon="i-lucide-circle-alert"
 					:title="$t('plugins.chat.sendFailed')"
 					:description="banner"
@@ -424,7 +425,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 				     @click="updateMention"
 				     @paste="onPaste"
 				>
-					<UChatPrompt :ui="{ root: 'bg-transparent backdrop-blur-lg' }" ref="promptRef" v-model="input"
+					<UChatPrompt ref="promptRef" v-model="input"
 					             :error="chat.error" :placeholder="waitingOn ? $t(`plugins.chat.waitingPlaceholder.${waitingOn}`) : $t('plugins.chat.placeholder')" variant="subtle"
 					             @submit="onSubmit" @blur="mention = null">
 						<template #header v-if="notes.length">
@@ -575,7 +576,7 @@ const MENU = 'w-max min-w-48 max-w-80'
 	</ViewerLayout>
 
 	<div v-else :class="['relative flex flex-col h-full w-full min-h-0 rounded-md', dropping && 'ring-2 ring-inset ring-primary']" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
-		<div class="flex items-center gap-1.5 px-3 h-10 shrink-0 border-b border-default">
+		<div class="flex items-center gap-1.5 px-3 h-10 shrink-0">
 			<UIcon name="i-lucide-message-square" class="size-4 text-muted shrink-0"/>
 			<span class="truncate text-sm font-medium text-highlighted grow">{{ title }}</span>
 			<UTooltip v-if="current" :text="$t('plugins.chat.context.header')">

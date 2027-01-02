@@ -1,4 +1,5 @@
 import {listen} from '@tauri-apps/api/event'
+import {getCurrentWebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {readTextFile, writeTextFile} from '@tauri-apps/plugin-fs'
 import {isPermissionGranted, requestPermission, sendNotification} from '@tauri-apps/plugin-notification'
 import type {HostServices, Store} from '#shared/plugin/api'
@@ -9,7 +10,7 @@ import {vertexInvoke} from '~/utils/vertexInvoke'
 import {registerTrustedFormat, type WindowTrust} from '~/composables/app/useTrust'
 import {pageTheme} from '~/utils/plugins/theme'
 
-/** Sent by Rust `data_set` to every window; `root` is `null` for a plugin's global document. */
+/** Global changes are shared. Workspace invalidations are addressed to the owning session only. */
 export const PLUGIN_DATA_CHANGED = 'vertex://plugin-data-changed'
 
 /**
@@ -17,28 +18,64 @@ export const PLUGIN_DATA_CHANGED = 'vertex://plugin-data-changed'
  * listener to the current scope, as the host's registrations are.
  */
 export function dataStore<T>(plugin: string, root: string | null, own: (dispose: () => void) => void): Store<T> {
-    const get = async () => (await vertexInvoke<T | null>('data_get', {plugin, root})) ?? undefined
-    /** Listeners still registering: `set` waits for them, so a window hears its own write right after `onChange`. */
     const registering = new Set<Promise<unknown>>()
+    let lastRead: Promise<boolean> | undefined
+    function read() {
+        const pending = vertexInvoke<{value: T | null, revision: string}>('data_get', {plugin, root})
+        // Don't keep the document alive or let a failed initialization fall through to set(defaults).
+        lastRead = pending.then(() => true, () => false)
+        return pending
+    }
+    const write = (value: T, expected?: string) => vertexInvoke<boolean>('data_set', {plugin, root, value, expected})
+    const report = (error: unknown) => console.error(`[${plugin}] data listener failed`, error)
     return {
-        get,
+        async get() {
+            if (registering.size) await Promise.all(registering)
+            return (await read()).value ?? undefined
+        },
         async set(value) {
-            await Promise.all(registering)
-            await vertexInvoke('data_set', {plugin, root, value})
+            if (registering.size) await Promise.all(registering)
+            if (lastRead && !await lastRead) throw new Error(`${plugin}: read the document successfully before replacing it`)
+            await write(value)
+        },
+        async update(change, {signal} = {}) {
+            if (registering.size) await Promise.all(registering)
+            // No retries on I/O errors or cancellation. Only Rust's explicit revision mismatch is replayable.
+            for (let attempt = 0; attempt < 8; attempt++) {
+                signal?.throwIfAborted()
+                const snapshot = await read()
+                signal?.throwIfAborted()
+                const previous = snapshot.value ?? undefined
+                const value = change(previous)
+                if (value === undefined) return {changed: false, previous, value: previous}
+                if (value instanceof Promise) throw new TypeError('A store update must return JSON synchronously')
+                signal?.throwIfAborted()
+                if (await write(value, snapshot.revision)) return {changed: true, previous, value}
+            }
+            throw new Error(`${plugin}: concurrent data updates did not settle`)
         },
         onChange(fn) {
-            let stopped = false
-            const unlisten = listen<{ plugin: string, root: string | null }>(PLUGIN_DATA_CHANGED, async ({payload}) => {
-                if (payload.plugin !== plugin || payload.root !== root) return
-                const value = await get()
-                if (!stopped) fn(value)
+            let stopped = false, latest = 0
+            const event = root === null ? PLUGIN_DATA_CHANGED : `${PLUGIN_DATA_CHANGED}/${getCurrentWebviewWindow().label}`
+            const unlisten = listen<string>(event, async ({payload}) => {
+                if (stopped || payload !== plugin) return
+                const order = ++latest
+                try {
+                    const {value} = await read()
+                    if (!stopped && latest === order) fn(value ?? undefined)
+                } catch (error) {
+                    if (!stopped && latest === order) report(error)
+                }
             })
             registering.add(unlisten)
-            void unlisten.finally(() => registering.delete(unlisten))
+            void unlisten.then(() => registering.delete(unlisten), error => {
+                registering.delete(unlisten)
+                if (!stopped) report(error)
+            })
             const stop = () => {
                 if (stopped) return
                 stopped = true
-                void unlisten.then(off => off())
+                void unlisten.then(off => off(), () => {})
             }
             own(stop)
             return stop

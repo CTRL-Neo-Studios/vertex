@@ -38,7 +38,7 @@ const rows = computed(() => props.plugins.map(({listed, manifest, errors}) => ({
                         <p v-else class="text-muted">{{ t('app.settings.plugins.trustModal.asks', {list: row.asks}) }}</p>
                     </li>
                 </ul>
-                <UAlert color="warning" variant="subtle" icon="i-lucide-shield-alert" :description="t('app.settings.plugins.installModal.warning')"/>
+                <UAlert color="warning" variant="soft" icon="i-lucide-shield-alert" :description="t('app.settings.plugins.installModal.warning')"/>
             </div>
         </template>
         <template #footer>

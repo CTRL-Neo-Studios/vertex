@@ -119,6 +119,20 @@ export function isUnreadableAsText(extension: PossiblyRef<string>) {
     return isImage(extension) || isPdf(extension) || isVideo(extension)
 }
 
+const WINDOWS_PATH = /^(?:[a-z]:[\\/]|\\\\|\/\/)/i
+
+/**
+ * An absolute path as Vertex writes it, with `/`: Windows takes that too, but names its own files with `\`. Anywhere a
+ * path comes from the system. Elsewhere a backslash is part of a name.
+ */
+export const slashed = (path: string) => WINDOWS_PATH.test(path) ? path.replaceAll('\\', '/') : path
+
+/** The suffix after a workspace root, or a saved relative path. Only Windows treats backslashes as separators. */
+export function workspaceRelativePath(root: string, suffix: string) {
+    if (suffix.includes('\\') && WINDOWS_PATH.test(root)) suffix = suffix.replaceAll('\\', '/')
+    return suffix.startsWith('/') ? suffix.slice(1) : suffix
+}
+
 /** Last path segment (either separator); with `omitExtension`, drops the extension (a leading dot is not one). */
 export function fileNameFromPath(path: PossiblyRef<string>, omitExtension = false) {
     const p = unref(path)

@@ -1,11 +1,12 @@
 //! Single writer for state shared by every window.
 //!
 //! Webviews never write `sessions.json` / `settings.json` / `trust.json` / a workspace's `.vertex/settings.json`
-//! themselves: they call these commands, Rust mutates the in-memory copy under a mutex, persists it, and
-//! broadcasts the new value. That removes the read-modify-write races that existed when each window kept its own copy.
+//! themselves: Rust serializes changes under a mutex and publishes them only after the write succeeds.
 
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::File;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -34,9 +35,13 @@ const SETTINGS_ROOT: &str = "settings";
 pub struct AppState {
     sessions: Mutex<Option<Vec<Value>>>,
     settings: Mutex<Option<Value>>,
+    /// Process-only override, independent of saved settings and workspace trust.
+    theme_recovery: AtomicBool,
     trust: Mutex<Option<Value>>,
     /// Workspace root → its `.vertex/settings.json` as last read or written, to tell real changes from echoes.
     workspace: Mutex<HashMap<String, Value>>,
+    /// A window got its base but couldn't yet read which plugins to grant.
+    pub(crate) grants_pending: AtomicBool,
     open_queue: Mutex<VecDeque<String>>,
     /// Set once the app starts quitting: windows destroyed from then on keep their session's `open`.
     quitting: AtomicBool,
@@ -54,12 +59,63 @@ fn store_path<R: Runtime>(app: &AppHandle<R>, file: &str) -> Result<PathBuf, Str
     Ok(dir.join(file))
 }
 
-fn read_json<R: Runtime>(app: &AppHandle<R>, file: &str) -> Value {
-    store_path(app, file)
-        .ok()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or(Value::Null)
+/// A missing file is a first run. A dangling link, failed open or busy store isn't.
+fn lock_store(path: &Path, exclusive: bool) -> Result<Option<File>, String> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => return Ok(None),
+        Err(e) => return Err(format!("{path:?}: {e}")),
+    };
+    let lock = if exclusive { file.try_lock() } else { file.try_lock_shared() };
+    lock.map_err(|e| format!("{path:?} locked: {e}"))?;
+    Ok(Some(file))
+}
+
+pub(crate) fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let Some(mut file) = lock_store(path, false)? else { return Ok(None) };
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(|e| format!("{path:?}: {e}"))?;
+    Ok(Some(bytes))
+}
+
+fn read_json(path: &Path) -> Result<Option<Value>, String> {
+    read_bytes(path)?.map(|bytes| serde_json::from_slice(&bytes).map_err(|e| format!("{path:?}: {e}"))).transpose()
+}
+
+fn load_settings(path: &Path) -> Result<Value, String> {
+    let Some(mut stored) = read_json(path)? else { return Ok(Value::Null) };
+    stored.get_mut(SETTINGS_ROOT).filter(|s| s.is_object()).map(Value::take)
+        .ok_or_else(|| format!("{path:?}: expected a settings object"))
+}
+
+fn load_sessions(path: &Path) -> Result<Vec<Value>, String> {
+    let Some(mut stored) = read_json(path)? else { return Ok(Vec::new()) };
+    match stored.get_mut(SESSIONS_ROOT).and_then(|d| d.get_mut(SESSIONS_LIST)).map(Value::take) {
+        Some(Value::Array(list)) => Ok(sanitize_sessions(list)),
+        _ => Err(format!("{path:?}: expected a data.openedSessions array")),
+    }
+}
+
+fn load_trust(path: &Path) -> Result<Value, String> {
+    if let Some(stored) = read_json(path)? {
+        return if TRUST_KINDS.iter().all(|key| stored.get(*key).is_some_and(Value::is_object)) {
+            Ok(stored)
+        } else {
+            Err(format!("{path:?}: expected folders and files objects"))
+        };
+    }
+    // Only a missing trust store permits migration; never resurrect revoked records on a failed read.
+    let migrated = migrate_trust(&load_settings(&path.with_file_name(SETTINGS_FILE))?);
+    write_atomic(path, &migrated)?;
+    Ok(migrated)
+}
+
+/// Don't cache a failed read: the next call can retry after a repair or unlock.
+fn loaded<T>(slot: &mut Option<T>, load: impl FnOnce() -> Result<T, String>) -> Result<&mut T, String> {
+    if slot.is_none() {
+        *slot = Some(load()?);
+    }
+    Ok(slot.as_mut().unwrap())
 }
 
 pub(crate) fn mark_restart<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
@@ -73,26 +129,70 @@ pub(crate) fn take_restart<R: Runtime>(app: &AppHandle<R>) -> bool {
 
 /// Write via temp file + rename so a crash mid-write never leaves a truncated store.
 pub fn write_atomic(path: &Path, value: &Value) -> Result<(), String> {
+    write_store(path, value)
+}
+
+/// Never truncate an existing temp file (or follow a link planted at its name).
+pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let _lock = lock_store(path, true)?;
+    replace_locked(path, bytes)
+}
+
+/// Caller holds the destination lock from before reading the value being replaced.
+fn replace_locked(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = path.with_file_name(format!(".vertex-{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = File::create_new(&tmp).map_err(|e| format!("{path:?}: {e}"))?;
+    let written = file.write_all(bytes);
+    drop(file);
+    written.and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("{path:?}: {e}")
+    })
+}
+
+/// Keep the last committed value on any failure, including a refused rename.
+fn commit<T>(current: &mut T, next: T, write: impl FnOnce(&T) -> Result<(), String>) -> Result<T, String> {
+    write(&next)?;
+    Ok(std::mem::replace(current, next))
+}
+
+fn write_store(path: &Path, value: &impl serde::Serialize) -> Result<(), String> {
     write_bytes_atomic(path, &serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?)
 }
 
-/// `write_atomic` for raw bytes: `<path>.tmp` + rename.
-pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
-}
-
-fn write_json<R: Runtime>(app: &AppHandle<R>, file: &str, value: &Value) -> Result<(), String> {
-    write_atomic(&store_path(app, file)?, value)
+fn update_sessions<T>(path: &Path, list: &mut Vec<Value>, edit: impl FnOnce(&mut Vec<Value>) -> Result<T, String>) -> Result<T, String> {
+    let mut next = list.clone();
+    let out = edit(&mut next)?;
+    commit(list, next, |sessions| {
+        let data = HashMap::from([(SESSIONS_LIST, sessions)]);
+        write_store(path, &HashMap::from([(SESSIONS_ROOT, data)]))
+    })?;
+    Ok(out)
 }
 
 /// A store changed (with its lock released): the windows' grants follow first, so a plugin it turns on may call its
 /// commands as soon as its window hears, then every window hears.
-fn changed<R: Runtime>(app: &AppHandle<R>, event: &str, payload: Value) -> Result<(), String> {
+fn changed<R: Runtime>(app: &AppHandle<R>, event: &str, payload: impl serde::Serialize + Clone) -> Result<(), String> {
     crate::grants::regrant(app);
     app.emit(event, payload).map_err(|e| e.to_string())
+}
+
+/// Tauri's Any listeners also see targeted emits. Send only an invalidation, never workspace paths or values.
+pub(crate) fn notify_workspace<R: Runtime>(app: &AppHandle<R>, root: &str, event: &str, payload: impl serde::Serialize) -> tauri::Result<()> {
+    for label in app.webview_windows().keys() {
+        if label.starts_with(crate::api::SESSION_WINDOW_PREFIX) && crate::grants::workspace_of(app, label).as_deref() == Some(root) {
+            app.emit_to(label.as_str(), &format!("{event}/{label}"), &payload)?;
+        }
+    }
+    Ok(())
+}
+
+fn workspace_changed<R: Runtime>(app: &AppHandle<R>, root: &str) -> Result<(), String> {
+    crate::grants::regrant(app);
+    notify_workspace(app, root, EVENT_WORKSPACE_SETTINGS_CHANGED, ()).map_err(|e| e.to_string())?;
+    // Settings may be editing a closed workspace. It re-reads only its own selected scope.
+    let settings = crate::windows::SETTINGS_WINDOW;
+    app.emit_to(settings, &format!("{EVENT_WORKSPACE_SETTINGS_CHANGED}/{settings}"), ()).map_err(|e| e.to_string())
 }
 
 fn session_uuid(v: &Value) -> Option<&str> {
@@ -420,18 +520,30 @@ fn workspace_settings_file(root: &str) -> Result<PathBuf, String> {
     Ok(WORKSPACE_SETTINGS.iter().fold(workspace_root(root)?.to_path_buf(), |p, part| p.join(part)))
 }
 
-/// A workspace's `.vertex/settings.json` as on disk; `{}` when it has none or it can't be read.
-pub(crate) fn workspace_settings(root: &str) -> Value {
-    workspace_settings_file(root).map(|file| read_object(&file)).unwrap_or_else(|_| Value::Object(Map::new()))
+/// A workspace's `.vertex/settings.json` as on disk; only a missing file means no overrides.
+pub(crate) fn workspace_settings(root: &str) -> Result<Value, String> {
+    read_object(&workspace_settings_file(root)?)
 }
 
-/// The file's object; anything else (missing, unreadable, not an object) is no overrides.
-fn read_object(path: &Path) -> Value {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| Value::Object(Map::new()))
+fn read_object(path: &Path) -> Result<Value, String> {
+    match read_json(path)? {
+        None => Ok(Value::Object(Map::new())),
+        Some(value @ Value::Object(_)) => Ok(value),
+        Some(_) => Err(format!("{path:?}: expected a settings object")),
+    }
+}
+
+fn update_workspace_settings(file: &Path, updates: Vec<(String, Value)>) -> Result<Value, String> {
+    let before = read_object(file)?;
+    let mut settings = before.clone();
+    for (path, value) in updates {
+        set_setting_path(&mut settings, &path, value)?;
+    }
+    if settings != before {
+        std::fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
+        write_atomic(file, &settings)?;
+    }
+    Ok(settings)
 }
 
 /// Sets one dotted path (`themeConfig.primaryColor`), or removes it for `null`, dropping objects that end up
@@ -481,56 +593,18 @@ impl AppState {
         persist: bool,
     ) -> Result<T, String> {
         let mut guard = self.sessions.lock().map_err(|e| e.to_string())?;
-        let list = guard.get_or_insert_with(|| {
-            let raw = read_json(app, SESSIONS_FILE);
-            let list = raw
-                .get(SESSIONS_ROOT)
-                .and_then(|d| d.get(SESSIONS_LIST))
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            sanitize_sessions(list)
-        });
-        let out = f(list)?;
-        if persist {
-            let mut root = Map::new();
-            let mut data = Map::new();
-            data.insert(SESSIONS_LIST.into(), Value::Array(list.clone()));
-            root.insert(SESSIONS_ROOT.into(), Value::Object(data));
-            write_json(app, SESSIONS_FILE, &Value::Object(root))?;
-            app.emit(EVENT_SESSIONS_CHANGED, list.clone())
-                .map_err(|e| e.to_string())?;
+        let list = loaded(&mut guard, || load_sessions(&store_path(app, SESSIONS_FILE)?))?;
+        if !persist {
+            return f(list);
         }
+        let out = update_sessions(&store_path(app, SESSIONS_FILE)?, list, f)?;
+        app.emit(EVENT_SESSIONS_CHANGED, &*list).map_err(|e| e.to_string())?;
         Ok(out)
     }
 
-    fn with_settings<R: Runtime, T>(
-        &self,
-        app: &AppHandle<R>,
-        f: impl FnOnce(&mut Value) -> T,
-        persist: bool,
-    ) -> Result<T, String> {
-        let (out, saved) = {
-            let mut guard = self.settings.lock().map_err(|e| e.to_string())?;
-            let settings = guard.get_or_insert_with(|| {
-                read_json(app, SETTINGS_FILE)
-                    .get(SETTINGS_ROOT)
-                    .cloned()
-                    .unwrap_or(Value::Null)
-            });
-            let out = f(settings);
-            let saved = persist.then(|| settings.clone());
-            if let Some(settings) = &saved {
-                let mut root = Map::new();
-                root.insert(SETTINGS_ROOT.into(), settings.clone());
-                write_json(app, SETTINGS_FILE, &Value::Object(root))?;
-            }
-            (out, saved)
-        };
-        if let Some(settings) = saved {
-            changed(app, EVENT_SETTINGS_CHANGED, settings)?;
-        }
-        Ok(out)
+    pub(crate) fn try_read_settings<R: Runtime, T>(&self, app: &AppHandle<R>, f: impl FnOnce(&Value) -> T) -> Result<T, String> {
+        let mut guard = self.settings.lock().map_err(|e| e.to_string())?;
+        Ok(f(loaded(&mut guard, || load_settings(&store_path(app, SETTINGS_FILE)?))?))
     }
 
     fn with_trust<R: Runtime, T>(
@@ -541,32 +615,30 @@ impl AppState {
     ) -> Result<T, String> {
         let (out, saved) = {
             let mut guard = self.trust.lock().map_err(|e| e.to_string())?;
-            if guard.is_none() {
-                let stored = read_json(app, TRUST_FILE);
-                let trust = if stored.is_null() {
-                    let settings = read_json(app, SETTINGS_FILE);
-                    let migrated = migrate_trust(settings.get(SETTINGS_ROOT).unwrap_or(&Value::Null));
-                    // Written now: the settings that held the old records drop them on their next save.
-                    write_json(app, TRUST_FILE, &migrated)?;
-                    migrated
-                } else {
-                    stored
-                };
-                *guard = Some(trust);
+            let trust = loaded(&mut guard, || load_trust(&store_path(app, TRUST_FILE)?))?;
+            if !persist {
+                return f(trust);
             }
-            let trust = guard.as_mut().unwrap();
-            let before = persist.then(|| trust.clone());
-            let out = f(trust)?;
-            let saved = before.is_some_and(|b| b != *trust).then(|| trust.clone());
-            if let Some(trust) = &saved {
-                write_json(app, TRUST_FILE, trust)?;
+            let mut next = trust.clone();
+            let out = f(&mut next)?;
+            if next == *trust {
+                return Ok(out);
             }
-            (out, saved)
+            // A failed write must not accept a plugin in memory or lose the old copy's pin.
+            commit(trust, next, |value| write_atomic(&store_path(app, TRUST_FILE)?, value))?;
+            (out, trust.clone())
         };
-        if let Some(trust) = saved {
-            changed(app, EVENT_TRUST_CHANGED, trust)?;
+        // The pin is durable. A notification failure must not roll back only the plugin files.
+        if let Err(e) = changed(app, EVENT_TRUST_CHANGED, saved) {
+            eprintln!("[trust] couldn't notify windows: {e}");
         }
         Ok(out)
+    }
+
+    fn retry_grants<R: Runtime>(&self, app: &AppHandle<R>) {
+        if self.grants_pending.swap(false, Ordering::Relaxed) {
+            crate::grants::regrant(app);
+        }
     }
 
     /// Reads (or first creates, migrating old settings) `trust.json`, so it exists from launch.
@@ -576,7 +648,10 @@ impl AppState {
 
     /// Whether the folder `root` is trusted ([`folder_trusted`]).
     pub(crate) fn folder_trusted<R: Runtime>(&self, app: &AppHandle<R>, root: &str) -> bool {
-        self.with_trust(app, |t| Ok(folder_trusted(t, root)), false).unwrap_or(false)
+        self.with_trust(app, |t| Ok(folder_trusted(t, root)), false).unwrap_or_else(|_| {
+            self.grants_pending.store(true, Ordering::Relaxed);
+            false
+        })
     }
 
     /// The hash workspace `root`'s plugin `id` was accepted with ([`plugin_pin`]); none when `root` isn't trusted.
@@ -594,6 +669,10 @@ impl AppState {
             },
             true,
         )
+    }
+
+    pub(crate) fn sessions<R: Runtime, T>(&self, app: &AppHandle<R>, f: impl FnOnce(&[Value]) -> T) -> Result<T, String> {
+        self.with_sessions(app, |list| Ok(f(list)), false)
     }
 
     /// Session `uuid`'s root, and whether it's a workspace's (else a single file's).
@@ -628,9 +707,9 @@ impl AppState {
         .unwrap_or_default()
     }
 
-    /// `f` on the global settings as they are (read from disk the first time); `T`'s default if the lock is poisoned.
+    /// Read-only API projections default to no config when unavailable, never a writable cached default.
     pub(crate) fn read_settings<R: Runtime, T: Default>(&self, app: &AppHandle<R>, f: impl FnOnce(&Value) -> T) -> T {
-        self.with_settings(app, |s| f(s), false).unwrap_or_default()
+        self.try_read_settings(app, f).unwrap_or_default()
     }
 
     pub(crate) fn on_settings_change(&self, f: SettingsListener) {
@@ -682,12 +761,27 @@ impl AppState {
         }
     }
 
+    /// Last time's windows are only the first start window's to reopen.
+    pub(crate) fn forget_reopen<R: Runtime>(&self, app: &AppHandle<R>) {
+        if self.quitting.load(Ordering::SeqCst) || !self.sessions(app, |l| l.iter().any(|s| flag(s, "reopen"))).unwrap_or(false) {
+            return;
+        }
+        let forgotten = self.with_sessions(app, |l| {
+            l.iter_mut().for_each(|s| s["reopen"] = false.into());
+            Ok(())
+        }, true);
+        if let Err(e) = forgotten {
+            eprintln!("[state] could not forget last time's windows: {e}");
+        }
+    }
+
     pub fn push_open_request<R: Runtime>(&self, app: &AppHandle<R>, path: String) {
         if let Ok(mut q) = self.open_queue.lock() {
             q.push_back(path);
         }
-        // Wake the frontend; it drains the queue, so a missed event loses nothing.
+        // Wake the start window; it drains the queue, now or once it's there, so a missed event loses nothing.
         let _ = app.emit(EVENT_OPEN_REQUESTED, ());
+        crate::windows::ensure_main(app);
     }
 }
 
@@ -717,6 +811,10 @@ pub fn sessions_remove<R: Runtime>(
     state.with_sessions(
         &app,
         |l| {
+            // A stale toast or another window's recent list must not drop a live session's context.
+            if l.iter().any(|s| session_uuid(s) == Some(uuid.as_str()) && flag(s, "open")) {
+                return Err("cannot remove an open session".into());
+            }
             l.retain(|s| session_uuid(s) != Some(uuid.as_str()));
             Ok(())
         },
@@ -725,11 +823,57 @@ pub fn sessions_remove<R: Runtime>(
 }
 
 #[tauri::command]
+pub fn theme_recovery(state: tauri::State<'_, AppState>) -> bool {
+    state.theme_recovery.load(Ordering::SeqCst)
+}
+
+fn set_theme_recovery<R: Runtime>(app: &AppHandle<R>, active: bool) -> Result<(), String> {
+    app.state::<AppState>().theme_recovery.store(active, Ordering::SeqCst);
+    app.emit("vertex://theme-recovery-changed", ()).map_err(|e| e.to_string())
+}
+
+/// From the native View menu or a `--safe-theme` launch.
+#[tauri::command]
+pub fn use_stock_theme<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    set_theme_recovery(&app, true)
+}
+
+/// Only the Settings window can re-enable saved CSS.
+#[tauri::command]
+pub fn restore_theme<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    set_theme_recovery(&app, false)
+}
+
+#[tauri::command]
 pub fn settings_get<R: Runtime>(
     app: AppHandle<R>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Value, String> {
-    state.with_settings(&app, |s| s.clone(), false)
+    let settings = state.try_read_settings(&app, Value::clone)?;
+    state.retry_grants(&app);
+    Ok(settings)
+}
+
+fn check_programs<R: Runtime>(webview: &tauri::Webview<R>, state: &AppState, current: &Value, settings: &Value) -> Result<(), String> {
+    for pointer in state.program_settings.lock().map_err(|e| e.to_string())?.iter() {
+        let path = settings.pointer(pointer).and_then(Value::as_str).unwrap_or_default();
+        if !path.is_empty() && current.pointer(pointer).and_then(Value::as_str) != Some(path)
+            && !crate::reach::picked(webview.app_handle(), webview.label(), path)
+        {
+            return Err(format!("{path:?} wasn't picked in this window: choose the program in its dialog"));
+        }
+    }
+    Ok(())
+}
+
+fn settings_changed<R: Runtime>(app: &AppHandle<R>, state: &AppState, old: &Value, new: &Value) -> Result<(), String> {
+    if let Err(e) = changed(app, EVENT_SETTINGS_CHANGED, new) {
+        eprintln!("[settings] couldn't notify windows: {e}");
+    }
+    for f in state.settings_listeners.lock().map_err(|e| e.to_string())?.iter() {
+        f(old, new);
+    }
+    Ok(())
 }
 
 /// Saves the global settings, then runs the [`crate::api::on_settings_change`] callbacks with the old and new value
@@ -743,19 +887,141 @@ pub fn settings_set<R: Runtime>(
     state: tauri::State<'_, AppState>,
     settings: Value,
 ) -> Result<(), String> {
-    let pointers = state.program_settings.lock().map_err(|e| e.to_string())?.clone();
-    for pointer in pointers {
-        let at = |s: &Value| s.pointer(&pointer).and_then(Value::as_str).unwrap_or_default().to_owned();
-        let path = at(&settings);
-        if !path.is_empty() && path != state.read_settings(&app, at) && !crate::reach::picked(&app, webview.label(), &path) {
-            return Err(format!("{path:?} wasn't picked in this window: choose the program in its dialog"));
+    if !settings.is_object() {
+        return Err("expected a settings object".into());
+    }
+    let file = store_path(&app, SETTINGS_FILE)?;
+    let (old, new) = {
+        let mut guard = state.settings.lock().map_err(|e| e.to_string())?;
+        let current = loaded(&mut guard, || load_settings(&file))?;
+        check_programs(&webview, &state, current, &settings)?;
+        // The next settings save drops these records. Don't lose them if migration failed at launch.
+        if current.pointer("/workflowConfig/trustedWorkspaces").is_some() {
+            state.ensure_trust(&app)?;
         }
+        let old = commit(current, settings, |next| write_store(&file, &HashMap::from([(SETTINGS_ROOT, next)])))?;
+        (old, current.clone())
+    };
+    settings_changed(&app, &state, &old, &new)
+}
+
+const APPEARANCE_KEYS: [&str; 2] = ["themeConfig", "advancedThemeConfig"];
+const APPEARANCE_CONFLICT: &str = "appearance_conflict";
+
+#[derive(serde::Deserialize)]
+pub(crate) struct AppearanceEdit {
+    base: String,
+    updates: Vec<(String, Value)>,
+}
+
+enum AppearanceResult {
+    Captured(String),
+    Saved(Value),
+}
+
+fn locked_object(path: &Path, exclusive: bool) -> Result<(Option<File>, Value), String> {
+    let Some(file) = lock_store(path, exclusive)? else { return Ok((None, Value::Object(Map::new()))) };
+    let value: Value = serde_json::from_reader(std::io::BufReader::new(&file)).map_err(|e| format!("{path:?}: {e}"))?;
+    if !value.is_object() {
+        return Err(format!("{path:?}: expected a settings object"));
     }
-    let (old, new) = state.with_settings(&app, |s| (std::mem::replace(s, settings), s.clone()), true)?;
-    for f in state.settings_listeners.lock().map_err(|e| e.to_string())?.iter() {
-        f(&old, &new);
+    Ok((Some(file), value))
+}
+
+fn appearance_fields(settings: &Value) -> std::collections::BTreeMap<&'static str, &Value> {
+    APPEARANCE_KEYS.into_iter().filter_map(|key| settings.get(key).map(|value| (key, value))).collect()
+}
+
+/// One target per save. A workspace preview also depends on User, even if its patch touches only local keys.
+fn appearance_store(
+    file: &Path,
+    root: Option<&str>,
+    trusted: bool,
+    edit: Option<AppearanceEdit>,
+    check_user: impl FnOnce(&Value) -> Result<(), String>,
+) -> Result<AppearanceResult, String> {
+    let (_global_lock, mut store) = locked_object(file, edit.is_some() && root.is_none())?;
+    let user = store.get(SETTINGS_ROOT).filter(|v| v.is_object()).ok_or("User settings unavailable")?;
+    if root.is_some_and(|root| Path::new(root).components().any(|c| c == std::path::Component::ParentDir)) {
+        return Err("invalid workspace path".into());
     }
-    Ok(())
+    let workspace = root.map(workspace_settings_file).transpose()?;
+    let (_local_lock, mut local) = if let Some(path) = &workspace {
+        if path.is_symlink() || path.parent().unwrap().is_symlink() {
+            return Err("linked workspace settings".into());
+        }
+        locked_object(path, edit.is_some())?
+    } else {
+        (None, Value::Null)
+    };
+    // Keep the raw baseline opaque to JS: no defaults, numeric conversions or lost distinction between absent and null.
+    let base = serde_json::to_string(&(root, trusted, appearance_fields(user), appearance_fields(&local))).map_err(|e| e.to_string())?;
+    let Some(edit) = edit else { return Ok(AppearanceResult::Captured(base)) };
+    if edit.base != base {
+        return Err(APPEARANCE_CONFLICT.into());
+    }
+    let target = if workspace.is_some() { &mut local } else { &mut store[SETTINGS_ROOT] };
+    for (path, value) in edit.updates {
+        let key = path.split('.').next().unwrap();
+        if !APPEARANCE_KEYS.contains(&key) || path.split('.').count() > 32 {
+            return Err("expected an appearance setting".into());
+        }
+        if workspace.is_some() && !trusted && key == "advancedThemeConfig" && !value.is_null() {
+            return Err("advanced appearance requires a trusted workspace".into());
+        }
+        set_setting_path(target, &path, value)?;
+    }
+    let (path, data) = if let Some(path) = &workspace {
+        std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+        (path.as_path(), &local)
+    } else {
+        check_user(&store[SETTINGS_ROOT])?;
+        (file, &store)
+    };
+    replace_locked(path, &serde_json::to_vec_pretty(data).map_err(|e| e.to_string())?)?;
+    Ok(AppearanceResult::Saved(if workspace.is_some() { local } else { store[SETTINGS_ROOT].take() }))
+}
+
+/// Settings only. With no edit, capture the same raw fields the conditional write will compare.
+#[tauri::command]
+pub(crate) fn appearance_update<R: Runtime>(
+    app: AppHandle<R>,
+    webview: tauri::Webview<R>,
+    state: tauri::State<'_, AppState>,
+    root: Option<String>,
+    edit: Option<AppearanceEdit>,
+) -> Result<Option<String>, String> {
+    let file = store_path(&app, SETTINGS_FILE)?;
+    let mut guard = state.settings.lock().map_err(|e| e.to_string())?;
+    if let Some(root) = root {
+        let mut cache = state.workspace.lock().map_err(|e| e.to_string())?;
+        let result = state.with_trust(&app, |trust| {
+            appearance_store(&file, Some(&root), folder_trusted(trust, &root), edit, |_| Ok(()))
+        }, false)?;
+        match result {
+            AppearanceResult::Captured(base) => return Ok(Some(base)),
+            AppearanceResult::Saved(local) => cache.insert(root.clone(), local),
+        };
+        drop(cache);
+        drop(guard);
+        if let Err(e) = workspace_changed(&app, &root) {
+            eprintln!("[settings] couldn't notify workspace: {e}");
+        }
+    } else {
+        let current = loaded(&mut guard, || load_settings(&file))?;
+        if edit.is_some() && current.pointer("/workflowConfig/trustedWorkspaces").is_some() {
+            state.ensure_trust(&app)?;
+        }
+        let result = appearance_store(&file, None, false, edit, |next| check_programs(&webview, &state, current, next))?;
+        let new = match result {
+            AppearanceResult::Captured(base) => return Ok(Some(base)),
+            AppearanceResult::Saved(new) => new,
+        };
+        let old = std::mem::replace(current, new.clone());
+        drop(guard);
+        settings_changed(&app, &state, &old, &new)?;
+    }
+    Ok(None)
 }
 
 #[tauri::command]
@@ -763,7 +1029,9 @@ pub fn trust_get<R: Runtime>(
     app: AppHandle<R>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Value, String> {
-    state.with_trust(&app, |t| Ok(t.clone()), false)
+    let trust = state.with_trust(&app, |t| Ok(t.clone()), false)?;
+    state.retry_grants(&app);
+    Ok(trust)
 }
 
 /// Trusts one folder or file (`kind`: `folders` or `files`; `path` absolute), in the calling window's reach.
@@ -860,13 +1128,19 @@ pub fn trust_pin<R: Runtime>(
 
 /// A workspace's overrides, `{}` when it has none. Always read from disk: the file travels with the folder.
 #[tauri::command]
-pub fn workspace_settings_get(state: tauri::State<'_, AppState>, root: String) -> Result<Value, String> {
-    let settings = read_object(&workspace_settings_file(&root)?);
-    state
-        .workspace
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(root, settings.clone());
+pub fn workspace_settings_get<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    root: String,
+) -> Result<Value, String> {
+    let mut cache = state.workspace.lock().map_err(|e| e.to_string())?;
+    let settings = workspace_settings(&root).inspect_err(|_| {
+        // A repaired file must reach this new reader even when it matches another window's last read.
+        cache.remove(&root);
+    })?;
+    cache.insert(root, settings.clone());
+    drop(cache);
+    state.retry_grants(&app);
     Ok(settings)
 }
 
@@ -880,18 +1154,10 @@ pub fn workspace_settings_update<R: Runtime>(
 ) -> Result<(), String> {
     let file = workspace_settings_file(&root)?;
     let mut cache = state.workspace.lock().map_err(|e| e.to_string())?;
-    let before = read_object(&file);
-    let mut settings = before.clone();
-    for (path, value) in updates {
-        set_setting_path(&mut settings, &path, value)?;
-    }
-    if settings != before {
-        std::fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
-        write_atomic(&file, &settings)?;
-    }
-    cache.insert(root.clone(), settings.clone());
+    let settings = update_workspace_settings(&file, updates)?;
+    cache.insert(root.clone(), settings);
     drop(cache);
-    changed(&app, EVENT_WORKSPACE_SETTINGS_CHANGED, serde_json::json!({"root": root, "settings": settings}))
+    workspace_changed(&app, &root)
 }
 
 /// The workspace's watcher saw the file change (an external edit, git, sync): re-reads it and broadcasts it when
@@ -902,14 +1168,14 @@ pub fn workspace_settings_reload<R: Runtime>(
     state: tauri::State<'_, AppState>,
     root: String,
 ) -> Result<(), String> {
-    let settings = read_object(&workspace_settings_file(&root)?);
     let mut cache = state.workspace.lock().map_err(|e| e.to_string())?;
+    let settings = workspace_settings(&root)?;
     if cache.get(&root) == Some(&settings) {
         return Ok(());
     }
-    cache.insert(root.clone(), settings.clone());
+    cache.insert(root.clone(), settings);
     drop(cache);
-    changed(&app, EVENT_WORKSPACE_SETTINGS_CHANGED, serde_json::json!({"root": root, "settings": settings}))
+    workspace_changed(&app, &root)
 }
 
 /// Returns and clears every path the OS asked us to open (file associations, second launches).
@@ -926,6 +1192,244 @@ pub fn take_open_requests(state: tauri::State<'_, AppState>) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn with_store(test: impl FnOnce(&Path)) {
+        let dir = std::env::temp_dir().join(format!("vertex-state-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        test(&dir);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn appearance_base(file: &Path, root: Option<&str>, trusted: bool) -> String {
+        let AppearanceResult::Captured(base) = appearance_store(file, root, trusted, None, |_| Ok(())).unwrap()
+        else { panic!("capture wrote the settings") };
+        base
+    }
+
+    fn edit(base: &str, updates: &[(&str, Value)]) -> Option<AppearanceEdit> {
+        Some(AppearanceEdit {
+            base: base.into(),
+            updates: updates.iter().map(|(key, value)| (key.to_string(), value.clone())).collect(),
+        })
+    }
+
+    #[test]
+    fn appearance_user_compares_raw_fields_and_merges_other_edits_once() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            let mut stored = json!({"legacy": 1, "settings": {"themeConfig": {"roundedRadius": 0.0}, "plugins": {"enabled": {"graph": false}}}});
+            write_atomic(&file, &stored).unwrap();
+            let base = appearance_base(&file, None, false);
+            stored["settings"]["language"] = json!("zh-CN");
+            write_atomic(&file, &stored).unwrap();
+            let change = || edit(&base, &[("themeConfig.primaryColor", json!("red")), ("advancedThemeConfig.preset", json!("{}"))]);
+            let AppearanceResult::Saved(saved) = appearance_store(&file, None, false, change(), |_| Ok(())).unwrap()
+            else { panic!("not saved") };
+            stored["settings"]["themeConfig"]["primaryColor"] = json!("red");
+            stored["settings"]["advancedThemeConfig"] = json!({"preset": "{}"});
+            assert_eq!(saved, stored["settings"]);
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+            let stale = edit(&base, &[("themeConfig", Value::Null)]);
+            assert!(matches!(appearance_store(&file, None, false, stale, |_| Ok(())), Err(e) if e == APPEARANCE_CONFLICT));
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+        });
+    }
+
+    #[test]
+    fn appearance_workspace_rejects_stale_user_local_or_trust_and_never_copies_user_data() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            let root = Some(dir.to_str().unwrap());
+            let local = workspace_settings_file(root.unwrap()).unwrap();
+            let mut stored = json!({"settings": {"advancedThemeConfig": {"customCss": "private"}}});
+            write_atomic(&file, &stored).unwrap();
+            let base = appearance_base(&file, root, true);
+            let save = |base, trusted| appearance_store(&file, root, trusted, edit(base, &[
+                ("themeConfig.roundedRadius", json!(0)), ("advancedThemeConfig.preset", Value::Null)
+            ]), |_| Ok(()));
+            assert!(matches!(save(&base, false), Err(e) if e == APPEARANCE_CONFLICT));
+            stored["settings"]["themeConfig"] = json!({"primaryColor": "indigo"});
+            write_atomic(&file, &stored).unwrap();
+            assert!(matches!(save(&base, true), Err(e) if e == APPEARANCE_CONFLICT));
+            assert!(!local.exists());
+            let base = appearance_base(&file, root, true);
+            update_workspace_settings(&local, vec![("advancedThemeConfig.preset".into(), json!("changed"))]).unwrap();
+            assert!(matches!(save(&base, true), Err(e) if e == APPEARANCE_CONFLICT));
+            assert_eq!(read_object(&local).unwrap()["advancedThemeConfig"]["preset"], "changed");
+            let base = appearance_base(&file, root, false);
+            update_workspace_settings(&local, vec![("fileConfig.updateLinks".into(), json!("ask"))]).unwrap();
+            save(&base, false).unwrap();
+            assert_eq!(read_object(&local).unwrap(), json!({"fileConfig":{"updateLinks":"ask"}, "themeConfig":{"roundedRadius":0}}));
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+        });
+    }
+
+    #[test]
+    fn appearance_refused_or_locked_edits_leave_both_stores_intact() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            let root = Some(dir.to_str().unwrap());
+            let local = workspace_settings_file(root.unwrap()).unwrap();
+            let stored = json!({"settings": {"language": "en"}});
+            write_atomic(&file, &stored).unwrap();
+            let before = update_workspace_settings(&local, vec![("themeConfig.roundedRadius".into(), json!(0))]).unwrap();
+            let base = appearance_base(&file, root, false);
+            for key in ["plugins.enabled", "themeConfigX", "themeConfig..color", "advancedThemeConfig", "advancedThemeConfig.customCss"] {
+                let updates = edit(&base, &[("themeConfig", Value::Null), (key, json!("value"))]);
+                assert!(appearance_store(&file, root, false, updates, |_| Ok(())).is_err());
+            }
+            let change = |base| edit(base, &[("themeConfig.primaryColor", json!("red"))]);
+            let user = appearance_base(&file, None, false);
+            assert!(appearance_store(&file, None, false, change(&user), |_| Err("program refused".into())).is_err());
+            for (path, scope, snapshot) in [(&local, root, &base), (&file, None, &user)] {
+                let lock = File::open(path).unwrap();
+                lock.try_lock_shared().unwrap();
+                assert!(appearance_store(&file, scope, false, change(snapshot), |_| Ok(())).is_err());
+            }
+            assert_eq!(read_object(&local).unwrap(), before);
+            assert_eq!(read_json(&file).unwrap().unwrap(), stored);
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn appearance_workspace_cannot_follow_a_linked_settings_folder() {
+        with_store(|dir| {
+            let file = dir.join(SETTINGS_FILE);
+            write_atomic(&file, &json!({"settings": {}})).unwrap();
+            std::os::unix::fs::symlink(dir, dir.join(".vertex")).unwrap();
+            assert!(appearance_store(&file, dir.to_str(), true, None, |_| Ok(())).is_err());
+        });
+    }
+
+    #[test]
+    fn only_missing_stores_get_first_run_defaults() {
+        with_store(|dir| {
+            let settings = dir.join(SETTINGS_FILE);
+            let sessions = dir.join(SESSIONS_FILE);
+            let trust = dir.join(TRUST_FILE);
+            assert_eq!(load_settings(&settings).unwrap(), Value::Null);
+            assert!(load_sessions(&sessions).unwrap().is_empty());
+            assert_eq!(load_trust(&trust).unwrap(), json!({"folders": {}, "files": {}}));
+            assert_eq!(workspace_settings(dir.to_str().unwrap()).unwrap(), json!({}));
+
+            for text in ["{", "null", "[]", "{}", r#"{"settings":null,"data":{"openedSessions":{}},"folders":[],"files":{}}"#] {
+                for path in [&settings, &sessions, &trust] {
+                    std::fs::write(path, text).unwrap();
+                }
+                assert!(load_settings(&settings).is_err());
+                assert!(load_sessions(&sessions).is_err());
+                assert!(load_trust(&trust).is_err());
+                assert_eq!(std::fs::read_to_string(&trust).unwrap(), text);
+            }
+        });
+    }
+
+    #[test]
+    fn locked_settings_retry_without_losing_the_trust_migration() {
+        with_store(|dir| {
+            let settings = dir.join(SETTINGS_FILE);
+            let trust = dir.join(TRUST_FILE);
+            let old = json!({"workflowConfig": {"trustedWorkspaces": {"/notes": {"trustedAt": "t"}}}});
+            write_atomic(&settings, &json!({"settings": old})).unwrap();
+            let lock = File::open(&settings).unwrap();
+            lock.try_lock().unwrap();
+            let mut cached = None;
+            assert!(loaded(&mut cached, || load_settings(&settings)).unwrap_err().contains("locked"));
+            assert!(cached.is_none());
+            assert!(load_trust(&trust).is_err());
+            assert!(!trust.exists());
+            drop(lock);
+
+            assert_eq!(*loaded(&mut cached, || load_settings(&settings)).unwrap(), old);
+            let migrated = load_trust(&trust).unwrap();
+            assert!(folder_trusted(&migrated, "/notes/sub"));
+            let lock = File::open(&trust).unwrap();
+            lock.try_lock().unwrap();
+            assert!(load_trust(&trust).is_err());
+            drop(lock);
+            assert_eq!(load_trust(&trust).unwrap(), migrated);
+            std::fs::write(&trust, "{").unwrap();
+            assert!(load_trust(&trust).is_err());
+            assert_eq!(std::fs::read_to_string(&trust).unwrap(), "{");
+        });
+    }
+
+    #[test]
+    fn failed_session_save_never_leaks_into_the_next_edit() {
+        with_store(|dir| {
+            let path = dir.join(SESSIONS_FILE);
+            let mut sessions = load_sessions(&path).unwrap();
+            let session = json!({"uuid":"one", "sessionType":"workspace", "rootFileOrFolderAbsolutePath":"/notes"});
+            update_sessions(&path, &mut sessions, |list| upsert_session(list, session)).unwrap();
+            let lock = File::open(&path).unwrap();
+            lock.try_lock_shared().unwrap();
+            assert!(update_sessions(&path, &mut sessions, |list| {
+                upsert_session(list, json!({"uuid":"one", "pinned":true}))
+            }).is_err());
+            drop(lock);
+
+            update_sessions(&path, &mut sessions, |list| Ok(mark_session_window(list, "one", true, 42))).unwrap();
+            let restored = load_sessions(&path).unwrap();
+            assert!(!flag(&restored[0], "pinned"));
+            assert!(flag(&restored[0], "reopen"));
+            assert_eq!(last_opened(&restored[0]), 42);
+        });
+    }
+
+    #[test]
+    fn failed_write_never_publishes_a_pin_and_can_be_retried() {
+        with_store(|dir| {
+            let file = dir.join(TRUST_FILE);
+            let mut current = load_trust(&file).unwrap();
+            let mut next = current.clone();
+            next["folders"]["/notes"] = json!({"trustedAt": "t", "files": {"/notes/.vertex/plugins/graph": "hash"}});
+            let lock = File::open(&file).unwrap();
+            lock.try_lock_shared().unwrap();
+            let save = |value: &Value| write_atomic(&file, value);
+            assert!(commit(&mut current, next.clone(), save).is_err());
+            drop(lock);
+            assert_eq!(plugin_pin(&current, "/notes", "graph"), None);
+            assert_eq!(load_trust(&file).unwrap(), current);
+
+            // A directory at the destination refuses replacement even when temp-file creation succeeds.
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+            assert!(commit(&mut current, next.clone(), save).is_err());
+            assert!(!folder_trusted(&current, "/notes"));
+            assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1);
+            std::fs::remove_dir(&file).unwrap();
+
+            commit(&mut current, next, save).unwrap();
+            assert_eq!(plugin_pin(&current, "/notes", "graph").as_deref(), Some("hash"));
+            assert_eq!(load_trust(&file).unwrap(), current);
+        });
+    }
+
+    #[test]
+    fn a_workspace_edit_requires_a_readable_object_and_preserves_other_overrides_on_retry() {
+        with_store(|dir| {
+            let file = workspace_settings_file(dir.to_str().unwrap()).unwrap();
+            let update = || update_workspace_settings(&file, vec![("themeConfig.primaryColor".into(), json!("red"))]);
+            std::fs::create_dir(file.parent().unwrap()).unwrap();
+            for text in ["{", "null", "[]"] {
+                std::fs::write(&file, text).unwrap();
+                assert!(update().is_err());
+                assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+            }
+            let local = json!({"plugins": {"enabled": {"graph": false}}});
+            write_atomic(&file, &local).unwrap();
+            let lock = File::open(&file).unwrap();
+            lock.try_lock().unwrap();
+            assert!(update().is_err());
+            drop(lock);
+            assert_eq!(read_object(&file).unwrap(), local);
+            let saved = update().unwrap();
+            assert_eq!(saved["plugins"], local["plugins"]);
+            assert_eq!(saved["themeConfig"]["primaryColor"], "red");
+            assert_eq!(read_object(&file).unwrap(), saved);
+        });
+    }
 
     #[test]
     fn open_queue_keeps_every_path_in_order_and_drains_once() {
@@ -1038,11 +1542,13 @@ mod tests {
 
     #[test]
     fn set_trust_entry_adds_and_removes_one_entry() {
-        let mut trust = json!({"folders": {"/a": {"trustedAt": "t"}}, "files": {}});
-        set_trust_entry(&mut trust, "files", "/a/x.workflow".into(), json!({"trustedAt": "t"})).unwrap();
-        set_trust_entry(&mut trust, "folders", "/a".into(), Value::Null).unwrap();
-        assert_eq!(trust, json!({"folders": {}, "files": {"/a/x.workflow": {"trustedAt": "t"}}}));
-        assert!(set_trust_entry(&mut trust, "programs", "/a".into(), json!({})).is_err());
+        let dir = if cfg!(windows) { "C:/a" } else { "/a" };
+        let file = format!("{dir}/x.workflow");
+        let mut trust = json!({"folders": {(dir): {"trustedAt": "t"}}, "files": {}});
+        set_trust_entry(&mut trust, "files", file.clone(), json!({"trustedAt": "t"})).unwrap();
+        set_trust_entry(&mut trust, "folders", dir.into(), Value::Null).unwrap();
+        assert_eq!(trust, json!({"folders": {}, "files": {(file): {"trustedAt": "t"}}}));
+        assert!(set_trust_entry(&mut trust, "programs", dir.into(), json!({})).is_err());
         assert!(set_trust_entry(&mut trust, "files", "a/x".into(), json!({})).is_err());
     }
 
@@ -1118,9 +1624,10 @@ mod tests {
 
     #[test]
     fn a_workspace_plugin_is_accepted_by_a_pin_in_the_folder_trusting_its_workspace() {
+        let parent = if cfg!(windows) { "C:/v/Parent" } else { "/v/Parent" };
         let mut trust = json!({"folders": {
             "/v/Own": {"trustedAt": "t", "nested": false, "files": {}},
-            "/v/Parent": {"trustedAt": "t", "nested": true, "files": {}},
+            (parent): {"trustedAt": "t", "nested": true, "files": {}},
         }});
         assert_eq!(plugin_pin_path("/v/Own/", "graph"), "/v/Own/.vertex/plugins/graph");
         assert_eq!(plugin_pin(&trust, "/v/Own", "graph"), None, "not accepted yet");
@@ -1129,15 +1636,15 @@ mod tests {
         assert_eq!(plugin_pin(&trust, "/v/Own", "other"), None);
 
         // A workspace under a folder trusted with its subfolders keeps its pins in that folder's record.
-        let root = "/v/Parent/notes";
-        assert_eq!(trusted_folder(&trust, root).as_deref(), Some("/v/Parent"));
-        pin_trust(&mut trust, "/v/Parent", &plugin_pin_path(root, "graph"), Some("h2".into())).unwrap();
-        assert_eq!(plugin_pin(&trust, root, "graph").as_deref(), Some("h2"));
+        let root = format!("{parent}/notes");
+        assert_eq!(trusted_folder(&trust, &root).as_deref(), Some(parent));
+        pin_trust(&mut trust, parent, &plugin_pin_path(&root, "graph"), Some("h2".into())).unwrap();
+        assert_eq!(plugin_pin(&trust, &root, "graph").as_deref(), Some("h2"));
 
         // Revoking the folder drops what it accepted; a rename carries it.
         move_trust_paths(&mut trust, "/v/Own", "/v/Renamed");
         assert_eq!(plugin_pin(&trust, "/v/Renamed", "graph").as_deref(), Some("h1"));
-        set_trust_entry(&mut trust, "folders", "/v/Parent".into(), Value::Null).unwrap();
-        assert_eq!(plugin_pin(&trust, root, "graph"), None);
+        set_trust_entry(&mut trust, "folders", parent.into(), Value::Null).unwrap();
+        assert_eq!(plugin_pin(&trust, &root, "graph"), None);
     }
 }

@@ -21,18 +21,9 @@ const paragraphCount = computed(() => $du.getParagraphs(text.value || ''))
 </script>
 
 <template>
-    <div class="text-center flex justify-center items-center gap-3 text-default text-xs select-none">
-        <template v-if="words">
-            <div class="font-mono!">{{ wordCount }} {{ $t('plugins.writers-tools.words') }}</div>
-            <USeparator orientation="vertical" class="h-3 w-fit last:hidden"/>
-        </template>
-        <template v-if="lines">
-            <div class="font-mono!">{{ lineCount }} {{ $t('plugins.writers-tools.lines') }}</div>
-            <USeparator orientation="vertical" class="h-3 w-fit last:hidden"/>
-        </template>
-        <template v-if="paragraphs">
-            <div class="font-mono!">{{ paragraphCount }} {{ $t('plugins.writers-tools.paragraphs') }}</div>
-            <USeparator orientation="vertical" class="h-3 w-fit last:hidden"/>
-        </template>
+    <div class="text-center flex justify-center items-center gap-5 text-toned text-xs whitespace-nowrap select-none @max-[335px]:gap-2.5 @max-[335px]:text-[11px]">
+        <div v-if="words" class="font-mono!">{{ wordCount }} {{ $t('plugins.writers-tools.words') }}</div>
+        <div v-if="lines" class="font-mono!">{{ lineCount }} {{ $t('plugins.writers-tools.lines') }}</div>
+        <div v-if="paragraphs" class="font-mono!">{{ paragraphCount }} {{ $t('plugins.writers-tools.paragraphs') }}</div>
     </div>
 </template>

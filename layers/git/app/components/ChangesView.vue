@@ -186,7 +186,7 @@ const rows = computed(() => sections.value.flatMap((section): Row[] => [
 ]))
 const {list, containerProps, wrapperProps} = useVirtualList(rows, {itemHeight: i => (rows.value[i]?.file ? ROW : HEADER), overscan: 10})
 // The list fades where it meets the commit box, and at the top once scrolled.
-const fade = useScrollFade(containerProps.ref, {bottom: true})
+const fade = useScrollFade(containerProps.ref)
 
 /** A row opens its changes in a diff tab (Staged: the index; Changes: the disk); a conflicted file opens itself, to fix. */
 async function openChanges(section: Section, file: GitFile) {
@@ -434,14 +434,14 @@ const mergeActions = computed(() => [
                 <UAlert
                     v-if="status.merging"
                     color="warning"
-                    variant="subtle"
+                    variant="soft"
                     icon="i-lucide-git-merge"
                     :title="t(`${mergeKey}.title`)"
                     :description="t(`${mergeKey}.description`)"
                     :actions="mergeActions"
                 />
             </div>
-            <div v-bind="containerProps" :class="['flex-1 min-h-0 overflow-y-auto no-scrollbar px-1.5 pb-2', fade]" data-git-list>
+            <div v-bind="containerProps" :class="['panel-scroll flex-1 min-h-0 overflow-y-auto ps-1.5 pb-2', fade]" data-git-list>
                 <UEmpty
                     v-if="!rows.length"
                     variant="naked"
@@ -455,6 +455,7 @@ const mergeActions = computed(() => [
                         <UContextMenu v-if="file" :items="fileMenu(section, file)" size="sm">
                             <div
                                 :data-git-file="file.path"
+                                :data-flow-id="file.path"
                                 :data-git-section="section.id"
                                 class="group flex items-center gap-1.5 ps-1.5 pe-0.5 h-7 rounded-md text-sm cursor-pointer hover:bg-elevated/60 focus-within:bg-elevated/60 data-[state=open]:bg-elevated/60 outline-none"
                                 tabindex="0"

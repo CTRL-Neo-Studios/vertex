@@ -70,7 +70,7 @@ async function onSubmit() {
 <template>
     <UModal :close="{ onClick: () => emit('close', undefined) }" :title="t('plugins.git.clone.title')" :description="t('plugins.git.clone.description')">
         <template #body>
-            <UForm :validate :state class="p-2 w-full flex flex-col gap-3" data-git-clone @submit="onSubmit">
+            <UForm :validate :state class="w-full flex flex-col gap-3" data-git-clone @submit="onSubmit">
                 <UFormField :label="t('plugins.git.clone.url')" name="url" required>
                     <UInput v-model="state.url" class="w-full" placeholder="https://github.com/you/notes.git" autocomplete="off" autofocus/>
                 </UFormField>

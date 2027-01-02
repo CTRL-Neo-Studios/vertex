@@ -394,8 +394,26 @@ pub(crate) mod tests {
                 let mut parts = line.split(' ');
                 let (method, path) = (parts.next().unwrap_or_default().to_owned(), parts.next().unwrap_or_default().to_owned());
                 seen.lock().unwrap().push(format!("{method} {path}"));
+                if path == "/redirect.json" {
+                    let _ = (&stream).write_all(b"HTTP/1.1 302 Found\r\nLocation: /changed.json\r\nConnection: close\r\n\r\n");
+                    continue;
+                }
+                if path == "/stream.json" {
+                    let _ = (&stream).write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+                    let _ = (&stream).write_all(&vec![b'x'; 65537]);
+                    continue;
+                }
+                let theme = |version: &str| serde_json::json!({
+                    "format": "vertex-theme", "packageVersion": 1, "themeApi": 1,
+                    "id": "sky", "author": "A Person", "version": version, "design": {"version": 1, "name": "Sky"}
+                }).to_string().into_bytes();
                 let body: Option<Vec<u8>> = match path.split('?').next().unwrap() {
                     "/gh/o/r/info/refs" | "/gl/g/r/info/refs" => Some(refs.clone()),
+                    "/gh/o/r/releases/download/v0.1.0/theme.json" => Some(theme("0.1.0")),
+                    "/gh/o/r/releases/latest/download/theme.json" | "/gl/g/r/-/releases/v0.2.0/downloads/theme.json" => Some(theme("0.2.0")),
+                    "/changed.json" => Some(theme("1.0.0")),
+                    "/oversize.json" => Some(vec![b'x'; 65537]),
+                    "/invalid.json" => Some(vec![0xff]),
                     "/gh/o/r/releases/download/v0.2.0/plugin.zip" => Some(b"release".to_vec()),
                     "/gl/g/r/-/releases/v0.2.0/downloads/plugin.zip" => Some(b"gitlab release".to_vec()),
                     p if p == format!("/gh/o/r/archive/{b}.zip") => Some(b"archive".to_vec()),

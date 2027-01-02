@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {writeText} from "@tauri-apps/plugin-clipboard-manager";
+import {tickOff} from "#shared/plugin/motion";
 import type {SettingsPageProps} from "#shared/plugin/api";
 import {SettingsRow, SettingsScrollLayout, SettingsSection} from "~/plugin/ui";
 import {chatContext} from "../plugin";
-import {feedbackIssue, type ChatGlobalData, type FeedbackEntry} from "../lib/feedback";
+import {feedbackIssue, removeFeedback, type ChatGlobalData, type FeedbackEntry} from "../lib/feedback";
 import {useNotify} from "../lib/notify";
 
 /**
@@ -18,31 +19,38 @@ const store = chatContext().data.global
 const data = ref<ChatGlobalData>({})
 const entries = computed(() => data.value.feedback ?? [])
 const confirming = ref(false)
+let refreshed = false
 onMounted(async () => {
-    data.value = (await store.get() ?? {}) as ChatGlobalData
-})
-onScopeDispose(store.onChange(value => {
-    data.value = (value ?? {}) as ChatGlobalData
-}))
-
-async function save(feedback: FeedbackEntry[]) {
     try {
-        await store.set({...(await store.get() ?? {}) as ChatGlobalData, feedback})
+        const initial = await store.get()
+        if (!refreshed) data.value = (initial ?? {}) as ChatGlobalData
+    } catch (error) {
+        $qt.error(t('plugins.chat.actionFailed'), String(error))
+    }
+})
+store.onChange(value => {
+    refreshed = true
+    data.value = (value ?? {}) as ChatGlobalData
+})
+
+async function discard(feedback: FeedbackEntry[]) {
+    try {
+        await removeFeedback(store, feedback)
     } catch (error) {
         $qt.error(t('plugins.chat.actionFailed'), String(error))
     }
 }
-const remove = (entry: FeedbackEntry) => save(entries.value.filter(e => e !== entry))
+const remove = (entry: FeedbackEntry) => discard([entry])
 async function clear() {
     confirming.value = false
-    await save([])
+    await discard(entries.value)
 }
 
-async function copyIssue(entry: FeedbackEntry) {
-    const {title, body} = feedbackIssue(entry)
+async function copyIssue(event: MouseEvent, entry: FeedbackEntry) {
+    const {title, body} = feedbackIssue(entry), button = event.currentTarget as HTMLElement
     try {
         await writeText(`# ${title}\n\n${body}`)
-        $qt.success(t('plugins.chat.settings.feedback.copied'))
+        tickOff(button, t('plugins.chat.settings.feedback.copied'))
     } catch (error) {
         $qt.error(t('plugins.chat.actionFailed'), String(error))
     }
@@ -55,7 +63,7 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
 <!-- settings-index: /settings/chat -->
 <template>
     <SettingsScrollLayout :title="t('plugins.chat.settings.nav')">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <SettingsSection
                 :title="t('plugins.chat.settings.feedback.title')"
                 :description="t('plugins.chat.settings.feedback.description')"
@@ -77,7 +85,7 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
                     <details class="group">
                     <summary class="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                         <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-muted transition-transform group-open:rotate-90"/>
-                        <UBadge size="sm" variant="subtle" :color="KIND_COLORS[entry.kind] ?? 'neutral'"
+                        <UBadge size="sm" variant="soft" :color="KIND_COLORS[entry.kind] ?? 'neutral'"
                                 :label="t(`plugins.chat.settings.feedback.kinds.${entry.kind}`)"/>
                         <code v-if="entry.tool" class="text-xs text-muted">{{ entry.tool }}</code>
                         <span class="flex-1 min-w-0 truncate text-sm text-default">{{ entry.summary }}</span>
@@ -87,8 +95,8 @@ const when = (at: number) => new Date(at).toLocaleString(locale.value)
                         <p class="text-sm whitespace-pre-wrap break-words">{{ entry.details }}</p>
                         <p class="text-xs text-muted">{{ t('plugins.chat.settings.feedback.model', {model: entry.model}) }}</p>
                         <div class="flex gap-1">
-                            <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-clipboard-copy"
-                                     :label="t('plugins.chat.settings.feedback.copyIssue')" @click="copyIssue(entry)"/>
+                            <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-clipboard-copy"
+                                     :label="t('plugins.chat.settings.feedback.copyIssue')" @click="copyIssue($event, entry)"/>
                             <UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2"
                                      :label="t('plugins.chat.settings.feedback.remove')" @click="remove(entry)"/>
                         </div>

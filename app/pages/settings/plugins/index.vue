@@ -2,6 +2,7 @@
 import type {SettingsListAction, SettingsListFilter} from "#shared/plugin/components";
 import {parseRequirement, type PluginManifest} from "#shared/plugin/manifest";
 import {Routes} from "#shared/constants/app";
+import {workspaceSwitches} from "#shared/utils/settings/scopes";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {useTrust} from "~/composables/app/useTrust";
 import {usePluginInstalls} from "~/composables/plugins/usePluginInstalls";
@@ -50,6 +51,7 @@ interface Row {
     version?: string
     description?: string
     error?: string
+    warning?: string
     waitsForTrust?: boolean
     /** This workspace's own choice for an installed plugin, with Use global. */
     overridden?: boolean
@@ -71,6 +73,7 @@ function about(m: PluginManifest) {
     const uses = (m.permissions ?? []).map(p => t(`app.settings.plugins.permission.${p}`))
     return [
         m.author && t('app.settings.plugins.installModal.by', {author: m.author}),
+        m.provides && t('app.settings.plugins.provides', {service: m.provides}),
         needs.length && t('app.settings.plugins.needs', {names: needs.join(', ')}),
         uses.length && t('app.settings.plugins.uses', {list: uses.join(', ')}),
     ].filter((line): line is string => !!line)
@@ -93,7 +96,7 @@ const rows = computed<Row[]>(() => {
         const from = group === 'community' ? origin(installedOrigin(m.id)) : undefined
         return {
             id: `${group}:${m.id}`, plugin: m.id, group, name: m.name, icon: m.icon ?? PLUGIN_ICON, manifest: m, on: isOn(m),
-            version: group === 'community' ? m.version : undefined, description: m.description, error: switches.reasonText(m),
+            version: group === 'community' ? m.version : undefined, description: m.description, ...switches.diagnostics(m),
             waitsForTrust: switches.blocked(m), overridden: scope.overridden(enabledPath(m.id)),
             update: group === 'community' ? updates.updateOf(m.id) : undefined, settings: settingsOf(m),
             claim: from?.claim, url: from?.url,
@@ -112,14 +115,16 @@ const rows = computed<Row[]>(() => {
             return {
                 id: `workspace:${p.listed.id}`, plugin: p.listed.id, group: 'workspace', name: m?.name ?? p.listed.id, icon: m?.icon ?? PLUGIN_ICON,
                 manifest: m, on: m && isOn({...m, enabledByDefault: false}), version: m?.version, description: m?.description,
-                error: p.errors.length ? t('app.settings.plugins.broken', {reasons: p.errors.join('; ')})
-                    : scope.trusted.value && !p.listed.accepted ? t('app.settings.plugins.notAccepted') : undefined,
+                ...(m && p.listed.accepted ? switches.diagnostics(m, true) : {
+                    error: p.errors.length ? t('app.settings.plugins.broken', {reasons: p.errors.join('; ')})
+                        : scope.trusted.value ? t('app.settings.plugins.notAccepted') : undefined,
+                }),
                 waitsForTrust: !scope.trusted.value, update: updates.updateOf(p.listed.id, root),
                 settings: p.listed.accepted && m ? settingsOf(m) : undefined, claim: from.claim, url: from.url,
                 facts: [...m ? about(m) : [], ...from.lines],
             }
         }),
-        ...(root ? missingPlugins(scope.local.value.plugins?.enabled) : []).map((id): Row => {
+        ...(root ? missingPlugins(workspaceSwitches(scope.local.value)) : []).map((id): Row => {
             const source = switches.sourceOf(id)
             return {
                 id: `workspace:${id}`, plugin: id, group: 'workspace', name: id, icon: PLUGIN_ICON,
@@ -168,7 +173,8 @@ const detailsModal = useOverlay().create(PluginDetailsModal)
 /** A row's details; what the dialog closes with is done here. */
 async function openDetails(row: Row) {
     const action = await detailsModal.open({
-        name: row.name, icon: row.icon, version: row.version, description: row.description, error: row.error, facts: row.facts,
+        name: row.name, icon: row.icon, version: row.version, description: row.description, error: row.error,
+        facts: row.warning ? [row.warning, ...row.facts] : row.facts,
         readmeOf: canRemove(row) ? {id: row.plugin, root: row.group === 'workspace' ? scope.root.value : null} : undefined,
         assetUrl: row.group === 'community' ? (path: string) => pluginAssetUrl(row.plugin, path) : undefined,
         url: row.url, claim: row.claim, removable: canRemove(row), update: row.update && canUpdate(row) ? updateLabel(row.update) : undefined,
@@ -181,11 +187,11 @@ async function openDetails(row: Row) {
 
 <template>
     <SettingsScrollLayout :title="t('app.settings.plugins.title')">
-        <div class="space-y-4">
+        <div class="space-y-7">
             <UAlert
                 v-if="anyBlocked"
                 color="warning"
-                variant="subtle"
+                variant="soft"
                 icon="i-lucide-shield-alert"
                 :title="t('app.settings.plugins.untrusted')"
                 :actions="[{label: t('app.settings.trustWorkspace'), color: 'warning', variant: 'outline', onClick: () => trust.trustFolder(scope.root.value!, true)}]"
@@ -209,9 +215,9 @@ async function openDetails(row: Row) {
                         @click="trust.acceptPlugins(scope.root.value!, pending)"
                     />
                     <UFieldGroup size="xs">
-                        <UButton color="neutral" variant="outline" icon="i-lucide-git-branch" :loading="installs.busy.value" :label="t('app.settings.plugins.install')" data-plugins-install @click="installs.install('git')"/>
+                        <UButton color="neutral" variant="soft" icon="i-lucide-git-branch" :loading="installs.busy.value" :label="t('app.settings.plugins.install')" data-plugins-install @click="installs.install('git')"/>
                         <UDropdownMenu :items="installs.otherWays.value" :content="{align: 'end'}">
-                            <UButton color="neutral" variant="outline" icon="i-lucide-chevron-down" :aria-label="t('app.settings.plugins.installOther')" data-plugins-install-other/>
+                            <UButton color="neutral" variant="soft" icon="i-lucide-chevron-down" :aria-label="t('app.settings.plugins.installOther')" data-plugins-install-other/>
                         </UDropdownMenu>
                     </UFieldGroup>
                 </template>
@@ -234,12 +240,13 @@ async function openDetails(row: Row) {
                                 <div class="flex items-center gap-1.5 min-w-0 text-sm text-default">
                                     <span class="truncate group-hover:text-primary">{{ item.name }}</span>
                                     <span v-if="item.version" class="shrink-0 text-xs text-dimmed" data-plugin-version>{{ item.version }}</span>
-                                    <UBadge v-if="item.overridden" size="sm" color="primary" variant="subtle" :label="t('app.settings.scope.changed')"/>
-                                    <UBadge v-if="item.waitsForTrust" size="sm" color="warning" variant="subtle" :label="t('app.settings.plugins.waitsForTrust')"/>
-                                    <UBadge v-if="switches.waiting.value.includes(item.plugin)" size="sm" color="info" variant="subtle" :label="t('app.settings.plugins.waitsForRestart')" data-plugin-restart/>
+                                    <UBadge v-if="item.overridden" size="sm" color="primary" variant="soft" :label="t('app.settings.scope.changed')"/>
+                                    <UBadge v-if="item.waitsForTrust" size="sm" color="warning" variant="soft" :label="t('app.settings.plugins.waitsForTrust')"/>
+                                    <UBadge v-if="switches.waiting.value.includes(item.plugin)" size="sm" color="info" variant="soft" :label="t('app.settings.plugins.waitsForRestart')" data-plugin-restart/>
                                 </div>
                                 <div v-if="item.error" class="text-xs text-error truncate" :title="item.error">{{ item.error }}</div>
                                 <div v-else-if="item.description" class="text-xs text-muted truncate" :title="item.description">{{ item.description }}</div>
+                                <div v-if="item.warning" class="text-xs text-warning truncate" :title="item.warning">{{ item.warning }}</div>
                             </div>
                         </button>
                     </template>

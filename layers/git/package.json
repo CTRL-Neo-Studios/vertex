@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "ai": "^7.0.170"
+    "ai": "^7.1.23"
   }
 }

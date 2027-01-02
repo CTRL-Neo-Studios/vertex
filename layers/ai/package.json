@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.90",
-    "ai": "^7.0.170"
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "ai": "^7.1.23"
   }
 }

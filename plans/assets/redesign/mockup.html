@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vertex redesign: working mockup</title>
+<style>
+@font-face { font-family: Geist; src: url('../../../public/fonts/geist/Geist.woff2') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: 'Geist Mono'; src: url('../../../public/fonts/geist-mono/Geist-Mono.woff2') format('woff2'); font-weight: 100 900; }
+@property --ft { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fb { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fl { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fr { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+:root {
+    --accent: #7c5cf0; --sheet: #ffffff; --ground: #f1f1f3; --float: #ffffff;
+    --ink: #18181b; --text: #3a3a40; --soft: #6b6b74;
+    --shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 24px rgb(0 0 0 / 6%);
+    --lift: 0 0 0 1px rgb(0 0 0 / 8%), 0 24px 70px rgb(0 0 0 / 22%);
+    --hover: color-mix(in oklab, var(--ink) 5%, transparent);
+    --picked: color-mix(in oklab, var(--ink) 9%, transparent);
+    --open: color-mix(in oklab, var(--accent) 15%, transparent);
+    --group: color-mix(in oklab, var(--ink) 4%, var(--sheet));
+    --faint: color-mix(in oklab, var(--ink) 8%, transparent);
+    --field: color-mix(in oklab, var(--ink) 16%, transparent);
+    --thumb: color-mix(in oklab, var(--ink) 22%, transparent);
+    --ease: cubic-bezier(.16, 1, .3, 1);
+}
+:root.dark { color-scheme: dark;
+    --accent: #a78bfa; --sheet: #18181b; --ground: #0d0d0f; --float: #232327;
+    --ink: #fafafa; --text: #d6d6db; --soft: #9a9aa5;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 2.5%), 0 8px 30px rgb(0 0 0 / 35%);
+    --lift: 0 0 0 1px rgb(255 255 255 / 9%), 0 24px 80px rgb(0 0 0 / 60%);
+    --group: color-mix(in oklab, var(--ink) 4.5%, var(--sheet));
+}
+:root.dark[data-depth=today] { --ground: #202023; }
+
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px; background: #8b8b92; font: 400 13px/1.45 Geist, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+:root.dark body { background: #3b3b41; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start; }
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+svg { width: 16px; height: 16px; flex: none; }
+
+/* 1. One scrollbar. No track; the thumb shows under the pointer and widens when touched. It is always the real one, so it drags. */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background-color: transparent; background-clip: content-box; border: 4px solid transparent; border-radius: 99px; min-height: 44px; }
+:is(:hover, [data-moving])::-webkit-scrollbar-thumb { background-color: var(--thumb); }
+::-webkit-scrollbar-thumb:is(:hover, :active) { background-color: var(--soft); border-width: 3px; }
+
+/* 2. Edges dissolve. Nothing shows at rest; an edge fades only while more lies past it. */
+[data-fade] {
+    --ft: 0px; --fb: 0px; transition: --ft .2s var(--ease), --fb .2s var(--ease);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+}
+[data-fade~=top] { --ft: 32px; }
+[data-fade~=bottom] { --fb: 40px; }
+[data-fade-x] {
+    --fl: 0px; --fr: 0px; transition: --fl .2s var(--ease), --fr .2s var(--ease);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+}
+[data-fade-x~=left] { --fl: 32px; }
+[data-fade-x~=right] { --fr: 32px; }
+.name { min-width: 0; overflow: hidden; white-space: nowrap; }
+.name[data-long] { mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+
+/* 3. One row, one meaning per fill: accent = open, grey = picked, faint = under the pointer. */
+.row { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding-inline: 10px; border-radius: 8px; color: var(--text); transition: background-color .12s; }
+.row:hover { background: var(--hover); }
+.row[aria-selected=true] { background: var(--picked); color: var(--ink); }
+.row[aria-current=page] { background: var(--open); color: var(--ink); font-weight: 550; }
+.row .tag { margin-inline-start: auto; font-size: 11px; color: var(--soft); }
+.label { padding: 14px 10px 5px; font-size: 12px; color: var(--soft); }
+
+.bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 6px; border-radius: 12px; background: var(--float); color: var(--text); }
+.seg { display: flex; align-items: center; gap: 2px; }
+.seg > span { padding-inline: 8px 4px; color: var(--soft); }
+.seg button { padding: 5px 10px; border-radius: 8px; }
+.seg button:hover { background: var(--hover); }
+.seg button[aria-pressed=true] { background: var(--picked); color: var(--ink); }
+
+.win { position: relative; width: min(1240px, calc(100vw - 36px)); height: 780px; border-radius: 13px; overflow: hidden; background: var(--ground); box-shadow: 0 30px 80px rgb(0 0 0 / 35%); transition: background-color .21s var(--ease); }
+.win.sealed { background: var(--sheet); }
+.lights { position: absolute; z-index: 5; top: 15px; left: 15px; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.scene { position: absolute; inset: 0; display: none; }
+[data-scene=workspace] .workspace, [data-scene=palette] .workspace, [data-scene=settings] .settings, [data-scene=home] .home { display: grid; }
+
+/* Workspace: the note is the one raised surface. No line anywhere between the regions. */
+.workspace { grid-template: 44px minmax(0, 1fr) / var(--l, 252px) minmax(0, 1fr) var(--r, 236px); transition: grid-template-columns .21s var(--ease); }
+.side { grid-row: 1 / 3; min-width: 0; overflow: hidden; }
+.side > div { height: 100%; display: flex; flex-direction: column; padding-inline: 10px 2px; }
+.left > div { width: 252px; } .right > div { width: 236px; padding-inline: 2px 10px; }
+.head { flex: none; height: 44px; display: flex; align-items: center; gap: 2px; }
+.icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; color: var(--soft); transition: background-color .12s, color .12s; }
+.icon:hover { background: var(--hover); color: var(--ink); }
+.icon[aria-pressed=true]:not(.toggle) { background: var(--picked); color: var(--ink); }
+.toggle { position: absolute; z-index: 4; top: 7px; }
+.space { display: flex; align-items: center; gap: 7px; min-width: 0; height: 30px; padding-inline: 6px 8px; border-radius: 8px; font-weight: 550; color: var(--ink); }
+.space:hover { background: var(--hover); }
+.space b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent); color: var(--sheet); font-size: 10px; }
+.space svg { width: 14px; height: 14px; color: var(--soft); }
+.views { display: grid; grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); gap: 4px; padding: 2px 8px 8px 0; }
+.views button { display: grid; place-items: center; height: 32px; border-radius: 9px; color: var(--soft); }
+.views button:hover { background: var(--hover); color: var(--ink); }
+/* Kept at the user's request: outlined when selected, nothing when not. */
+.views button[aria-pressed=true] { color: var(--ink); background: var(--hover); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent); }
+.tools { display: flex; align-items: center; padding-inline-end: 10px; }
+.tree { flex: 1; min-height: 0; overflow-y: auto; padding-block: 4px 12px; }
+
+.tabs { grid-column: 2; grid-row: 1; min-width: 0; display: flex; align-items: center; padding-inline: 8px; transition: padding .21s var(--ease); }
+.strip { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.strip::before, .strip::after { content: ''; margin: auto; }
+.tab { position: relative; flex: none; display: flex; align-items: center; max-width: 210px; height: 30px; border-radius: 9px; color: var(--soft); transition: background-color .12s, color .12s; }
+.tab > button:first-child { min-width: 0; height: 100%; display: flex; align-items: center; padding-inline: 12px; border-radius: inherit; }
+.tab:hover { background: var(--hover); color: var(--ink); }
+.tab[data-on] { background: var(--open); color: var(--ink); font-weight: 550; }
+/* Close sits over the end of the name, which fades out beneath it. No gap is reserved in tabs that aren't touched. */
+.tab .close { position: absolute; right: 3px; width: 24px; height: 24px; opacity: 0; }
+.tab:is(:hover, [data-on], :focus-within) .close { opacity: 1; }
+.tab:is(:hover, [data-on], :focus-within) .name { mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent calc(100% - 10px)); }
+.tab[data-on] > button:first-child { padding-inline-end: 28px; }
+.tab[data-on] .name:not([data-long]) { mask-image: none; }
+
+.sheet { grid-column: 2; grid-row: 2; min-width: 0; position: relative; display: flex; flex-direction: column; margin: 0 8px 8px; border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow); overflow: hidden; transition: margin .21s var(--ease), border-radius .21s var(--ease); }
+.sealed .sheet { margin: 0; border-radius: 0; box-shadow: none; }
+.note-tools { position: absolute; z-index: 3; top: 6px; right: 14px; display: flex; gap: 2px; }
+.paper { flex: 1; min-height: 0; overflow-y: auto; padding: 54px clamp(24px, 7%, 80px) 90px; cursor: text; }
+.paper > article { max-width: 640px; margin: auto; font-size: 16px; line-height: 1.72; color: var(--ink); outline: 0; }
+.paper h1 { font-size: 34px; line-height: 1.2; letter-spacing: -.035em; margin-bottom: 22px; }
+.paper h2 { font-size: 21px; letter-spacing: -.02em; margin: 34px 0 10px; }
+.paper p { margin-bottom: 18px; }
+.paper a { color: var(--accent); text-underline-offset: 3px; }
+/* The note goes under its edges: blurred and dimmed in steps, not sliced. The text itself is never masked, so carets and popups stay whole. */
+.veil { position: absolute; z-index: 2; left: 0; right: 12px; height: 56px; pointer-events: none; opacity: 0; transition: opacity .2s var(--ease); }
+.veil i { position: absolute; inset: 0; }
+.veil.top { top: 0; height: 74px; background: linear-gradient(var(--sheet) 50%, transparent); }
+.veil.top i:nth-child(1) { backdrop-filter: blur(1.5px); mask-image: linear-gradient(#000 40%, transparent); }
+.veil.top i:nth-child(2) { backdrop-filter: blur(4px); mask-image: linear-gradient(#000 10%, transparent 65%); }
+.veil.end { bottom: 0; height: 78px; background: linear-gradient(transparent, var(--sheet) 62%); }
+.veil.end i:nth-child(1) { backdrop-filter: blur(1.5px); mask-image: linear-gradient(transparent, #000 60%); }
+.veil.end i:nth-child(2) { backdrop-filter: blur(4px); mask-image: linear-gradient(transparent 35%, #000 90%); }
+.sheet:has(.paper[data-edge~=top]) .veil.top, .sheet:has(.paper[data-edge~=bottom]) .veil.end { opacity: 1; }
+.count { position: absolute; z-index: 3; bottom: 9px; left: 50%; translate: -50%; display: flex; gap: 16px; font: 400 11.5px 'Geist Mono', monospace; color: var(--soft); white-space: nowrap; }
+.right .row { height: 28px; }
+
+/* Settings: same shell. Titles sit on the sheet; the rows of a group share one quiet fill. */
+.settings { grid-template-columns: 236px minmax(0, 1fr); }
+.settings nav { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 46px 2px 0 10px; }
+.settings .fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-inline-end: 10px; }
+.field { display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px; border-radius: 9px; background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--soft); }
+.field input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; font: inherit; color: var(--ink); }
+.field:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.field span { color: var(--ink); } .field svg:last-child:not(:first-child) { margin-inline-start: auto; }
+.links { flex: 1; min-height: 0; overflow-y: auto; margin-top: 4px; padding-block: 2px 16px; }
+.settings .sheet { margin: 8px 8px 8px 0; grid-column: 2; grid-row: 1; }
+.page { flex: 1; min-height: 0; overflow-y: auto; padding: 0 32px 56px; }
+.page > div { max-width: 720px; margin: auto; }
+.page h1 { padding-block: 26px 0; font-size: 20px; letter-spacing: -.02em; color: var(--ink); }
+.group-head { display: flex; align-items: end; gap: 12px; margin: 26px 2px 9px; }
+.group-head h2 { font-size: 13px; font-weight: 600; color: var(--ink); }
+.group-head p { color: var(--soft); font-size: 12.5px; }
+.group-head .act { margin-inline-start: auto; }
+.act { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 11px; border-radius: 8px; background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); white-space: nowrap; }
+.act:hover { background: color-mix(in oklab, var(--ink) 13%, transparent); }
+.act svg { width: 15px; height: 15px; }
+.group { border-radius: 12px; background: var(--group); padding: 4px 16px; }
+.set { position: relative; display: flex; align-items: center; gap: 14px; min-height: 58px; padding-block: 10px; }
+[data-lines=faint] .set + .set::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--faint); }
+.set > div { flex: 1; min-width: 0; }
+.set strong { display: block; font-weight: 550; color: var(--ink); }
+.set small { font-size: 12.5px; color: var(--soft); }
+.set > svg { width: 18px; height: 18px; color: var(--soft); }
+.set .icon { opacity: 0; } .set:is(:hover, :focus-within) .icon { opacity: 1; }
+/* The box to select several plugins takes the icon's place when wanted. */
+.lead { position: relative; display: grid; place-items: center; width: 18px; height: 18px; color: var(--soft); }
+.lead > svg { width: 18px; height: 18px; }
+.lead input { position: absolute; inset: 1px; width: 16px; height: 16px; margin: 0; opacity: 0; accent-color: var(--accent); }
+.set:is(:hover, :focus-within) .lead input, .group:has(.lead input:checked) .lead input { opacity: 1; }
+.set:is(:hover, :focus-within) .lead > svg, .group:has(.lead input:checked) .lead > svg { opacity: 0; }
+.switch { flex: none; position: relative; width: 34px; height: 20px; border-radius: 99px; background: var(--field); transition: background-color .16s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: translate .16s var(--ease); }
+.switch[aria-checked=true] { background: var(--accent); } .switch[aria-checked=true]::after { translate: 14px; background: var(--sheet); }
+/* Theme page: one real preview, then plain chips to pick from. Picking applies; the pencil edits, on a page of its own. */
+.crumb { display: flex; align-items: center; gap: 8px; }
+.crumb button { font: 600 20px/1.2 Geist; letter-spacing: -.02em; color: var(--soft); border-radius: 6px; }
+.crumb button:hover { color: var(--ink); }
+.crumb i { font-style: normal; font-size: 18px; color: var(--soft); }
+.titlebar { display: flex; align-items: center; gap: 10px; min-height: 62px; padding-top: 18px; }
+.titlebar h1 { padding: 0 !important; }
+.titlebar > :last-child { margin-inline-start: auto; }
+.stage { position: relative; display: grid; grid-template-columns: 190px 1fr; height: 316px; border-radius: 14px; overflow: hidden; background: var(--g); color: var(--k); font-family: var(--uf); transition: background-color .25s var(--ease), color .25s var(--ease); box-shadow: var(--shadow); }
+.stage.rail { grid-template-columns: 210px 1fr; }
+.stage > div { padding: 12px 10px; font-size: 12.5px; }
+.stage .s-row { display: flex; align-items: center; height: 27px; padding-inline: 10px; border-radius: 7px; opacity: .78; }
+.stage .s-row.on { background: color-mix(in oklab, var(--a) 18%, transparent); opacity: 1; font-weight: 600; }
+.stage .s-tabs { display: flex; justify-content: center; gap: 4px; padding: 8px 10px; }
+.stage .s-tabs .s-row { height: 25px; }
+.stage .s-page { margin: 0 8px 8px 0; border-radius: var(--sr); background: var(--s); padding: 26px 34px; font: 400 15px/1.65 var(--f); overflow: hidden; box-shadow: 0 2px 10px rgb(0 0 0 / 12%); transition: background-color .25s var(--ease); }
+.stage.rail .s-page { margin-top: 8px; height: calc(100% - 16px); }
+.stage:not(.rail) .s-page { height: calc(100% - 49px); }
+.stage h3 { font: 650 25px/1.2 var(--f); letter-spacing: -.02em; margin-bottom: 10px; }
+.stage p { margin-bottom: 10px; } .stage a { color: var(--a); text-underline-offset: 3px; }
+.stage code { font: 400 13px 'Geist Mono'; padding: 2px 6px; border-radius: 5px; background: color-mix(in oklab, var(--k) 9%, transparent); }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.pick { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px 0 7px; border-radius: 12px; background: var(--group); color: var(--text); transition: background-color .12s; }
+.pick:hover { background: var(--hover); }
+.pick[aria-checked=true] { background: var(--open); color: var(--ink); font-weight: 600; }
+.pick > span:first-child { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 8px; background: var(--s); color: var(--k); font: 600 14px var(--f); box-shadow: inset 0 -3px var(--a), 0 0 0 1px color-mix(in oklab, var(--k) 12%, transparent); }
+.pick .icon { width: 24px; height: 24px; margin-inline: -4px -8px; }
+.pick svg { width: 15px; height: 15px; }
+.kept { display: flex; align-items: center; gap: 12px; margin-top: 14px; min-height: 40px; padding: 6px 8px 6px 14px; border-radius: 10px; background: var(--group); font-size: 12.5px; }
+.kept b { color: var(--ink); font-weight: 600; } .kept span { flex: 1; }
+.modes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in oklab, var(--ink) 7%, transparent); }
+.modes button { display: flex; align-items: center; gap: 6px; height: 27px; padding-inline: 11px; border-radius: 7px; color: var(--soft); }
+.modes button[aria-pressed=true] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 15%); }
+.modes svg { width: 15px; height: 15px; }
+.dotc { display: inline-flex; gap: 7px; } .dotc button { width: 20px; height: 20px; border-radius: 50%; background: var(--c); } .dotc button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--group), 0 0 0 4px var(--c); }
+.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding-block: 12px; }
+.look { padding: 5px 5px 9px; border-radius: 12px; } .look:hover { background: var(--hover); } .look[aria-pressed=true] { background: var(--open); }
+.look > span { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 0; font-weight: 550; color: var(--ink); }
+.look svg { color: var(--accent); }
+.mini { position: relative; display: grid; grid-template-columns: 26% 1fr; height: 104px; border-radius: 8px; overflow: hidden; background: var(--g); }
+.mini i { margin: 14px 5px 5px 0; border-radius: 5px; background: var(--s); padding: 10px; font: 400 13px/1.4 var(--f); font-style: normal; color: var(--k); }
+.mini b { margin: 16px 8px; height: 5px; border-radius: 9px; background: var(--a); box-shadow: 0 11px color-mix(in oklab, var(--k) 30%, transparent), 0 22px color-mix(in oklab, var(--k) 30%, transparent); }
+
+/* Palette: floats over anything, so it keeps its outline and shadow. Results run out under the action bar. */
+.palette { position: absolute; z-index: 9; inset: 0; display: none; background: rgb(0 0 0 / 18%); }
+[data-scene=palette] .palette { display: block; }
+.palette > div { position: relative; width: 620px; margin: 92px auto; border-radius: 16px; background: var(--float); box-shadow: var(--lift); overflow: hidden; }
+.palette .ask { display: flex; align-items: center; gap: 12px; height: 56px; padding-inline: 18px; color: var(--soft); }
+.palette .ask input { flex: 1; background: none; border: 0; outline: 0; font: 400 17px Geist; color: var(--ink); }
+.found { height: 352px; overflow-y: auto; padding: 0 8px 62px; }
+.found .row { height: 38px; padding-inline: 10px; gap: 10px; }
+.found .row svg { color: var(--soft); }
+.kinds { display: flex; gap: 3px; padding: 0 12px 8px; }
+.kinds button { height: 28px; padding-inline: 11px; border-radius: 8px; color: var(--soft); } .kinds button:hover { background: var(--hover); color: var(--ink); } .kinds button[aria-pressed=true] { background: var(--picked); color: var(--ink); }
+.widget { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 6px 0; padding: 20px 14px; border-radius: 12px; background: color-mix(in oklab, var(--ink) 5%, transparent); text-align: center; color: var(--ink); }
+.widget strong { display: block; font-size: 23px; font-weight: 600; letter-spacing: -.02em; } .widget small { color: var(--soft); } .widget i { font-style: normal; color: var(--soft); font-size: 18px; }
+.found .row .keys { margin-inline-start: auto; display: flex; gap: 4px; } .found .row[aria-selected=true] { background: var(--open); }
+.do { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 12px; height: 38px; padding-inline: 14px 8px; border-radius: 99px; background: color-mix(in oklab, var(--ink) 9%, var(--float)); color: var(--ink); }
+kbd { padding: 2px 7px; border-radius: 6px; background: color-mix(in oklab, var(--ink) 10%, transparent); font: 500 11px Geist; }
+
+.home { grid-template-columns: 1fr 1.15fr; }
+.start { display: grid; align-content: center; justify-items: center; gap: 4px; }
+.start h1 { font-size: 28px; letter-spacing: -.03em; color: var(--ink); margin: 10px 0 18px; }
+.start .row { width: 210px; }
+.home .sheet { margin: 8px; grid-column: 2; grid-row: 1; }
+.recents { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 24px; }
+.recents .row { height: 48px; } .recents small { display: block; color: var(--soft); font-weight: 400; }
+.recents b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #fff; font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<main class="win" id="win" data-scene="workspace" data-lines="faint">
+    <div class="lights"><i></i><i></i><i></i></div>
+
+    <section class="scene workspace">
+        <aside class="side left"><div>
+            <div class="head" style="padding-left:104px"><button class="space"><b>E</b><span class="name">Estuary</span><svg data-i="chevron-down"></svg></button></div>
+            <div class="views" id="views"></div>
+            <div class="tools"><button class="icon" aria-label="New note"><svg data-i="file-plus"></svg></button><button class="icon" aria-label="New folder"><svg data-i="folder-plus"></svg></button></div>
+            <div class="tree" id="tree" role="tree" data-fade></div>
+        </div></aside>
+        <div class="tabs" id="tabs"><div class="strip" id="strip" data-fade-x></div><button class="icon" aria-label="All tabs"><svg data-i="chevron-down"></svg></button></div>
+        <div class="sheet">
+            <div class="veil top"><i></i><i></i></div>
+            <div class="note-tools"><button class="icon" aria-label="Formatting"><svg data-i="type"></svg></button><button class="icon" aria-label="Read only"><svg data-i="book-open"></svg></button></div>
+            <div class="paper" id="paper" data-edge tabindex="-1"><article id="note"></article></div>
+            <div class="veil end"><i></i><i></i></div>
+            <div class="count" id="count"></div>
+        </div>
+        <aside class="side right"><div>
+            <div class="head" style="justify-content:flex-end;padding-right:32px" id="pills"></div>
+            <div class="label" style="padding-top:2px">Contents</div>
+            <div class="tree" id="outline" data-fade></div>
+        </div></aside>
+        <button class="icon toggle" id="tl" style="left:76px" aria-label="Left sidebar" aria-pressed="true"><svg data-i="panel-left"></svg></button>
+        <button class="icon toggle" id="tr" style="right:8px" aria-label="Right sidebar" aria-pressed="true"><svg data-i="panel-right"></svg></button>
+    </section>
+
+    <section class="scene settings">
+        <nav>
+            <div class="fields">
+                <button class="field"><svg data-i="user"></svg><span>All workspaces</span><svg data-i="chevron-down"></svg></button>
+                <label class="field"><svg data-i="search"></svg><input placeholder="Search settings" aria-label="Search settings"></label>
+            </div>
+            <div class="links" id="links" data-fade></div>
+        </nav>
+        <div class="sheet"><div class="page" id="page" data-fade></div></div>
+    </section>
+
+    <section class="scene home">
+        <div class="start" id="start"></div>
+        <div class="sheet"><div class="recents" id="recents" data-fade></div></div>
+    </section>
+
+    <div class="palette"><div>
+        <label class="ask"><svg data-i="search"></svg><input id="ask" placeholder="Search notes, text, commands and settings" aria-label="Palette"><button class="act" id="where">This workspace <svg data-i="chevron-down"></svg></button></label>
+        <div class="kinds" id="kinds"></div>
+        <div class="found" id="found" data-fade></div>
+        <div class="do"><span style="color:var(--soft)">Switch</span> <kbd>tab</kbd> Open <kbd>↵</kbd><span style="color:var(--soft)">Actions</span> <kbd>⌘ K</kbd></div>
+    </div></div>
+</main>
+<script>
+const ICONS = {"panel-left":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/></g>","panel-right":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M15 3v18\"/></g>","chevron-down":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 9l6 6l6-6\"/>","x":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M18 6L6 18M6 6l12 12\"/>","files":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\"/><path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706zM5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\"/></g>","search":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m21 21l-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/></g>","notebook-tabs":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2 6h4m-4 4h4m-4 4h4m-4 4h4\"/><rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><path d=\"M15 2v20m0-15h5m-5 5h5m-5 5h5\"/></g>","file-plus":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M9 15h6m-3 3v-6\"/></g>","folder-plus":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 10v6m-3-3h6m5 7a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>","folder":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>","folder-open":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>","type":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 4v16M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6\"/>","book-open":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z\"/>","list":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13\"/>","palette":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M12 22a1 1 0 0 1 0-20a10 9 0 0 1 10 9a5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\"/><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/></g>","layout-grid":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></g>","puzzle":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M15.39 4.39a1 1 0 0 0 1.68-.474a2.5 2.5 0 1 1 3.014 3.015a1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474a2.5 2.5 0 1 0-3.014 3.015a1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474a2.5 2.5 0 1 1-3.014-3.015a1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474a2.5 2.5 0 1 0 3.014-3.015a1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z\"/>","shield-check":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12l2 2l4-4\"/></g>","settings":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></g>","info":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4m0-4h.01\"/></g>","command":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3\"/>","file-text":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8\"/></g>","git-branch":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 6a9 9 0 0 0-9 9V3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/></g>","messages-square":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2zm4-1a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1\"/>","user":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></g>","sparkles":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/></g>","table-2":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M3 9h18M9 3v18\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/></g>","map":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0zm.894.211v15M9 3.236v15\"/>","layout-dashboard":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/></g>","plus":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 12h14m-7-7v14\"/>","clock":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/></g>","file":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/></g>","check":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 6L9 17l-5-5\"/>","pencil":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4\"/>","sun":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></g>","moon":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/>"}
+const $ = id => document.getElementById(id), root = document.documentElement, win = $('win')
+const icon = name => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`
+for (const el of document.querySelectorAll('[data-i]')) el.outerHTML = icon(el.dataset.i)
+
+// Edges: what lies past them, told to CSS.
+const watched = new Set()
+function edges(el) {
+    const past = [el.scrollTop > 1 && 'top', el.scrollTop + el.clientHeight < el.scrollHeight - 1 && 'bottom'].filter(Boolean).join(' ')
+    if ('fadeX' in el.dataset) el.dataset.fadeX = [el.scrollLeft > 1 && 'left', el.scrollLeft + el.clientWidth < el.scrollWidth - 1 && 'right'].filter(Boolean).join(' ')
+    else if ('edge' in el.dataset) el.dataset.edge = past
+    else el.dataset.fade = past
+}
+function refresh() {
+    for (const el of document.querySelectorAll('.name')) el.toggleAttribute('data-long', el.scrollWidth > el.clientWidth + 1)
+    for (const el of document.querySelectorAll('[data-fade], [data-fade-x], [data-edge]')) {
+        edges(el)
+        if (watched.has(el)) continue
+        watched.add(el)
+        let timer
+        el.addEventListener('scroll', () => { edges(el); el.dataset.moving = ''; clearTimeout(timer); timer = setTimeout(() => delete el.dataset.moving, 700) }, {passive: true})
+        new ResizeObserver(refresh).observe(el)
+    }
+}
+
+const tree = [
+    ['Archive', ['Ferry log 1974', 'Ferry log 1975', 'Letters home', 'The lighthouse keeper of the outer channel', 'The long winter crossing from North Harbour']],
+    ['Atlas', ['Boatsheds', 'Breakwater', 'Central channel layout diagram.canvas', 'Harbour master plan', 'Outer islands', 'Soundings.base', 'The pier']],
+    ['Drafts', ['Glass beach', 'The night ferry', 'Winter light']],
+    ['Places', ['North Harbour', 'South Island']],
+    ['Research', ['Interview', 'Tide tables', 'Weather, 1970 to 1979.base']],
+]
+const files = tree.flatMap(([, names]) => names), closed = new Set()
+let tabs = ['North Harbour', 'The long winter crossing from North Harbour', 'The night ferry', 'Tide tables', 'Central channel layout diagram.canvas', 'Winter light', 'Letters home', 'Outer islands']
+let active = 'The night ferry', picked = new Set()
+const text = {
+    'The night ferry': [['', 'There was a small brass bell on the pier. Nobody ever rang it. The night boat came when the man at the far end of the breakwater took off his cap.', 'At a quarter to eleven we were still waiting. I had counted the red stitches in the cuff of his sleeve twice, and the woman beside me had peeled an orange in one unbroken strip.'],
+        ['The crossing', '“You can put that away,” she said, meaning the timetable. “He can’t see it from there.”', 'It was the first sensible thing anyone had said to me since I arrived in <a href="#North Harbour">North Harbour</a>. I folded the sheet along its softest crease. Across the channel the windows of the boatsheds were turning blue, one after the other, as the last of the light left the water.', 'The man took off his cap. Out beyond him something large and dark rearranged itself against the hill.'],
+        ['Soundings', 'We sat on a bench just inside the open stern. A little rain was getting in, enough to print the grain of the wood on the back of my coat. The engine stopped twice on the way out of the harbour. Each time the woman lifted her feet clear of the deck.', 'I asked her why. “Habit,” she said. “There used to be a hole.”', 'The old route is drawn in pencil on the folded chart in <a href="#Tide tables">Tide tables</a>. There is a thumbprint in the shallows where the ink was still wet.'],
+        ['The lantern room', 'Halfway across, a light came on in the tower. The keeper had taken the glass out of the seaward window to mend the putty, and we could see him clearly. He was sitting on a box with a plate on his knees.', 'The woman passed me half the orange. We ate it in silence, watching a man we had never met finish his supper.'],
+        ['Low water', 'On the island the slip ran out short of the boat. The crew brought two planks forward and laid them over the gap. Nobody hurried.', 'My suitcase was the last thing off. When I turned to thank the deckhand he had already pulled the nearer plank in after me.'],
+        ['Return passage', 'I kept the timetable. In the morning, at the kitchen table, I turned it over to draw the view from the window. The pier was a short black line.']],
+}
+const bare = name => name.replace(/\.\w+$/, ''), ext = name => /\.\w+$/.exec(name)?.[0] ?? ''
+
+function drawTree() {
+    $('tree').innerHTML = tree.map(([folder, names]) => `
+        <button class="row" data-folder="${folder}">${icon(closed.has(folder) ? 'folder' : 'folder-open')}<span class="name">${folder}</span></button>
+        ${closed.has(folder) ? '' : names.map(name => `<button class="row" role="treeitem" style="padding-left:33px" data-file="${name}" title="${name}" aria-selected="${picked.has(name)}" ${name === active ? 'aria-current="page"' : ''}><span class="name">${bare(name)}</span><span class="tag">${ext(name) || '.md'}</span></button>`).join('')}`).join('')
+}
+function drawTabs() {
+    $('strip').innerHTML = tabs.map(name => `<div class="tab" ${name === active ? 'data-on' : ''} data-tab="${name}"><button title="${name}"><span class="name">${bare(name)}</span></button><button class="icon close" aria-label="Close ${name}">${icon('x')}</button></div>`).join('')
+}
+function drawNote() {
+    const body = text[active] ?? [['', 'A short note. Open <a href="#The night ferry">The night ferry</a> for a longer one.']]
+    $('note').innerHTML = `<h1>${bare(active)}</h1>` + body.map(([title, ...lines]) => (title ? `<h2>${title}</h2>` : '') + lines.map(line => `<p>${line}</p>`).join('')).join('')
+    const words = $('note').innerText.split(/\s+/).length
+    $('count').innerHTML = `<span>${words} words</span><span>${$('note').children.length} blocks</span>`
+    $('outline').innerHTML = [bare(active), ...body.slice(1).map(part => part[0])].map((title, i) => `<button class="row" data-heading="${i}" style="padding-left:${i ? 22 : 10}px"><span class="name">${title}</span></button>`).join('')
+    $('paper').scrollTop = 0
+    follow()
+}
+function follow() {
+    const top = $('paper').getBoundingClientRect().top + 90, heads = [...$('note').querySelectorAll('h1, h2')]
+    const at = Math.max(0, heads.findLastIndex(head => head.getBoundingClientRect().top < top))
+    for (const row of $('outline').children) row.toggleAttribute('aria-current', false), Number(row.dataset.heading) === at && row.setAttribute('aria-current', 'page')
+}
+// The tab, the file row and the note always say the same thing.
+function open(name) {
+    active = name
+    picked = new Set()
+    closed.delete(tree.find(([, names]) => names.includes(name))?.[0])
+    if (!tabs.includes(name)) tabs.push(name)
+    drawTree(); drawTabs(); drawNote()
+    $('tree').querySelector('[aria-current]')?.scrollIntoView({block: 'nearest'})
+    $('strip').querySelector('[data-on]')?.scrollIntoView({inline: 'center', block: 'nearest'})
+    refresh()
+}
+$('tree').onclick = event => {
+    const row = event.target.closest('.row')
+    if (!row) return
+    if (row.dataset.folder) closed.has(row.dataset.folder) ? closed.delete(row.dataset.folder) : closed.add(row.dataset.folder)
+    else if (event.metaKey || event.ctrlKey) picked.has(row.dataset.file) ? picked.delete(row.dataset.file) : picked.add(row.dataset.file)
+    else return open(row.dataset.file)
+    drawTree(); refresh()
+}
+$('strip').onclick = event => {
+    const tab = event.target.closest('.tab')
+    if (!tab) return
+    if (!event.target.closest('.close')) return open(tab.dataset.tab)
+    const at = tabs.indexOf(tab.dataset.tab)
+    tabs.splice(at, 1)
+    if (tab.dataset.tab === active && tabs.length) open(tabs[Math.min(at, tabs.length - 1)])
+    else { drawTabs(); refresh() }
+}
+$('strip').addEventListener('wheel', event => { if (!event.deltaX) { $('strip').scrollLeft += event.deltaY; event.preventDefault() } }, {passive: false})
+$('note').onclick = event => { const link = event.target.closest('a'); if (link) { event.preventDefault(); open(decodeURIComponent(link.hash.slice(1))) } }
+$('outline').onclick = event => { const row = event.target.closest('.row'); if (row) $('paper').scrollTo({top: $('note').querySelectorAll('h1, h2')[row.dataset.heading].offsetTop - 60, behavior: 'smooth'}) }
+$('paper').addEventListener('scroll', follow, {passive: true})
+$('views').innerHTML = [['files', 'Files'], ['messages-square', 'Chats'], ['search', 'Search'], ['git-branch', 'Git']].map(([name, label], i) => `<button aria-label="${label}" aria-pressed="${!i}">${icon(name)}</button>`).join('')
+$('views').onclick = event => { const button = event.target.closest('button'); if (button) for (const el of $('views').children) el.setAttribute('aria-pressed', el === button) }
+$('pills').innerHTML = [['list', 1], ['sparkles', 0], ['file-text', 0]].map(([name, on]) => `<button class="icon" aria-pressed="${!!on}">${icon(name)}</button>`).join('')
+
+const sides = {l: true, r: true}
+function shell() {
+    win.style.setProperty('--l', sides.l ? '252px' : '0px')
+    win.style.setProperty('--r', sides.r ? '236px' : '0px')
+    $('tabs').style.paddingLeft = sides.l ? '8px' : '112px'
+    $('tabs').style.paddingRight = sides.r ? '8px' : '44px'
+    win.classList.toggle('sealed', !sides.l && !sides.r && ['workspace', 'palette'].includes(win.dataset.scene))
+    $('tl').setAttribute('aria-pressed', sides.l); $('tr').setAttribute('aria-pressed', sides.r)
+}
+$('tl').onclick = () => { sides.l = !sides.l; shell() }
+$('tr').onclick = () => { sides.r = !sides.r; shell() }
+
+const links = [['Personalize your workspace', ['palette', 'Theme'], ['layout-grid', 'View']], ['Manage access & plugins', ['puzzle', 'Plugins'], ['shield-check', 'Trust']], ['Set up Vertex', ['settings', 'General'], ['info', 'About']],
+    ['Core plugins', ['sparkles', 'AI'], ['table-2', 'Bases'], ['map', 'Bases map'], ['layout-dashboard', 'Canvas'], ['files', 'Files'], ['git-branch', 'Git'], ['list', 'Outline'], ['command', 'Workflows']], ['Community plugins', ['notebook-tabs', 'Navigator'], ['clock', 'Now Playing']]]
+const plugins = [['sparkles', 'AI', 'Model providers and profiles, their keys, and the AI features other plugins offer.', 1], ['type', 'AI assistant', 'Rewrite, fix or continue the text you select in the editor with a model.', 1], ['file-text', 'Backlinks', 'A panel of the notes that link to the open note.', 1], ['table-2', 'Bases', 'Base files: notes as tables and cards, filtered and sorted by their properties.', 1], ['map', 'Bases map', 'The map layout for Bases: notes with coordinates as markers.', 0], ['layout-dashboard', 'Canvas', 'Canvas files: notes, files and links laid out on a board.', 1], ['messages-square', 'Chat', 'Chats with models about your notes.', 1], ['files', 'Files', 'The workspace’s files as a tree.', 1], ['git-branch', 'Git', 'Changes, history and sync for the workspace’s repository.', 0], ['list', 'Outline', 'The open note’s headings.', 1]]
+const set = (title, note, control, lead = '') => `<div class="set">${lead}<div><strong>${title}</strong><small>${note}</small></div>${control}</div>`
+const toggle = on => `<button class="switch" role="switch" aria-checked="${!!on}" aria-label="On"></button>`
+const act = (label, name = '') => `<button class="act">${name && icon(name)}${label}</button>`
+const group = (title, rows, note = '', action = '') => `<div class="group-head"><div><h2>${title}</h2>${note && `<p>${note}</p>`}</div>${action}</div><div class="group">${rows}</div>`
+const pages = {
+    Plugins: () => group('Installed', plugins.map(([name, title, note, on]) => set(title, note, `<button class="icon" aria-label="${title} settings">${icon('settings')}</button>${toggle(on)}`, `<span class="lead">${icon(name)}<input type="checkbox" aria-label="Select ${title}"></span>`)).join(''), 'Turning one off removes what it adds once Vertex restarts.', act('Install', 'plus').replace('class="act"', 'class="act" style="margin-inline-start:auto"')),
+    About: () => group('Vertex', set('Version', 'The app’s current version.', '<span style="font-family:Geist Mono;color:var(--ink)">1.0.0-beta.2</span>') + set('Updates', 'Channel: beta', act('Check for updates')) + set('Source', 'Vertex is open source.', act('GitHub'))),
+    Theme: () => themeAt ? themeEditor() : themePicker(),
+    View: () => group('Editor', set('Status bar', 'When the word count shows.', act('Always')) + set('Selection toolbar', 'Formatting above selected text.', toggle(1)) + set('Slash menu', 'Type / to insert a block.', toggle(1))) + group('Side panels', set('Left buttons', 'An icon row or a labelled list.', act('Icons')) + set('Buttons per row', 'Fits as many as there’s room for.', act('Automatic'))),
+}
+// Theme: pick, keep or drop your own changes, undo; editing has its own page with a way back.
+const THEMES = {
+    Vertex: {dark: ['#202023', '#18181b', '#fafafa', '#a78bfa'], light: ['#f4f4f5', '#ffffff', '#18181b', '#6d4be0'], f: 'Geist', uf: 'Geist', sr: '12px', about: 'Neutral and roomy'},
+    Manuscript: {dark: ['#332c26', '#241f1b', '#f1e7d8', '#f0a878'], light: ['#eee7d8', '#fffbf1', '#382f26', '#974527'], f: 'Georgia', uf: 'Geist', sr: '16px', about: 'Warm paper, a serif for long reading'},
+    Technical: {dark: ['#1d2a37', '#111c28', '#e2efff', '#5edaca'], light: ['#e4edf2', '#f8fcff', '#132433', '#00707b'], f: "'Geist Mono'", uf: "'Geist Mono'", sr: '4px', rail: true, about: 'Dense, with tabs down the side'},
+    'Harbour night': {dark: ['#14203a', '#0e172b', '#dfe8ff', '#7fb0ff'], light: ['#dfe7f7', '#ffffff', '#1a2440', '#2f5fd0'], f: 'Geist', uf: 'Geist', sr: '10px', yours: true, about: 'Your copy of Vertex'},
+}
+const ACCENTS = {Violet: '#a78bfa', Indigo: '#818cf8', Sky: '#38bdf8', Green: '#4ade80', Amber: '#fbbf24', Rose: '#fb7185'}
+let theme = 'Vertex', previous = null, themeAt = null, look = null, ownAccent = 'Rose', keepOwn = true, note = ''
+const night = () => root.classList.contains('dark')
+const tokens = name => { const {dark, light, f, uf, sr} = THEMES[name], [g, s, k, a] = night() ? dark : light; return `--g:${g};--s:${s};--k:${k};--a:${keepOwn && ownAccent ? ACCENTS[ownAccent] : a};--f:${f};--uf:${uf};--sr:${sr}` }
+const stage = name => { const side = ['Drafts', 'Glass beach', 'The night ferry', 'Winter light', 'Places'], rail = THEMES[name].rail
+    return `<div class="stage ${rail ? 'rail' : ''}" style="${tokens(name)}"><div>${(rail ? ['Estuary', 'The night ferry', 'Tide tables', 'North Harbour'] : side).map(item => `<div class="s-row ${item === 'The night ferry' ? 'on' : ''}">${item}</div>`).join('')}</div>
+    <div style="padding:0">${rail ? '' : `<div class="s-tabs"><div class="s-row">North Harbour</div><div class="s-row on">The night ferry</div><div class="s-row">Tide tables</div></div>`}
+    <div class="s-page"><h3>The night ferry</h3><p>There was a small brass bell on the pier. Nobody ever rang it. The night boat came when the man at the far end took off his cap.</p><p>See <a>Tide tables</a> for the <code>22:45</code> crossing.</p></div></div></div>` }
+const modes = () => `<div class="modes" role="group" aria-label="Appearance">${[['sun', 'Day', false], ['moon', 'Night', true]].map(([name, label, on]) => `<button data-mode="${on ? 'dark' : 'light'}" aria-pressed="${night() === on}">${icon(name)}${label}</button>`).join('')}<button aria-pressed="false">${icon('settings')}System</button></div>`
+function themePicker() {
+    const seen = look ?? theme
+    return `<div class="titlebar"><h1>Theme</h1>${modes()}</div>
+    <div id="stage">${stage(seen)}</div>
+    <div class="picks" role="radiogroup" aria-label="Theme">${Object.entries(THEMES).map(([name, {about}]) => `<div class="pick" role="radio" tabindex="0" aria-checked="${name === theme}" data-theme="${name}" title="${about}" style="${tokens(name)}"><span>Aa</span>${name}<button class="icon" data-edit="${name}" aria-label="Edit ${name}" title="Edit ${name}">${icon('pencil')}</button></div>`).join('')}
+        <button class="pick" style="padding-inline:13px 15px">${icon('plus')}Add a theme</button></div>
+    ${note ? `<div class="kept"><span>${note}</span>${previous ? '<button class="act" data-undo>Undo</button>' : ''}</div>` : ''}
+    ${group('Your changes', set('Accent', ownAccent ? 'Used with every theme you pick.' : 'The theme’s own.', `<span class="dotc">${Object.entries(ACCENTS).map(([name, colour]) => `<button data-accent="${name}" aria-label="${name}" title="${name}" aria-pressed="${name === ownAccent}" style="--c:${colour}"></button>`).join('')}</span>`)
+        + set('Reading font', 'The theme’s own.', act('Theme’s own')) + set('Interface font', 'The theme’s own.', act('Theme’s own'))
+        + set('Keep my changes when I pick a theme', 'Off: a theme arrives exactly as its author made it.', `<button class="switch" role="switch" aria-checked="${keepOwn}" data-keep aria-label="Keep my changes"></button>`),
+        'What you set here stays on top of any theme.', `<button class="act" data-clear style="margin-inline-start:auto">Reset</button>`)}
+    ${group('Advanced', set('Snippets and custom CSS', 'Small rules of your own. 2 on.', act('Open')) + set('Theme file', 'Export this theme, or read one from a file.', act('Export')))}`
+}
+function themeEditor() {
+    return `<div class="titlebar"><div class="crumb"><button data-back>Theme</button><i>/</i><h1>${themeAt}</h1></div><span><button class="act" data-back>Cancel</button> <button class="act" data-save style="background:var(--accent);color:var(--sheet)">Save${THEMES[themeAt].yours ? '' : ' as a copy'}</button></span></div>
+    ${stage(themeAt)}
+    ${group('Colours', set('Accent', 'Selection, links and focus.', act('Theme’s own')) + set('Page and sidebars', 'The two main tones, by day and night.', act('Edit')), 'Only this preview changes until you save.')}
+    ${group('Text', set('Reading font', 'Notes.', act(THEMES[themeAt].f.replace(/'/g, ''))) + set('Size and spacing', 'Line height, width of the text.', act('Comfortable')))}
+    ${group('Shape and layout', set('Tabs', 'Along the top, or down the side.', act(THEMES[themeAt].rail ? 'Side' : 'Top')) + set('Corners', 'How round pages and buttons are.', act(THEMES[themeAt].sr)) + set('Motion', 'How panels open.', act('Standard')))}`
+}
+function pickTheme(name) {
+    if (name === theme) return
+    previous = theme; theme = name; look = null
+    note = `<b>${name}</b> is on, in every window.${keepOwn && ownAccent ? ` Your accent, ${ownAccent}, was kept.` : ''}`
+    drawSettings(true)
+}
+$('page').addEventListener('click', event => {
+    const hit = name => event.target.closest(`[data-${name}]`), edit = hit('edit')
+    if (edit) { themeAt = edit.dataset.edit; look = null; return drawSettings() }
+    if (hit('back')) { themeAt = null; return drawSettings() }
+    if (hit('save')) { note = `<b>${themeAt}</b> saved.`; previous = null; if (!THEMES[themeAt].yours) { THEMES[`My ${themeAt}`] = {...THEMES[themeAt], yours: true}; theme = `My ${themeAt}`; note = `<b>${theme}</b> saved and on. ${themeAt} is unchanged.` } themeAt = null; return drawSettings() }
+    if (hit('undo')) { theme = previous; previous = null; note = `Back to <b>${theme}</b>.`; return drawSettings(true) }
+    if (hit('accent')) { ownAccent = hit('accent').dataset.accent; return drawSettings(true) }
+    if (hit('clear')) { ownAccent = null; note = 'Your changes are gone.'; return drawSettings(true) }
+    if (hit('keep')) { keepOwn = !keepOwn; return drawSettings(true) }
+    if (hit('mode')) { choice.mode = hit('mode').dataset.mode; root.classList.toggle('dark', choice.mode === 'dark'); drawBar(); return drawSettings(true) }
+    if (hit('theme')) pickTheme(hit('theme').dataset.theme)
+})
+$('page').addEventListener('keydown', event => { const el = event.target.closest('[data-theme]'); if (el && ['Enter', ' '].includes(event.key) && !event.target.closest('button')) { event.preventDefault(); pickTheme(el.dataset.theme) } })
+// Under the pointer, the preview shows a theme before you pick it; leaving puts yours back.
+$('page').addEventListener('mouseover', event => { if (themeAt || !$('stage')) return; const name = event.target.closest('[data-theme]')?.dataset.theme ?? null; if (name !== look) { look = name; $('stage').innerHTML = stage(look ?? theme) } })
+
+let shown = 'Plugins'
+function drawSettings(stay = false) {
+    const top = $('page').scrollTop
+    $('links').innerHTML = links.map(([label, ...rows]) => `<div class="label">${label}</div>` + rows.map(([name, title]) => `<button class="row" data-page="${title}" ${title === shown ? 'aria-current="page"' : ''}>${icon(name)}<span class="name">${title}</span></button>`).join('')).join('')
+    $('page').innerHTML = `<div>${shown === 'Theme' ? '' : `<h1>${shown}</h1>`}${(pages[shown] ?? (() => group(shown, set('Example setting', 'Every page uses these same parts.', toggle(1)))))()}</div>`
+    $('page').scrollTop = stay ? top : 0
+    refresh()
+}
+$('links').onclick = event => { const row = event.target.closest('.row'); if (row) { const top = $('links').scrollTop; shown = row.dataset.page; themeAt = null; drawSettings(); $('links').scrollTop = top } }
+win.addEventListener('click', event => { const el = event.target.closest('.switch'); if (el) el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true') })
+
+const commands = [['file-plus', 'New note', ['⌘', 'N']], ['panel-left', 'Toggle left sidebar', ['⌘', '\\']], ['panel-right', 'Toggle right sidebar', ['⇧', '⌘', '\\']], ['git-branch', 'Commit changes', []]]
+const settingsHits = [['palette', 'Theme', 'Settings'], ['puzzle', 'Plugins', 'Settings']]
+const passages = [['The night ferry', 'There was a small <b>brass bell</b> on the pier. Nobody ever rang it.'], ['The night ferry', 'Halfway across, a light came on in the <b>tower</b>.']]
+const KINDS = ['All', 'Notes', 'Text', 'Commands', 'Settings', 'Chats']
+let kind = 'All'
+/** What a plugin's widget answers to a query: here a sum and a count of words, as Raycast does. */
+function widget(query) {
+    if (/^[\d\s+\-*/().]{3,}$/.test(query) && /[+\-*/]/.test(query)) try {
+        return ['Calculator', query, 'Question', String(Number(Function(`return (${query})`)()).toLocaleString()), 'Answer']
+    } catch { /* not a whole sum yet */ }
+    const count = /^words in (.+)/.exec(query), name = count && files.find(file => file.toLowerCase().includes(count[1]))
+    return name && ["Writer's Tools", bare(name), 'Note', '465 words', '2 min to read']
+}
+function drawFound() {
+    const query = $('ask').value.trim().toLowerCase(), has = name => name.toLowerCase().includes(query)
+    $('kinds').innerHTML = KINDS.map(name => `<button data-kind="${name}" aria-pressed="${name === kind}">${name}</button>`).join('')
+    let first = true
+    const row = (name, title, after, label = bare(title)) => { const at = first; first = false; return `<button class="row" data-hit="${title}" aria-selected="${at}">${icon(name)}<span class="name">${label}</span>${Array.isArray(after) ? `<span class="keys">${after.map(key => `<kbd>${key}</kbd>`).join('')}</span>` : `<span class="tag">${after}</span>`}</button>` }
+    const part = (name, title, rows) => (kind === 'All' || kind === name) && rows.length ? `<div class="label">${title}</div>${rows.join('')}` : ''
+    const card = widget(query)
+    $('found').innerHTML = (card ? `<div class="label">${card[0]}</div><div class="widget"><div><strong>${card[1]}</strong><small>${card[2]}</small></div><i>→</i><div><strong>${card[3]}</strong><small>${card[4]}</small></div></div>` : '')
+        + (part('Notes', query ? 'Notes' : 'Recent notes', files.filter(has).slice(0, kind === 'All' ? 5 : 20).map(name => row('file-text', name, tree.find(([, names]) => names.includes(name))[0])))
+        + part('Text', 'In your notes', query.length > 2 ? passages.filter(([, text]) => has(text.replace(/<\/?b>/g, ''))).map(([note, text]) => row('search', note, note, text)) : [])
+        + part('Commands', 'Commands', commands.filter(([, name]) => has(name)).map(item => row(...item)))
+        + part('Settings', 'Settings', settingsHits.filter(([, name]) => has(name)).map(item => row(...item)))
+        || (card ? '' : `<div class="label">Nothing in ${kind === 'All' ? 'this workspace' : kind.toLowerCase()} matches.</div>`))
+    refresh()
+}
+$('kinds').onclick = event => { const button = event.target.closest('button'); if (button) { kind = button.dataset.kind; drawFound(); $('ask').focus() } }
+$('ask').oninput = drawFound
+$('ask').onkeydown = event => {
+    const rows = [...$('found').querySelectorAll('.row')], at = rows.findIndex(row => row.ariaSelected === 'true')
+    if (event.key === 'Escape') return scene('workspace')
+    if (event.key === 'Enter') return rows[at]?.click()
+    if (event.key === 'Tab') { event.preventDefault(); kind = KINDS[(KINDS.indexOf(kind) + (event.shiftKey ? KINDS.length - 1 : 1)) % KINDS.length]; return drawFound() }
+    const step = {ArrowDown: 1, ArrowUp: -1}[event.key]
+    if (!step || !rows.length) return
+    event.preventDefault()
+    rows[at]?.setAttribute('aria-selected', 'false')
+    const next = rows[(at + step + rows.length) % rows.length]
+    next.setAttribute('aria-selected', 'true'); next.scrollIntoView({block: 'center'})
+}
+$('found').onclick = event => { const row = event.target.closest('.row'); if (row) { if (files.includes(row.dataset.hit)) open(row.dataset.hit); scene('workspace') } }
+
+$('start').innerHTML = `<div class="space" style="pointer-events:none"><img src="../../../public/icon.png" alt="" width="64" height="64"></div><h1>Vertex</h1>` + [['file-plus', 'New File…'], ['folder-plus', 'New Workspace…'], ['file', 'Open File…'], ['folder-open', 'Open Workspace…']].map(([name, label]) => `<button class="row">${icon(name)}${label}</button>`).join('')
+$('recents').innerHTML = `<div class="label">Recent Workspaces</div>${[['Estuary', '~/Notes/Estuary', '#7c5cf0'], ['Fantasy Space', '~/Notes/Fantasy Space', '#7a74c9'], ['Games 101', '~/School/Games 101', '#3f8f6b'], ['Harbour', '~/Notes/Harbour', '#c27b38'], ['Recipes', '~/Notes/Recipes', '#b5516a'], ['Studio', '~/Work/Studio', '#4b7fc4'], ['Travel', '~/Notes/Travel', '#53919a']].map(recent).join('')}<div class="label">Recent Files</div>${[['README', '~/Work/Studio/README.md', '#6b6b74'], ['Packing list', '~/Desktop/Packing list.md', '#6b6b74'], ['Speech', '~/Desktop/Speech.md', '#6b6b74'], ['Ideas', '~/Desktop/Ideas.md', '#6b6b74']].map(recent).join('')}`
+function recent([name, path, colour]) { return `<button class="row"><b style="background:${colour}">${name[0]}</b><span class="name">${name}<small>${path}</small></span></button>` }
+
+function scene(name) {
+    win.dataset.scene = name
+    shell(); drawBar(); refresh()
+    if (name === 'palette') { $('ask').value = ''; drawFound(); $('ask').focus({preventScroll: true}) }
+}
+const choice = {mode: 'dark', depth: 'today'}
+function drawBar() {
+    const seg = (label, key, options, now) => `<div class="seg">${label ? `<span>${label}</span>` : ''}${options.map(([value, text]) => `<button data-key="${key}" data-value="${value}" aria-pressed="${value === now}">${text}</button>`).join('')}</div>`
+    $('bar').innerHTML = seg('', 'scene', [['workspace', 'Workspace'], ['settings', 'Settings'], ['palette', 'Palette'], ['home', 'Home']], win.dataset.scene)
+        + seg('', 'mode', [['dark', 'Night'], ['light', 'Day']], choice.mode)
+        + seg('Sidebars at night', 'depth', [['raised', 'Darker than the note'], ['today', 'Lighter, as today']], choice.depth)
+        + seg('Between settings rows', 'lines', [['faint', 'Faint line'], ['none', 'Nothing']], win.dataset.lines)
+}
+$('bar').onclick = event => {
+    const button = event.target.closest('button')
+    if (!button) return
+    const {key, value} = button.dataset
+    if (key === 'scene') return scene(value)
+    if (key === 'lines') win.dataset.lines = value
+    else choice[key] = value
+    root.classList.toggle('dark', choice.mode === 'dark'); root.dataset.depth = choice.depth
+    drawBar(); drawSettings(true)
+}
+root.classList.add('dark'); root.dataset.depth = choice.depth
+drawSettings(); open(active); scene(location.hash.slice(1) || 'workspace')
+document.fonts.ready.then(refresh)
+new ResizeObserver(() => $('strip').querySelector('[data-on]')?.scrollIntoView({inline: 'center', block: 'nearest'})).observe($('strip'))
+addEventListener('resize', refresh)
+</script>
+</body>
+</html>

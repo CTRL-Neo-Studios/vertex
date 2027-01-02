@@ -3,7 +3,7 @@ import {diffCounts, lineDiff} from "#shared/plugin/text";
 import type {ChatChange, VertexChatMessage} from "../../shared/types";
 import {chatSession} from "../plugin";
 import {useChats} from "../lib/chats";
-import {useNotify} from "../lib/notify";
+import {useErrorText, useNotify} from "../lib/notify";
 
 /**
  * A Write-mode reply's staged changes: one row per note (path, new or not, lines added/removed, what became of it),
@@ -13,6 +13,7 @@ const props = defineProps<{ chatId: string, message: VertexChatMessage, busy?: b
 
 const {t} = useI18n()
 const $qt = useNotify()
+const errorText = useErrorText()
 const {applyChanges, discardChanges, openChange} = useChats(chatSession()!)
 
 const changes = computed(() => props.message.metadata?.changes ?? [])
@@ -46,7 +47,7 @@ async function settle(apply: boolean) {
         const conflicts = changes.value.filter(c => paths.includes(c.path) && c.state === 'conflict')
         if (conflicts.length) $qt.warning(t('plugins.chat.changes.conflicts', {count: conflicts.length}), conflicts.map(c => c.path).join(', '))
     } catch (e) {
-        $qt.error(t('plugins.chat.actionFailed'), e instanceof Error ? e.message : String(e))
+        $qt.error(t('plugins.chat.actionFailed'), errorText(e))
     } finally {
         working.value = false
     }
@@ -54,7 +55,7 @@ async function settle(apply: boolean) {
 </script>
 
 <template>
-    <div class="my-2 rounded-md border border-default text-sm">
+    <div class="my-2 rounded-lg bg-elevated/50 pb-1.5 text-sm">
         <div class="flex items-center gap-2 px-3 py-2">
             <UIcon name="i-lucide-files" class="size-4 text-muted shrink-0"/>
             <span class="font-medium grow">{{ $t('plugins.chat.changes.title', { count: changes.length }) }}</span>
@@ -63,8 +64,8 @@ async function settle(apply: boolean) {
                 <UButton size="xs" :label="$t('plugins.chat.changes.apply', { count: picked.length })" :loading="working" :disabled="!picked.length || busy" @click="settle(true)"/>
             </template>
         </div>
-        <div v-for="change in changes" :key="change.path" class="border-t border-default">
-            <div class="flex items-center gap-2 px-3 py-1.5">
+        <div v-for="change in changes" :key="change.path">
+            <div class="flex items-center gap-2 px-3 py-1">
                 <UCheckbox
                     v-if="change.state === 'pending'"
                     :model-value="picked.includes(change.path)"

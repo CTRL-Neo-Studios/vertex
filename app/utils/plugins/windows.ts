@@ -1,4 +1,4 @@
-import {listen} from '@tauri-apps/api/event'
+import {listen, type UnlistenFn} from '@tauri-apps/api/event'
 import {currentMonitor} from '@tauri-apps/api/window'
 import {getCurrentWebviewWindow, WebviewWindow} from '@tauri-apps/api/webviewWindow'
 import {LogicalPosition, LogicalSize} from '@tauri-apps/api/dpi'
@@ -10,88 +10,200 @@ import {vertexInvoke} from '~/utils/vertexInvoke'
 const MESSAGE = 'vertex://plugin-window-message'
 const CLOSED = 'vertex://plugin-window-closed'
 
-type Listener = (message: WindowMessage) => void
+type Address = {plugin: string, id: string, instance: string}
+type Message = {kind: 'message', message: WindowMessage}
+type FromChild = Address & (Message | {kind: 'ready'})
+type FromSession = {instance: string} & (Message | {kind: 'probe'})
+type Receive = (event: FromChild | Address & {kind: 'closed'}) => void
+type Forget = (() => void) | undefined
+type Own = (dispose: () => void) => Forget
 const key = (plugin: string, id: string) => `${plugin}\u0000${id}`
 
-// A session window's side: what each of its plugins' windows sends it (the kernel names the sender), and their closing.
-const heard = new Map<string, Set<Listener>>()
-const closing = new Map<string, Set<() => void>>()
-let listening: Promise<unknown> | undefined
-function listenOnce() {
-    listening ??= Promise.all([
-        listen<{ plugin: string, id: string, message: WindowMessage }>(MESSAGE, ({payload}) => {
-            for (const fn of [...heard.get(key(payload.plugin, payload.id)) ?? []]) fn(payload.message)
-        }),
-        listen<{ plugin: string, id: string }>(CLOSED, ({payload}) => {
-            const k = key(payload.plugin, payload.id)
-            for (const fn of [...closing.get(k) ?? []]) fn()
-            closing.delete(k)
-        }),
-    ])
-    return listening
+// Tauri's unlisten can finish asynchronously, including when teardown beat registration.
+async function release(stop: UnlistenFn) {
+    try { await stop() } catch (error) { console.warn('[plugins] window unlisten:', error) }
 }
 
-/**
- * `ctx.windows.open` and `isOpen` for `plugin`, in a session window: the kernel opens the window its manifest declares
- * (or brings it forward), and the handle is its channel. `own` ties a handle's listeners to the caller's scope.
- */
-export function pluginWindows(plugin: string, own: (dispose: () => void) => void) {
+async function listenUntil<T>(signal: AbortSignal, event: string, receive: (payload: T) => void) {
+    const stop = await listen<T>(event, ({payload}) => {
+        if (!signal.aborted) receive(payload)
+    })
+    if (signal.aborted) await release(stop)
+    else signal.addEventListener('abort', () => void release(stop), {once: true})
+}
+
+// Share the two registrations while any handle is live. Never reuse a retired pair on reopen.
+let current: {windows: Map<string, Set<Receive>>, lifetime: AbortController, ready: Promise<unknown>} | undefined
+function listenForWindows() {
+    const windows = new Map<string, Set<Receive>>()
+    const lifetime = new AbortController()
+    const dispatch: Receive = event => {
+        if (typeof event.instance !== 'string' || !event.instance || typeof event.plugin !== 'string' || typeof event.id !== 'string') return
+        for (const receive of windows.get(key(event.plugin, event.id)) ?? []) receive(event)
+    }
+    const ready = Promise.all([
+        listenUntil<FromChild>(lifetime.signal, MESSAGE, event => {
+            if (event?.kind === 'ready' || (event?.kind === 'message' && event.message !== undefined)) dispatch(event)
+        }),
+        listenUntil<Address>(lifetime.signal, CLOSED, event => dispatch({...event, kind: 'closed'})),
+    ])
+    return {windows, lifetime, ready}
+}
+
+/** The caller owns this channel, not the native window, which other handles may share. */
+export function pluginWindows(plugin: string, own: Own, owner: AbortSignal) {
     const session = () => {
         const uuid = sessionUuidFromLabel(getCurrentWebviewWindow().label)
         if (!uuid) throw new Error(`${plugin}: its windows open from a session window`)
         return uuid
     }
-    const handle = async (id: string): Promise<PluginWindowHandle> => {
-        const label = pluginWindowLabel(plugin, id, session())
-        const k = key(plugin, id)
-        await listenOnce()
-        const closed = new Promise<void>((resolve) => {
-            closing.set(k, (closing.get(k) ?? new Set()).add(resolve))
-        })
-        return {
-            post: message => vertexInvoke('window_message', {to: {plugin, id}, message}),
-            on(fn) {
-                heard.set(k, (heard.get(k) ?? new Set()).add(fn))
-                const stop = () => void heard.get(k)?.delete(fn)
-                own(stop)
-                return stop
-            },
-            focus: async () => {
-                const window = await WebviewWindow.getByLabel(label)
-                await window?.unminimize()
-                await window?.setFocus()
-            },
-            close: async () => {
-                await (await WebviewWindow.getByLabel(label))?.close()
-            },
-            closed,
-        }
-    }
     return {
-        async open(id: string, options?: { params?: Record<string, WindowMessage> }) {
+        async open<ToWindow = WindowMessage, ToSession = WindowMessage>(id: string, options?: {
+            params?: Record<string, WindowMessage>, signal?: AbortSignal
+        }): Promise<PluginWindowHandle<ToWindow, ToSession>> {
             session()
-            await vertexInvoke('window_open', {request: {kind: 'plugin', plugin, id, params: options?.params ?? {}}})
-            return handle(id)
+            const lifetime = new AbortController()
+            const signal = AbortSignal.any(options?.signal ? [lifetime.signal, owner, options.signal] : [lifetime.signal, owner])
+            const ready = Promise.withResolvers<boolean>()
+            const closed = Promise.withResolvers<undefined>()
+            const listeners = new Map<() => void, (message: ToSession) => void>()
+            let instance: string | undefined
+            let forget: Forget, leave: Forget
+            const dispose = () => lifetime.abort()
+            const finish = () => {
+                leave?.()
+                for (const stop of listeners.keys()) stop()
+                forget?.()
+                forget = leave = undefined
+                ready.resolve(false)
+                closed.resolve(undefined)
+            }
+            const send = (frame: {kind: 'focus' | 'close'} | {kind: 'message', message: ToWindow}) =>
+                vertexInvoke('window_message', {to: {plugin, id}, instance, frame})
+            const handle: PluginWindowHandle<ToWindow, ToSession> = {
+                signal,
+                ready: ready.promise,
+                closed: closed.promise,
+                async post(message) {
+                    if (!await ready.promise || signal.aborted) throw new Error(`${plugin}: window channel ${id} is closed`)
+                    await send({kind: 'message', message})
+                },
+                on(fn) {
+                    let unregister: Forget
+                    const stop = () => {
+                        if (listeners.delete(stop)) unregister?.()
+                    }
+                    if (!signal.aborted) {
+                        listeners.set(stop, fn)
+                        unregister = own(stop)
+                    }
+                    return stop
+                },
+                async focus() { if (!signal.aborted) await send({kind: 'focus'}) },
+                async close() { if (!signal.aborted) await send({kind: 'close'}) },
+            }
+            if (signal.aborted) {
+                finish()
+                return handle
+            }
+            signal.addEventListener('abort', finish, {once: true})
+            forget = own(dispose)
+            if (signal.aborted) return handle
+
+            const k = key(plugin, id)
+            const events = current ??= listenForWindows()
+            const handles = events.windows.get(k) ?? new Set<Receive>()
+            // A control event can beat the open result. Remember only startup state, never a user message.
+            let early: Map<string, 'closed' | 'ready'> | undefined
+            const receive: Receive = event => {
+                if (!instance) {
+                    if (event.kind !== 'message' && early?.get(event.instance) !== 'closed') {
+                        (early ??= new Map()).set(event.instance, event.kind)
+                    }
+                } else if (event.instance === instance) {
+                    if (event.kind === 'closed') dispose()
+                    else if (event.kind === 'ready') ready.resolve(true)
+                    else for (const stop of [...listeners.keys()]) listeners.get(stop)?.(event.message as ToSession)
+                }
+            }
+            handles.add(receive)
+            events.windows.set(k, handles)
+            leave = () => {
+                handles.delete(receive)
+                if (!handles.size) events.windows.delete(k)
+                if (!events.windows.size) {
+                    current = undefined
+                    events.lifetime.abort()
+                }
+            }
+            try {
+                await Promise.race([events.ready, closed.promise])
+                if (signal.aborted) return handle
+                const request = {kind: 'plugin', plugin, id, params: options?.params ?? {}}
+                const opened = await Promise.race([vertexInvoke<string | null>('window_open', {request}), closed.promise])
+                if (typeof opened !== 'string' || !opened || early?.get(opened) === 'closed') dispose()
+                else {
+                    instance = opened
+                    if (early?.get(instance) === 'ready') ready.resolve(true)
+                }
+                early = undefined
+            } catch (error) {
+                if (signal.aborted) return handle
+                dispose()
+                throw error
+            }
+            return handle
         },
         isOpen: async (id: string) => !!(await WebviewWindow.getByLabel(pluginWindowLabel(plugin, id, session()))),
     }
 }
 
-/**
- * The props a plugin's window draws with, in that window: its params, its channel to its session window, itself.
- * `onTitle` hears each title the plugin sets (the page draws it: the system's title is hidden).
- */
-export async function windowProps(params: Record<string, WindowMessage>, onTitle: (title: string) => void): Promise<WindowProps> {
+/** The child registers transport before mounting the plugin, and announces readiness only once it can receive. */
+export async function windowProps(params: Record<string, WindowMessage>, onTitle: (title: string) => void,
+    instance: string, lifetime: AbortController): Promise<WindowProps | undefined> {
     const window = getCurrentWebviewWindow()
-    if (!pluginWindowFromLabel(window.label)) throw new Error('not a plugin window')
-    const listeners = new Set<Listener>()
-    await listen<{ message: WindowMessage }>(MESSAGE, ({payload}) => {
-        for (const fn of [...listeners]) fn(payload.message)
+    if (!pluginWindowFromLabel(window.label) || !instance) throw new Error('not a plugin window')
+    const {signal} = lifetime
+    if (signal.aborted) return
+    const listeners = new Set<(message: WindowMessage) => void>()
+    const ended = Promise.withResolvers<undefined>()
+    signal.addEventListener('abort', () => {
+        listeners.clear()
+        ended.resolve(undefined)
+    }, {once: true})
+    const close = async () => {
+        if (signal.aborted) return
+        await window.close()
+        lifetime.abort()
+    }
+    const announce = () => {
+        void vertexInvoke('window_message', {instance, frame: {kind: 'ready'}}).catch(error => {
+            if (signal.aborted) return
+            console.error('[plugins] window readiness:', error)
+            void close().catch(error => console.error('[plugins] window close:', error))
+        })
+    }
+    const registration = listenUntil<FromSession>(signal, MESSAGE, event => {
+        if (event?.instance !== instance) return
+        if (event.kind === 'probe' && listeners.size) announce()
+        if (event.kind === 'message' && event.message !== undefined) {
+            for (const fn of [...listeners]) if (listeners.has(fn)) fn(event.message)
+        }
     })
+    await Promise.race([registration, ended.promise])
+    if (signal.aborted) return
     const channel: WindowChannel = {
-        post: message => vertexInvoke('window_message', {message}),
+        signal,
+        async post(message) {
+            signal.throwIfAborted()
+            await vertexInvoke('window_message', {instance, frame: {kind: 'message', message}})
+        },
         on(fn) {
-            listeners.add(fn)
+            if (!signal.aborted) {
+                const first = !listeners.size
+                listeners.add(fn)
+                if (first) announce()
+            }
             return () => void listeners.delete(fn)
         },
     }
@@ -117,7 +229,7 @@ export async function windowProps(params: Record<string, WindowMessage>, onTitle
                 const {width, height} = monitor.workArea.size.toLogical(monitor.scaleFactor)
                 return {x, y, width, height}
             },
-            close: () => window.close(),
+            close,
         },
     }
 }

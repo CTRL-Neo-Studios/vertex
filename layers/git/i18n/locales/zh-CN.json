@@ -140,6 +140,7 @@
         "noFiles": "没有文件更改",
         "parents": "父提交",
         "copyId": "复制提交 ID",
+        "idCopied": "已复制提交 ID。",
         "close": "关闭"
       },
       "signIn": {

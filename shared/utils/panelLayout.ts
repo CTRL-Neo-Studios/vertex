@@ -7,7 +7,7 @@ import type {PanelArea, PanelLayout, PanelSlot, PanelViewId} from "#shared/types
  */
 export const DEFAULT_PANEL_LAYOUT: Readonly<PanelLayout> = {
     left: ['files', 'chats', 'search'],
-    right: ['forelinks', 'backlinks', 'writersTools', 'toc', 'chat'],
+    right: ['links', 'writersTools', 'toc', 'chat'],
     bottom: [],
     hidden: [],
 }
@@ -29,6 +29,14 @@ export const isPanelMarker = (slot: unknown): slot is 'separator' | 'split' => s
 /** A view id worth keeping in a stored layout: a word, optionally namespaced (`plugin:view`); never a slot keyword. */
 export const isPanelViewId = (v: unknown): v is PanelViewId =>
     typeof v === 'string' && !isPanelMarker(v) && /^[A-Za-z][\w.:-]{0,63}$/.test(v)
+
+/** A stored view id as today's: `forelinks` and `backlinks` were merged into `links`. */
+export const currentViewId = (id: unknown): unknown => id === 'forelinks' || id === 'backlinks' ? 'links' : id
+
+/** A stored list of hidden views by today's ids: `links` is hidden only if both views it replaced were. */
+export const hiddenViewIds = (ids: unknown[]): unknown[] => ids.includes('forelinks') && ids.includes('backlinks')
+    ? ids.map(currentViewId)
+    : ids.filter(id => currentViewId(id) === id)
 
 /**
  * Markers only where they mean something: no split at either end or next to another, no separator at either end of a
@@ -85,17 +93,17 @@ export function panesOf<T>(items: T[], slotOf: (item: T) => PanelSlot, hasView: 
 }
 
 /**
- * A stored layout as a valid one: malformed entries go; each view is kept where it first appears (hidden first, then
- * left, right and bottom), whether or not it's registered, so a view missing for a while keeps its place; separators
- * and splits are tidied; built-in views missing from it go to the end of their stock side. No `bottom` (layouts from
- * before it): an empty one.
+ * A stored layout as a valid one: malformed entries go; merged views get their new id; each view is kept where it first
+ * appears (hidden first, then left, right and bottom), whether or not it's registered, so a view missing for a while
+ * keeps its place; separators and splits are tidied; built-in views missing from it go to the end of their stock side.
+ * No `bottom` (layouts from before it): an empty one.
  */
 export function normalizePanelLayout(data?: Partial<Record<keyof PanelLayout, unknown>>): PanelLayout {
     const seen = new Set<PanelViewId>()
     const take = (v: unknown): v is PanelViewId => isPanelViewId(v) && !seen.has(v) && !!seen.add(v)
     const list = (value: unknown) => Array.isArray(value) ? value : []
-    const hidden = list(data?.hidden).filter(take)
-    const area = (value: unknown) => tidySlots(list(value).filter((v): v is PanelSlot => isPanelMarker(v) || take(v)))
+    const hidden = hiddenViewIds(list(data?.hidden)).filter(take)
+    const area = (value: unknown) => tidySlots(list(value).map(currentViewId).filter((v): v is PanelSlot => isPanelMarker(v) || take(v)))
     const layout: PanelLayout = {left: area(data?.left), right: area(data?.right), bottom: area(data?.bottom), hidden}
     for (const list of PANEL_AREAS) {
         for (const id of DEFAULT_PANEL_LAYOUT[list]) if (!isPanelMarker(id) && !seen.has(id)) layout[list].push(id)

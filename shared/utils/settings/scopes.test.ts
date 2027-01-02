@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest'
 import type {PluginManifest} from '#shared/plugin/manifest'
 import {defaultAppSettings} from '#shared/utils/defaults/apps'
 import {withAt} from './paths'
-import {effectiveSettings, isOverridden, overridableAs, settingsAllowlist, WORKSPACE_OVERRIDABLE} from './scopes'
+import {effectiveSettings, isOverridden, overridableAs, settingsAllowlist, workspaceComposition, workspaceSwitches, WORKSPACE_OVERRIDABLE} from './scopes'
 
 const global = withAt(defaultAppSettings({deviceId: 'd'}), 'advancedThemeConfig.customCss', 'body { color: red }')
 const kernel = WORKSPACE_OVERRIDABLE
@@ -22,10 +22,31 @@ describe('effectiveSettings', () => {
         expect([s.language, s.updateChannel, s.trustConfig.fileTrust, s.deviceId]).toEqual(['system', 'stable', 'content', 'd'])
     })
 
+    it('overrides left navigation without rearranging saved views and rejects invalid grid sizes', () => {
+        const panels = {style: 'strip' as const, left: ['chats', 'plugin:missing', 'split', 'files'], hidden: ['search']}
+        const saved = defaultAppSettings({viewConfig: {panels}})
+        const grid = (columns: number) => effectiveSettings(saved, {viewConfig: {panels: {style: 'buttons', columns}}}, false, kernel).viewConfig.panels
+        expect(grid(6)).toMatchObject({...panels, style: 'buttons', navigation: 'grid', columns: 6})
+        for (const invalid of [0, 2.5, 7, '4' as never]) expect(grid(invalid).columns).toBe(3)
+        const list = effectiveSettings(saved, {viewConfig: {panels: {navigation: 'list'}}}, false, kernel)
+        expect(list.viewConfig.panels).toMatchObject({...panels, navigation: 'list'})
+        expect(saved.viewConfig.panels).toMatchObject({...panels, navigation: 'grid'})
+    })
+
     it('applies custom CSS only in a trusted workspace', () => {
         const local = {advancedThemeConfig: {customCss: '* { display: none }'}}
         expect(effectiveSettings(global, local, false, kernel).advancedThemeConfig.customCss).toBe('body { color: red }')
         expect(effectiveSettings(global, local, true, kernel).advancedThemeConfig.customCss).toBe('* { display: none }')
+    })
+
+    it('ignores workspace packages and only allows restricted styles with trust', () => {
+        const rules = [{name: 'Title', css: '[data-part="tab-title"]{font-weight:600}'}]
+        const local = {advancedThemeConfig: {themePackages: ['fake'], portableStyles: rules}}
+        for (const trusted of [false, true]) {
+            const settings = effectiveSettings(global, local, trusted, kernel)
+            expect(settings.advancedThemeConfig.themePackages).toBeUndefined()
+            expect(settings.advancedThemeConfig.portableStyles).toEqual(trusted ? rules : undefined)
+        }
     })
 
     it('drops values that would break out of the CSS they end up in', () => {
@@ -46,6 +67,39 @@ describe('plugins in a workspace', () => {
         const local = {plugins: {enabled: {ai: false, git: true}}}
         expect(effectiveSettings(withPlugins, local, false, allowlist).plugins.enabled).toEqual({git: false, ai: false})
         expect(effectiveSettings(withPlugins, local, true, allowlist).plugins.enabled).toEqual({git: true, ai: false})
+    })
+
+    it('layers composition above ordinary switches without erasing an untrusted workspace’s off', () => {
+        const base = {enabled: {ai: false, git: true}}
+        const composition = {enabled: {ai: true, git: false, absent: true}, hidden: ['files']}
+        const local = {plugins: {...base, composition}}
+        expect(workspaceSwitches(local)).toEqual(composition.enabled)
+        expect(effectiveSettings(withPlugins, local, false, allowlist).plugins.enabled).toEqual({ai: false, git: false})
+        expect(effectiveSettings(withPlugins, local, true, allowlist).plugins.enabled).toEqual(composition.enabled)
+        expect(local.plugins.enabled).toEqual({ai: false, git: true})
+        expect(effectiveSettings(withPlugins, {plugins: base}, true, allowlist).plugins.enabled).toEqual(base.enabled)
+        expect(defaultAppSettings(local).plugins.composition).toBeUndefined()
+    })
+
+    it('keeps only boolean plugin choices and distinct panel ids from a workspace composition', () => {
+        const local = {plugins: {composition: {
+            enabled: {'bad.key': true, ['x'.repeat(51)]: true, graph: 'true', 'my-plugin': false},
+            hidden: ['files', 'split', 'files', 'my-plugin:view', 'separator', {}, null],
+            sources: {graph: 'not a selection'},
+        }}} as never
+        expect(workspaceComposition(local)).toEqual({enabled: {'my-plugin': false}, hidden: ['files', 'my-plugin:view']})
+        expect(effectiveSettings(global, local, true, kernel).plugins.enabled).toEqual({'my-plugin': false})
+        expect(workspaceComposition({plugins: {composition: {enabled: [], hidden: 'files'}}} as never)).toEqual({enabled: {}, hidden: []})
+        // `links` replaced two views: a composition hides it only if it hid both.
+        const hidden = (ids: string[]) => workspaceComposition({plugins: {composition: {enabled: {}, hidden: ids}}}).hidden
+        expect(hidden(['forelinks', 'files', 'backlinks'])).toEqual(['links', 'files'])
+        expect(hidden(['backlinks', 'files'])).toEqual(['files'])
+    })
+
+    it('does not mistake an inherited property for a workspace plugin switch', () => {
+        const path = 'plugins.enabled.constructor'
+        expect(isOverridden({plugins: {enabled: {}}}, path)).toBe(false)
+        expect(isOverridden(withAt({}, path, false), path)).toBe(true)
     })
 
     it('overrides only the config keys the manifest declares, the trusted-only ones in a trusted workspace', () => {

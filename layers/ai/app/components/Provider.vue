@@ -97,7 +97,7 @@ const removeConfirm = (count: number) => t('plugins.ai.providers.removeModelsCon
             <UButton size="sm" color="error" variant="ghost" icon="i-lucide-trash-2" :label="t('plugins.ai.providers.remove')" @click="remove"/>
         </template>
 
-        <div v-if="provider" class="space-y-4">
+        <div v-if="provider" class="space-y-7">
             <AiOffBanner/>
             <SettingsSection :title="t('plugins.ai.providers.connection')">
                 <SettingsRow :label="t('plugins.ai.providers.name')">
@@ -116,19 +116,19 @@ const removeConfirm = (count: number) => t('plugins.ai.providers.removeModelsCon
                     :error="keyError"
                 >
                     <template v-if="hasKey">
-                        <UBadge color="success" variant="subtle" icon="i-lucide-key-round" :label="t('plugins.ai.providers.keySaved')"/>
-                        <UButton color="neutral" variant="outline" icon="i-lucide-trash-2" :label="t('plugins.ai.providers.removeKey')" @click="setKey('')"/>
+                        <UBadge color="success" variant="soft" icon="i-lucide-key-round" :label="t('plugins.ai.providers.keySaved')"/>
+                        <UButton color="neutral" variant="soft" icon="i-lucide-trash-2" :label="t('plugins.ai.providers.removeKey')" @click="setKey('')"/>
                     </template>
                     <UFieldGroup v-else class="w-72">
                         <UInput v-model="keyDraft" type="password" class="flex-1" autocomplete="off" @keydown.enter="keyDraft.trim() && setKey(keyDraft)"/>
-                        <UButton color="neutral" variant="outline" :disabled="!keyDraft.trim()" :label="t('plugins.ai.providers.saveKey')" @click="setKey(keyDraft)"/>
+                        <UButton color="neutral" variant="soft" :disabled="!keyDraft.trim()" :label="t('plugins.ai.providers.saveKey')" @click="setKey(keyDraft)"/>
                     </UFieldGroup>
                 </SettingsRow>
             </SettingsSection>
 
             <SettingsSection :title="t('plugins.ai.providers.models')" :description="t('plugins.ai.providers.modelsDescription', {count: models.length})">
                 <template #actions>
-                    <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-list-plus" :label="t('plugins.ai.providers.addModels')" @click="adding = true"/>
+                    <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-list-plus" :label="t('plugins.ai.providers.addModels')" @click="adding = true"/>
                 </template>
                 <SettingsList
                     v-model:query="modelQuery"

@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import colors from 'tailwindcss/colors'
+import {listen} from "@tauri-apps/api/event";
 import {getCurrentWebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {relaunch} from "@tauri-apps/plugin-process";
-import {useAppWindowMenu, useCommands} from "~/composables/app/useAppWindowMenu";
+import {useAppWindowMenu, useCommands, useShortcuts} from "~/composables/app/useAppWindowMenu";
+import {useThemeRecovery} from "~/composables/app/useThemeRecovery";
 import {useAppOpener} from "~/composables/app/useAppOpener";
 import {useAppFileStartHandler} from "~/composables/app/useAppFileStartHandler";
 import {useAppSessionActions} from "~/composables/app/useAppSessionActions";
 import {useAppSettings} from "~/composables/app/useAppSettings";
 import {useAppUpdater} from "~/composables/app/useAppUpdater";
-import {cssFontName} from "~/composables/app/useAppTheme";
+import {useThemePreset} from "~/composables/app/useAppTheme";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
-import {pluginWindowFromLabel, Routes} from "#shared/constants/app";
+import {DESKTOP_ACTIONS, pluginWindowFromLabel, Routes, WindowLabel} from "#shared/constants/app";
 import {stateClient} from "~/utils/stateClient";
-import {registeredCommands} from "~/utils/commands";
+import {commandHandlers, onMac, registeredCommands, shortcuts} from "~/utils/commands";
+import {useOverlayFocus} from "~/composables/app/useOverlayFocus";
 
+const overlayProps = useOverlayFocus()
 const colorMode = useColorMode()
 const appConfig = useAppConfig()
 const $menu = useAppWindowMenu()
+const $recovery = useThemeRecovery()
 const $opener = useAppOpener()
 const $act = useAppSessionActions()
 const $settings = useAppSettings()
@@ -37,11 +42,12 @@ useCommands({
     'file.openFolder': {run: () => $act.openWorkspaceAction(), enabled: notInUtilityPage},
     'file.newWorkspace': {run: () => $act.newWorkspaceAction(), enabled: notInUtilityPage},
     'file.newFile': {run: () => $act.createNewFileForSinglespace(), enabled: notInUtilityPage},
-    'view.reload': {run: () => relaunch()},
+    'view.reload': {run: async () => { if (await stateClient.prepareReload()) await relaunch() }},
     'view.toggleFullscreen': {run: async () => {
         const w = getCurrentWebviewWindow()
         await w.setFullscreen(!(await w.isFullscreen()))
     }},
+    'view.stockTheme': {run: () => $recovery.set(true)},
     'view.closeWindow': {run: () => getCurrentWebviewWindow().close()},
     'help.docs': {run: () => $opener.openUrlInBrowser(`${REPO}/wiki`)},
     'help.reportIssue': {run: () => $opener.openUrlInBrowser(`${REPO}/issues`)},
@@ -49,53 +55,67 @@ useCommands({
 })
 
 // macOS has one app menu for all windows, so the focused window re-applies its own; route and
-// command changes re-evaluate which items are enabled. A plugin's own window has no commands of Vertex's to give it.
-const pluginWindow = !!pluginWindowFromLabel(getCurrentWebviewWindow().label)
+// command changes re-evaluate which items are enabled. A plugin's own window has no commands of Vertex's to give it, nor
+// has the palette over other apps.
+const {label} = getCurrentWebviewWindow()
+const mac = onMac()
+const withoutMenu = label === WindowLabel.desktop || !!pluginWindowFromLabel(label)
+// The kernel's `bare` windows have no frame on any system.
+const framed = !mac && label !== WindowLabel.desktop && new URLSearchParams(location.search).get('bare') !== '1'
+useShortcuts()
 let unlistenFocus: (() => void) | undefined
 let unlistenOpen: (() => void) | undefined
-const rebuildMenu = useDebounceFn(() => (pluginWindow ? undefined : $menu.setMenu()), 50)
+let unlistenDesktop: (() => void) | undefined
+// A change every window hears of (language, shortcuts) mustn't leave the menu of one behind: that one's ⌘W would close its tab.
+let away = false
+const rebuildMenu = useDebounceFn(() => (!mac || withoutMenu || away ? undefined : $menu.setMenu()), 50)
 onMounted(async () => {
-    if (pluginWindow) return
-    await $menu.setMenu()
-    unlistenFocus = await getCurrentWebviewWindow().onFocusChanged(({payload: focused}) => {
-        if (focused) rebuildMenu()
-    })
+    if (withoutMenu) return
+    if (mac) {
+        await $menu.setMenu()
+        unlistenFocus = await getCurrentWebviewWindow().onFocusChanged(({payload: focused}) => {
+            away = !focused
+            if (focused) rebuildMenu()
+        })
+    }
+    // `DESKTOP_RUN_COMMAND` in the kernel's `windows.rs`, or the query when this window opened for it.
+    if (label === WindowLabel.main) {
+        const run = (id: string) => { if (DESKTOP_ACTIONS.includes(id)) void commandHandlers.value[id]?.run() }
+        unlistenDesktop = await listen<string>('vertex://desktop-command', ({payload}) => run(payload))
+        run(String($route.query.run))
+    }
     unlistenOpen = await $fileStart.initializeOnMain()
 })
 onBeforeUnmount(() => {
     unlistenFocus?.()
     unlistenOpen?.()
+    unlistenDesktop?.()
 })
 const {locale} = useI18n()
-watch([() => $route.path, $menu.handlers, () => [...registeredCommands.keys()], locale], () => rebuildMenu())
+watch([() => $route.path, $menu.handlers, () => [...registeredCommands.keys()], shortcuts, locale], () => rebuildMenu())
 
-const color = computed(() => colorMode.value === 'dark' ? (colors as unknown as Record<string, Record<number, string>>)[appConfig.ui.colors.neutral]?.[900] ?? 'white' : 'white')
-const radius = computed(() => `:root { --ui-radius: ${appConfig.theme.radius}rem; }`)
-const blackAsPrimary = computed(() => appConfig.theme.blackAsPrimary ? `:root { --ui-primary: black; } .dark { --ui-primary: white; }` : ':root {}')
-// Font names can be any installed family; cssFontName keeps them inside their quotes.
-const appFont = computed(() => `:root { --font-sans: '${cssFontName(appConfig.theme.appFont)}', 'Geist', 'Inter', sans-serif; }`)
-const appMonoFont = computed(() => `:root { --font-mono: '${cssFontName(appConfig.theme.appMonoFont)}', 'Geist Mono', monospace, ui-monospace; }`)
-const editorFont = computed(() => `:root { --font-editor: '${cssFontName(appConfig.theme.editorFont)}', '${cssFontName(appConfig.theme.appFont)}', 'Geist', 'Inter', sans-serif; }`)
-const editorMonoFont = computed(() => `:root { --font-editor-code: '${cssFontName(appConfig.theme.editorMonoFont)}', '${cssFontName(appConfig.theme.appMonoFont)}', 'Geist Mono', monospace, ui-monospace; }`)
-
+const preset = useThemePreset()
+const color = computed(() => {
+    const dark = colorMode.value === 'dark'
+    return preset.value.palette?.[dark ? 'dark' : 'light']?.surface
+        ?? (dark ? (colors as unknown as Record<string, Record<number, string>>)[appConfig.ui.colors.neutral]?.[900] ?? 'white' : 'white')
+})
 useHead({
     meta: [
         // { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'viewport', content: 'width=1920, initial-scale=1' },
         { key: 'theme-color', name: 'theme-color', content: color }
     ],
-    style: [
-        { innerHTML: radius, id: 'nuxt-ui-radius', tagPriority: -2 },
-        { innerHTML: blackAsPrimary, id: 'nuxt-ui-black-as-primary', tagPriority: -2 },
-        { innerHTML: appFont, id: 'nuxt-ui-app-font', tagPriority: -2 },
-        { innerHTML: appMonoFont, id: 'nuxt-ui-app-mono-font', tagPriority: -2 },
-        { innerHTML: editorFont, id: 'nuxt-ui-editor-font', tagPriority: -2 },
-        { innerHTML: editorMonoFont, id: 'nuxt-ui-editor-mono-font', tagPriority: -2 }
-    ],
     htmlAttrs: {
         lang: 'en'
     }
 })
+
+// A key an input method uses is its alone: the Enter that keeps what's composed sends nothing, and the Escape that drops
+// it closes nothing. WebKit says so only by its code. The note's editor looks after its own.
+useEventListener(window, 'keydown', event => {
+    if ((event.isComposing || event.keyCode === 229) && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) event.stopImmediatePropagation()
+}, {capture: true})
 
 // An OS file dropped where nothing takes it would make the webview open the file in place of the app. Whatever takes
 // files (the Files tree) handles `dragover` first and cancels it; anywhere else gets the "not allowed" cursor, and
@@ -113,30 +133,13 @@ useEventListener(window, 'drop', (event: DragEvent) => {
 </script>
 
 <template>
-    <UApp>
-        <NuxtLayout>
-            <NuxtPage/>
-        </NuxtLayout>
-    </UApp>
+    <UTheme :props="overlayProps">
+        <UApp>
+            <NuxtLayout>
+                <NuxtPage/>
+            </NuxtLayout>
+            <WindowFrame v-if="framed" :menu="!withoutMenu"/>
+            <IconTooltip/>
+        </UApp>
+    </UTheme>
 </template>
-
-<style>
-@reference "~/assets/css/main.css";
-
-div[data-tauri-decorum-tb] {
-    pointer-events: none;
-    div[data-tauri-drag-region] {
-        pointer-events: none;
-    }
-}
-
-.page-enter-active,
-.page-leave-active {
-    transition: all 0.15s;
-}
-.page-enter-from,
-.page-leave-to {
-    opacity: 0;
-    filter: blur(1rem);
-}
-</style>

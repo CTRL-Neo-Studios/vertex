@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import type {ExternalLinkClickDetail, InternalLinkClickDetail} from "@type32/codemirror-rich-obsidian-editor";
-import type {EditorState} from "@codemirror/state";
-import {EditorView} from "@codemirror/view";
+import {closeLinkSuggest, panelEnd, type ExternalLinkClickDetail, type InternalLinkClickDetail} from "@type32/codemirror-rich-obsidian-editor";
+import {EditorState, Prec} from "@codemirror/state";
+import {EditorView, keymap} from "@codemirror/view";
 import {selectAll} from "@codemirror/commands";
 import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager";
 import type {ContextMenuItem} from "@nuxt/ui";
 import type {PluginMenuItem} from "#shared/plugin/api";
-import type {HeaderToolsPosition} from "#shared/types/app/settings";
 import {useSettingsScope} from "~/composables/app/useSettingsScope";
 import {useAppNavigator} from "~/composables/app/useAppNavigator";
 import {useAppOpener} from "~/composables/app/useAppOpener";
@@ -15,7 +14,9 @@ import {useActiveTabs} from "~/composables/active/useActiveTabs";
 import {useNoteEditor} from "~/composables/active/editor/useNoteEditor";
 import {usePropertiesOptions} from "~/composables/active/editor/usePropertiesOptions";
 import useQuickToasts from "~/composables/utility/useQuickToasts";
-import {noteMenuItems} from "~/utils/contributions";
+import {foldPart} from "#shared/plugin/editorMotion";
+import {play} from "#shared/plugin/motion";
+import {noteMenuItems} from "~/utils/editor";
 
 /**
  * The kernel's markdown viewer (`.md`, `.txt`): the rich editor, with what plugins add to note editors
@@ -45,25 +46,108 @@ const emit = defineEmits<{
 
 const session = useActiveSessions().getSession(props.sessionId)
 // Drawn once the session is handed to plugins (`ready`), so what they add always gets it.
-const {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions} = useNoteEditor(session, () => props.filePath, () => props.fileId)
+const reading = ref(false)
+const composing = ref(false)
+const readOnly = computed(() => reading.value || props.disabled || props.renaming)
+const {host, ready, codeBlocks: codeBlockMap, links, markdown, extensions, foldArrows} = useNoteEditor(session, () => props.filePath, readOnly, () => props.fileId)
 
 // Header tools: the editor's latest state drives their enabled/active looks; each group sits where settings say.
 const {effective} = useSettingsScope()
 const editorInstance = useTemplateRef<{ view?: MaybeRef<EditorView | undefined> }>('editorInstance')
 const editorState = shallowRef<EditorState>()
 const stateTracker = EditorView.updateListener.of(update => { editorState.value = update.state })
-const editorExtensions = computed(() => [...extensions.value, stateTracker])
 const editorView = computed(() => unref(editorInstance.value?.view))
 watch(editorView, view => { if (view) editorState.value = view.state }, {immediate: true})
-function toolsAt(side: HeaderToolsPosition) {
-    const panel = effective.value?.viewConfig.editorPanel
-    return (['history', 'format'] as const).filter(tools => (tools === 'history' ? panel?.headerHistory : panel?.headerFormatting) === side)
+const panel = computed(() => effective.value?.viewConfig.editorPanel)
+const sides = ['left', 'right'] as const
+const formatOpen = ref(false)
+
+function closeFormat(event: KeyboardEvent) {
+    formatOpen.value = false
+    const group = event.currentTarget as HTMLElement
+    group.querySelector('button')?.focus()
 }
+
+// Only fold the editor's actual replacement widget. Malformed YAML and forced source stay visible.
+const hasProperties = computed(() => editorState.value && panelEnd(editorState.value) !== null)
+const propertiesOpen = ref(false)
+// A named draft can survive blur. Don't fold it away or switch it to read-only.
+function propertyDraft() {
+    return editorView.value?.dom.querySelector<HTMLInputElement>('.cm-property-draft input, .cm-property-input input, .cm-properties-widget input:focus')
+}
+
+function toggleProperties() {
+    const input = propertiesOpen.value && propertyDraft()
+    if (input) return input.focus()
+    propertiesOpen.value = !propertiesOpen.value
+}
+// Before it's drawn.
+watch(propertiesOpen, () => { if (editorView.value) foldPart(editorView.value) })
+
+async function toggleReading() {
+    const draft = !reading.value && propertyDraft()
+    if (draft) return draft.focus()
+    formatOpen.value = false
+    if (!reading.value) editorView.value?.dispatch({effects: closeLinkSuggest.of(null)})
+    reading.value = !reading.value
+    await nextTick()
+    // The marks go or come, and with them the lines' breaks.
+    if (editorView.value) play(editorView.value.contentDOM, {opacity: [.2, 1]})
+    if (!reading.value) editorView.value?.focus()
+}
+
+function onKeydown(event: KeyboardEvent) {
+    // Before the first composition update, CodeMirror can still run Enter/Tab or an editor shortcut.
+    if (composing.value || event.isComposing || event.keyCode === 229) return event.stopPropagation()
+    const target = event.target
+    // The editor follows links on mousedown and suppresses the browser's own navigation on click.
+    if (event.key === 'Enter' && target instanceof HTMLAnchorElement && target.matches('.cm-link, .cm-clickable-link')) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (target.dataset.internalLink) return openLink({referenceId: target.dataset.referenceId})
+        if (target.dataset.url) return openUrlInBrowser(target.dataset.url)
+        return
+    }
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+    if (!(target instanceof HTMLElement) || !target.matches('.cm-content')) return
+    const view = EditorView.findFromDOM(target)
+    const caret = view?.coordsAtPos(view.state.selection.main.head)
+    if (!caret) return
+    event.preventDefault()
+    target.dispatchEvent(new MouseEvent('contextmenu', {
+        clientX: caret.left, clientY: caret.bottom, button: 2, bubbles: true, cancelable: true,
+    }))
+}
+
+// Typing the third dash at the top of a note clicks Add property, before its input takes focus.
+function onPropertyAdd(event: MouseEvent) {
+    if ((event.target as Element).closest('.cm-properties-add')) propertiesOpen.value = true
+}
+
+// The editor's ArrowUp binding focuses Add property. Reveal it first when entering a folded panel.
+const enterProperties = Prec.high(keymap.of([{
+    key: 'ArrowUp',
+    run(view) {
+        if (propertiesOpen.value || readOnly.value) return false
+        const end = panelEnd(view.state)
+        if (end === null || view.moveToLineBoundary(view.state.selection.main, false, true).head > end + 1) return false
+        propertiesOpen.value = true
+        nextTick(() => view.dom.querySelector<HTMLElement>('.cm-properties-add')?.focus())
+        return true
+    },
+}]))
+// Some rich-text commands dispatch changes without checking the editable facet. Still accept model reloads.
+const protectReading = EditorState.transactionFilter.of(tr =>
+    tr.startState.readOnly && tr.docChanged && tr.newDoc.toString() !== content.value ? [] : tr)
+const editorExtensions = computed(() => [
+    ...extensions.value, stateTracker, enterProperties, protectReading,
+    EditorView.contentAttributes.of({'aria-label': fileName.value || props.filePath, tabindex: '0'}),
+])
 
 // A link in the note opens its file's tab.
 const $navi = useAppNavigator()
 const {openTab} = useActiveTabs(session)
-async function openLink({referenceId}: InternalLinkClickDetail) {
+async function openLink({referenceId}: Pick<InternalLinkClickDetail, 'referenceId'>) {
     if (session?.workspaceSession && referenceId) await $navi.toWorkspaceTab(props.sessionId, openTab(referenceId))
 }
 // The editor follows no link itself: a web or mail link opens in the default app.
@@ -78,7 +162,6 @@ const $qt = useQuickToasts()
 // The properties panel's suggestions: the workspace's property names and values.
 const properties = usePropertiesOptions(session)
 const selected = ref('')
-const readOnly = computed(() => props.disabled || props.renaming)
 
 function onMenuOpen(open: boolean) {
     const state = editorView.value?.state
@@ -125,6 +208,7 @@ async function onCloseAutoFocus(event: Event) {
 async function paste(view: EditorView) {
     const data = new DataTransfer()
     data.setData('text/plain', await readText())
+    if (readOnly.value || view !== editorView.value) return
     view.focus()
     view.contentDOM.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}))
 }
@@ -135,7 +219,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     return [
         [
             {label: t(`${menu}.cut`), icon: 'i-lucide-scissors', kbds: ['meta', 'x'], disabled: none || readOnly.value, onSelect: act(async view => {
+                const {doc, selection} = view.state
                 await writeText(selected.value)
+                if (readOnly.value || view !== editorView.value || doc !== view.state.doc || !selection.eq(view.state.selection)) return
                 view.dispatch({...view.state.replaceSelection(''), userEvent: 'delete.cut'})
             })},
             {label: t(`${menu}.copy`), icon: 'i-lucide-copy', kbds: ['meta', 'c'], disabled: none, onSelect: act(() => writeText(selected.value))},
@@ -158,6 +244,16 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         :renaming="renaming"
     >
         <template #default>
+            <UButton
+                v-if="hasProperties"
+                data-part="metadata"
+                :aria-expanded="propertiesOpen"
+                :disabled="composing"
+                color="neutral" size="xs" variant="ghost"
+                :icon="propertiesOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                :label="t('app.editor.ui.propertiesToggle')"
+                @click="toggleProperties"
+            />
             <UContextMenu :items="menuItems" :content="{ onCloseAutoFocus }" @update:open="onMenuOpen">
                 <!-- Frontmatter shows as the editor's own properties panel, offering the workspace's names and values. -->
                 <Editor
@@ -166,9 +262,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                     :extensions="editorExtensions"
                     ref="editorInstance"
                     v-model="content"
-                    class="max-w-2xl w-full"
+                    :class="`markdown-editor w-full ${foldArrows ? '' : 'ps-4' /* The arrows' room: the text stays below Properties. */}`"
+                    data-part="editor"
+                    :data-properties-open="propertiesOpen"
+                    :data-composing="composing"
+                    @compositionstart.capture="composing = true"
+                    @compositionend.capture="composing = false"
+                    @keydown.capture="onKeydown"
+                    @click.capture="onPropertyAdd"
                     :special-code-block-map="codeBlockMap"
                     :internal-link-map="links"
+                    :fold-gutter="foldArrows"
                     :markdown="markdown"
                     :properties="properties"
                     context-menu-size="sm"
@@ -178,15 +282,70 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
                 />
             </UContextMenu>
         </template>
-        <template #header-left>
-            <ViewerEditorComponentHeaderTools v-for="tools in toolsAt('left')" :key="tools" :tools="tools" :view="editorView" :state="editorState" :disabled="readOnly"/>
-        </template>
-        <template #header-right>
-            <ViewerEditorComponentHeaderTools v-for="tools in toolsAt('right')" :key="tools" :tools="tools" :view="editorView" :state="editorState" :disabled="readOnly"/>
+        <template v-for="side in sides" :key="side" #[`header-${side}`]>
+            <ViewerEditorComponentHeaderTools
+                v-if="panel?.headerHistory === side"
+                class="history-tools"
+                tools="history" :view="editorView" :state="editorState" :disabled="readOnly || composing"
+            />
+            <div
+                v-if="panel?.headerFormatting === side"
+                class="flex items-center z-10"
+                :class="{'flex-row-reverse': side === 'right'}"
+                @keydown.esc="closeFormat"
+            >
+                <UButton
+                    data-part="format"
+                    :aria-expanded="formatOpen"
+                    :aria-label="t('app.editor.ui.formatTools')"
+                    :disabled="readOnly || composing"
+                    icon="i-lucide-type" size="xs" variant="ghost" color="neutral"
+                    @mousedown.prevent
+                    @click="formatOpen = !formatOpen"
+                />
+                <ViewerEditorComponentHeaderTools
+                    v-if="formatOpen"
+                    tools="format" :view="editorView" :state="editorState" :disabled="readOnly || composing"
+                />
+            </div>
+            <UButton
+                v-if="side === 'right'"
+                data-part="reading"
+                :aria-pressed="reading"
+                :aria-label="t('app.editor.ui.readOnly')"
+                :disabled="disabled || renaming || composing"
+                icon="i-lucide-book-open" size="xs" color="neutral"
+                :variant="reading ? 'soft' : 'ghost'"
+                @click="toggleReading"
+            />
         </template>
     </ViewerEditorLayoutWrapper>
 </template>
 
 <style scoped>
+.history-tools:not(:focus-within, :has(button:enabled)) { visibility: hidden; }
+[data-part=format][aria-expanded=true] { background: color-mix(in oklab, var(--ui-primary) 10%, transparent); }
 
+[data-part=metadata], .markdown-editor { max-width: var(--vertex-measure); }
+[data-part=metadata] { width: 100%; padding-inline-start: 10px; color: var(--vertex-hint); margin-bottom: 8px; }
+
+.markdown-editor[data-properties-open=false] :deep(.cm-properties-widget:not(:focus-within)) { display: none; }
+.markdown-editor { --metadata-label-width: clamp(5rem, 16cqw, 8rem); }
+.markdown-editor :deep(.cm-content:not(.cm-content .cm-content)) {
+    color: var(--ui-text-highlighted);
+    font-size: var(--vertex-editor-size);
+    line-height: var(--vertex-leading);
+    font-weight: 400;
+    letter-spacing: -.008em;
+}
+.markdown-editor :deep(.cm-properties [data-slot=root]:not(:focus-within, :hover)) { box-shadow: none; }
+.markdown-editor :deep(.cm-property-key input), .markdown-editor :deep(.cm-properties-actions button) { color: var(--vertex-hint); }
+</style>
+
+<style>
+/* Reka portals these outside the sheet. */
+body:has(.markdown-editor[data-composing=true]) [data-reka-popper-content-wrapper]:has(.cm-slash-menu, .cm-link-suggest, .cm-selection-toolbar) {
+    visibility: hidden;
+    pointer-events: none;
+}
 </style>

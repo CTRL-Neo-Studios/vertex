@@ -22,7 +22,7 @@ const editor = useTemplateRef<{ view: EditorView | undefined }>('editor')
 const $route = useRoute()
 const session = useActiveSessions().getSession(computed(() => $route.params.sessionId as string))
 const properties = usePropertiesOptions(session)
-const {ready, codeBlocks: codeBlockMap, links, markdown, extensions} = useNoteEditor(session, () => props.notePath)
+const {ready, codeBlocks: codeBlockMap, links, markdown, extensions, foldArrows} = useNoteEditor(session, () => props.notePath, () => props.readonly)
 // The editor follows no link itself: a web or mail link opens in the default app.
 const {openUrlInBrowser} = useAppOpener()
 
@@ -50,6 +50,7 @@ watch(() => editor.value?.view, (view) => {
             :extensions="extensions"
             :special-code-block-map="codeBlockMap"
             :internal-link-map="links"
+            :fold-gutter="foldArrows"
             :markdown="markdown"
             :properties="properties"
             context-menu-size="sm"

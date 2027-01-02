@@ -5,3 +5,4 @@
  * `setFrontmatterProperty` changes one key of a note's text with it).
  */
 export * from '#shared/utils/vault'
+export {parseNoteMeta} from '#shared/utils/index/parse'

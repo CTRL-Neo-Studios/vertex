@@ -15,7 +15,7 @@ const route = useRoute()
 const id = computed(() => String(route.params.id))
 const page = computed(() => [...settingsPages.items.values()].find(def => contributionPlugin(def) === id.value))
 watch(page, def => {
-    if (def) void navigateTo(`${Routes.settings}/${def.id}`, {replace: true})
+    if (def) void navigateTo({path: `${Routes.settings}/${def.id}`, query: route.query}, {replace: true})
 }, {immediate: true})
 </script>
 

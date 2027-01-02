@@ -1,9 +1,10 @@
 import {h} from 'vue'
-import type {PanelViewContext, PluginContext, SessionContext, TabProps} from '#shared/plugin/api'
+import type {PaletteItem, PanelViewContext, PluginContext, PluginMenuItem, SessionContext, TabProps} from '#shared/plugin/api'
 import {definePlugin} from '#shared/plugin/api'
-import type {ChatConfig} from '../shared/types'
+import {bestMatches} from '#shared/plugin/text'
+import type {ChatConfig, ChatHit, ChatSummary} from '../shared/types'
 import type {ChatApi} from './api'
-import {chatSummaryOf, stateKey, useChats} from './lib/chats'
+import {chatSummaryOf, useChats} from './lib/chats'
 import {useChatActions} from './lib/actions'
 import {chatChangeOf} from './lib/changes'
 import {registerTool} from './lib/tools'
@@ -16,6 +17,8 @@ let ctx: PluginContext<ChatConfig> | undefined
 export const chatContext = () => ctx!
 
 let session: SessionContext | undefined
+/** What a chat's tab needs of the session, from `onSession`. */
+let tabs: Pick<ReturnType<typeof useChats>, 'liveChat' | 'showInSidePanel'> & Pick<ReturnType<typeof useChatActions>, 'chatActions'> | undefined
 /**
  * This window's session, for the components inside chat's views (the views and tabs get it as their `session` prop);
  * `undefined` until it starts and after it ends.
@@ -36,10 +39,8 @@ export default definePlugin<ChatConfig>({
         context.views.panel({
             id: 'chats', label: 'plugins.chat.chats', icon: 'i-lucide-messages-square', defaultArea: 'left',
             when: chatViewOn,
-            // Search beside the Chats view searches chats.
-            search: ({session}) => {
-                if (session) useState<boolean>(stateKey('search-open', session.uuid), () => false).value = true
-            },
+            // Search beside the Chats view searches chats, in the palette (whose button it is).
+            search: () => context.use('palette')?.openGroup('chats'),
             component: () => import('./components/ListPanel.vue'),
         })
         context.views.panel({
@@ -55,6 +56,15 @@ export default definePlugin<ChatConfig>({
                 return {label: (session && chatSummaryOf(session, id)?.title) || t('plugins.chat.untitled'), icon: 'i-lucide-message-square'}
             },
             persist: true,
+            menu(id) {
+                const chat = session && chatSummaryOf(session, id)
+                return chat && tabs ? tabs.chatActions(chat, 'tab') as PluginMenuItem[][] : []
+            },
+            async preview(id) {
+                const last = (await tabs?.liveChat(id))?.messages.at(-1)
+                return last?.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+            },
+            panel: {view: 'chat', show: id => tabs?.showInSidePanel(id)},
             // ChatView takes the chat as `chatId`, as the Chat view draws it too.
             component: async () => {
                 const {default: ChatView} = await import('./components/View.vue')
@@ -73,10 +83,12 @@ export default definePlugin<ChatConfig>({
         context.onSession((s) => {
             session = s
             onScopeDispose(() => {
-                if (session === s) session = undefined
+                if (session === s) session = tabs = undefined
             })
             if (!s.session.workspaceSession) return
-            const {root, syncExternal, askInChat} = useChats(s)
+            const {root, index, refresh, search, syncExternal, askInChat, liveChat, showInSidePanel, openInTab} = useChats(s)
+            // A chat's tab takes its name from the index, which only the Chats view used to read.
+            watch(() => !index.value && s.tabs.list().some(tab => tab.kind === 'chat'), needed => { if (needed) void refresh() }, {immediate: true})
             // Chats synced in from elsewhere (the index ignores `.vertex/`): one refresh per burst.
             const changed = new Set<string>()
             const flush = useDebounceFn(() => {
@@ -89,10 +101,42 @@ export default definePlugin<ChatConfig>({
                 void flush()
             })
             // File → New Chat: opens it in a tab; a locked vault or a failure shows as a toast (useChatActions.run).
-            const {newChat} = useChatActions(s)
+            const {run, chatTitle, newChat, chatActions} = useChatActions(s)
+            tabs = {liveChat, showInSidePanel, chatActions}
+            // The palette's Chats: the last ones, or those whose title or messages have the query.
+            const chatItem = (chat: ChatSummary): PaletteItem => ({
+                id: chat.id, label: chatTitle(chat), icon: 'i-lucide-message-square', meta: chat.folder, verb: t('plugins.chat.open'),
+                onSelect: () => run(() => openInTab(chat.id)),
+                actions: () => chatActions(chat) as PluginMenuItem[][],
+            })
+            watchEffect(onCleanup => {
+                if (!chatOn()) return
+                onCleanup(context.commands.paletteGroup({
+                    id: 'chats', label: () => t('plugins.chat.chats'), tab: true, order: 60,
+                    items() {
+                        // Read the first time it's looked at, not with every window.
+                        if (!index.value) void refresh()
+                        return [...index.value?.chats ?? []].sort((a, b) => b.updated - a.updated).slice(0, 50).map(chatItem)
+                    },
+                    async search(query, {limit}) {
+                        if (!index.value) await refresh()
+                        const chats = index.value?.chats ?? [], byId = new Map(chats.map(chat => [chat.id, chat]))
+                        const {found, loose} = bestMatches(chats, query, chatTitle, limit)
+                        const titles = loose ? [] : found.map(chatItem)
+                        // A locked store has titles neither: `refresh` left the index empty.
+                        const hits: ChatHit[] = query.length > 1 && chats.length ? await search(query) : []
+                        return [...titles, ...hits.flatMap(({id, snippet}) => {
+                            const chat = byId.get(id)
+                            return chat ? [{...chatItem(chat), id: `message:${id}`, label: snippet, icon: 'i-lucide-text-search', meta: chatTitle(chat)}] : []
+                        })].slice(0, limit)
+                    },
+                }))
+            })
             context.commands.register({
                 id: 'new',
                 label: 'plugins.chat.commandNewChat',
+                icon: 'i-lucide-message-square-plus',
+                palette: true,
                 accelerator: 'CmdOrCtrl+Shift+L',
                 menu: {section: 'file', group: 0},
                 enabled: chatOn,
