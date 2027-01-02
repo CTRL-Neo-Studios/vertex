@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@type32/workflows": "^0.1.4",
+    "@type32/workflows": "^0.2.0",
     "@vue-flow/core": "^1.48.2"
   }
 }

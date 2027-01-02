@@ -25,6 +25,7 @@ import silent from '~/ux-silent'
 import desktopTrial from '~/ux-desktop'
 import backgroundTrial from '~/ux-background'
 import handsTrial from '~/ux-hands'
+import workflowsTrial from '~/ux-workflows'
 
 const win = getCurrentWindow()
 const root = document.documentElement
@@ -578,6 +579,7 @@ async function run() {
     if (root.dataset.launch === 'desktop') return desktopTrial(helpers)
     if (root.dataset.launch.startsWith('background')) return backgroundTrial(helpers)
     if (root.dataset.launch === 'hands') return handsTrial(helpers)
+    if (root.dataset.launch === 'workflows') return workflowsTrial(helpers)
     if (root.dataset.launch.startsWith('package-')) return runPackages(helpers)
     if (root.dataset.launch.startsWith('settings-')) return runStudio(helpers)
     if (win.label === 'settings') return location.pathname === '/settings/theme' ? themeSettings(helpers) : settingsWindow()

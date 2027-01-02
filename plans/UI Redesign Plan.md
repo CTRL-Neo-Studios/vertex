@@ -1,6 +1,6 @@
 # Vertex UI redesign
 
-Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026). [UX9, the palette over other apps](#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026), and [UX10, running without a window](#19-ux10-running-without-a-window-results-and-limits-1-jan-2027), are built and wait for your eye. [What's left](#20-what-was-still-open-1-jan-2027) needs your hands or another computer.** Replaces the look
+Written 29 Dec 2026. **Status: UX11 to UX13 done; you liked UX12 and the new mockups (30 Dec). The Theme page, UX8's palette, UX14 and [UX7's shortcuts](#15-ux7-shortcuts-results-and-limits-30-dec-2026) are built; you said they look good. [Any line can still go](#14-ux14-results-and-every-line-that-remains-30-dec-2026). UX15 took most motion away instead of making it quick, so it's withdrawn. [UX16, motion](#7-ux16-motion), is [built](#ux161-to-ux166-everything-else-31-dec-2026). [UX9, the palette over other apps](#18-ux9-the-palette-over-other-apps-results-and-limits-31-dec-2026), and [UX10, running without a window](#19-ux10-running-without-a-window-results-and-limits-1-jan-2027), are built and wait for your eye. [What's left](#21-one-row-on-windows-and-linux-and-three-whole-computers-1-jan-2027) needs your hands or another computer.** Replaces the look
 delivered by UX3 and UX5 in [UI and UX Improvement Plan](UI%20and%20UX%20Improvement%20Plan.md). UX7–UX10 there wait for this.
 
 **Vertex should look like the software you pointed at: calm tones instead of lines, edges that dissolve instead of
@@ -357,7 +357,7 @@ Added as you asked:
 [Chat dragged to the side](assets/ux12/docked.webp) · [Tab preview](assets/ux12/preview.webp) · [Tab menu](assets/ux12/menu.webp) · [Links](assets/ux12/links.webp) ·
 [Day](assets/ux12/day.webp) · [720 px, Git](assets/ux12/narrow.webp) · [Plugins, scrolled](assets/ux12/settings.webp)
 
-**Left for later:** the checkbox that takes the plugin icon's place on hover.
+**Added 1 Jan 2027:** in Settings → Plugins, the checkbox takes the icon's place on hover, on keyboard focus, and in every row once one is ticked.
 **Not checked:** physical drags and hovers, Windows and Linux, a real chat in progress while its tab moves.
 
 [Smoke cases 168–170](../SMOKE.md). Repeat with `node scripts/ux1/run.mjs --record --look`.

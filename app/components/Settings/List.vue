@@ -3,9 +3,10 @@ import {ask} from "@tauri-apps/plugin-dialog";
 import type {SettingsListAction, SettingsListProps} from "#shared/plugin/components";
 
 /**
- * A list in a settings section (`SettingsListProps`): a search and its filters, and with actions a checkbox per row,
- * one for all the rows shown and the actions on the selection; headings by `group`; "nothing yet" and "nothing
- * matches". Every part is a `SettingsRow`, so the section's anatomy holds. Published to plugins.
+ * A list in a settings section (`SettingsListProps`): a search and its filters, and with actions a checkbox per row
+ * (in its icon's place, if it has one), one for all the rows shown and the actions on the selection; headings by
+ * `group`; "nothing yet" and "nothing matches". Every part is a `SettingsRow`, so the section's anatomy holds.
+ * Published to plugins.
  */
 const props = defineProps<SettingsListProps<T>>()
 const query = defineModel<string>('query', {default: ''})
@@ -75,6 +76,7 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
             <div class="flex flex-wrap items-center gap-3">
                 <UCheckbox
                     v-if="selecting"
+                    :class="icon && 'mx-0.5'"
                     :model-value="allState"
                     :disabled="!selectableShown.length"
                     :aria-label="t('app.settings.list.selectAll')"
@@ -108,15 +110,26 @@ async function run(action: SettingsListAction<T>, targets: T[]) {
             <SettingsRow v-if="heading" stacked data-settings-list-heading>
                 <h3 class="text-xs font-medium text-dimmed">{{ heading }}</h3>
             </SettingsRow>
-            <SettingsRow stacked :data-settings-list-row="item.id">
+            <SettingsRow stacked class="group/row" :data-settings-list-row="item.id">
                 <div class="flex flex-wrap items-center gap-3 min-h-7">
-                    <UCheckbox
-                        v-if="selecting"
-                        :model-value="selected.has(item.id)"
-                        :disabled="!canSelect(item)"
-                        :aria-label="t('app.settings.list.select')"
-                        @update:model-value="on => toggle([item.id], on === true)"
-                    />
+                    <!-- One place for both: the checkbox shows for the row in use, and in every row once one is ticked. -->
+                    <div v-if="selecting || icon" class="grid shrink-0 place-items-center *:col-start-1 *:row-start-1" :class="icon && 'size-5'">
+                        <UIcon
+                            v-if="icon"
+                            :name="icon(item)"
+                            class="size-5 text-muted transition-opacity"
+                            :class="selecting && canSelect(item) && (selected.size ? 'opacity-0' : 'group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0')"
+                        />
+                        <UCheckbox
+                            v-if="selecting && (!icon || canSelect(item))"
+                            class="transition-opacity"
+                            :class="icon && !selected.size && 'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100'"
+                            :model-value="selected.has(item.id)"
+                            :disabled="!canSelect(item)"
+                            :aria-label="t('app.settings.list.select')"
+                            @update:model-value="on => toggle([item.id], on === true)"
+                        />
+                    </div>
                     <div class="flex-1 basis-40 min-w-0">
                         <slot name="row" :item/>
                     </div>

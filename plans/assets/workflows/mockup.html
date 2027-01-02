@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vertex workflows: working mockup</title>
+<style>
+@font-face { font-family: Geist; src: url('../../../public/fonts/geist/Geist.woff2') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: 'Geist Mono'; src: url('../../../public/fonts/geist-mono/Geist-Mono.woff2') format('woff2'); font-weight: 100 900; }
+@property --ft { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fb { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+:root {
+    --accent: #7c5cf0; --sheet: #ffffff; --ground: #f1f1f3; --float: #ffffff; --card: #ffffff;
+    --ink: #18181b; --text: #3a3a40; --soft: #6b6b74; --good: #16803c; --warn: #a15c00; --bad: #c62a2f;
+    --shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 24px rgb(0 0 0 / 6%);
+    --lift: 0 0 0 1px rgb(0 0 0 / 8%), 0 24px 70px rgb(0 0 0 / 22%);
+    --hover: color-mix(in oklab, var(--ink) 4%, transparent);
+    --picked: color-mix(in oklab, var(--ink) 7%, transparent);
+    --open: color-mix(in oklab, var(--accent) 15%, transparent);
+    --well: color-mix(in oklab, var(--ink) 7%, transparent);
+    --thumb: color-mix(in oklab, var(--ink) 22%, transparent);
+    --ease: cubic-bezier(.2, .78, .24, 1);
+    --notes: #7c4ddb; --files: #2f6fe0; --ask: #0b7f95; --flow: #a86a00; --props: #4f55d8; --start: #8a7000;
+}
+:root.dark { color-scheme: dark;
+    --accent: #a78bfa; --sheet: #18181b; --ground: #202023; --float: #27272b; --card: #232327;
+    --ink: #fafafa; --text: #d6d6db; --soft: #9a9aa5; --good: #5fd08a; --warn: #f0b35a; --bad: #ff8589;
+    --shadow: 0 0 0 1px rgb(255 255 255 / 2.5%), 0 8px 30px rgb(0 0 0 / 35%);
+    --lift: 0 0 0 1px rgb(255 255 255 / 9%), 0 24px 80px rgb(0 0 0 / 60%);
+    --notes: #b794f6; --files: #7fb0ff; --ask: #5cd0e0; --flow: #f3b64e; --props: #a0a6ff; --start: #e6cf4a;
+}
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 18px; background: #8b8b92; font: 400 13px/1.45 Geist, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+:root.dark body { background: #3b3b41; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start; }
+:is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+svg { width: 16px; height: 16px; flex: none; }
+::-webkit-scrollbar { width: 12px; height: 12px; } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background-color: transparent; background-clip: content-box; border: 4px solid transparent; border-radius: 99px; }
+:hover::-webkit-scrollbar-thumb { background-color: var(--thumb); }
+[data-fade] { --ft: 0px; --fb: 0px; transition: --ft .2s var(--ease), --fb .2s var(--ease); mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent); }
+[data-fade~=top] { --ft: 32px; } [data-fade~=bottom] { --fb: 40px; }
+
+.bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 6px; border-radius: 12px; background: var(--float); }
+.seg { display: flex; align-items: center; gap: 2px; } .seg > span { padding-inline: 8px 4px; color: var(--soft); }
+.seg button { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; }
+.seg button:hover { background: var(--hover); } .seg button[aria-pressed=true] { background: var(--picked); color: var(--ink); }
+
+/* The window, as in the app. */
+.win { position: relative; display: grid; grid-template: 44px minmax(0, 1fr) / 252px minmax(0, 1fr); width: min(1240px, calc(100vw - 36px)); height: 780px; border-radius: 13px; overflow: hidden; background: var(--ground); box-shadow: 0 30px 80px rgb(0 0 0 / 35%); }
+.win.small { width: 900px; height: 600px; }
+.lights { position: absolute; top: 15px; left: 15px; display: flex; gap: 8px; } .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.side { grid-row: 1 / 3; padding: 7px 2px 0 10px; overflow: hidden; }
+.space { display: flex; align-items: center; gap: 7px; height: 30px; margin: 0 0 12px 98px; font-weight: 550; color: var(--ink); } .space b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent); color: var(--sheet); font-size: 10px; }
+.row { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding-inline: 10px; border-radius: 8px; color: var(--text); } .row svg { color: var(--soft); }
+.row:hover { background: var(--hover); } .row[aria-current=page] { background: var(--open); color: var(--ink); font-weight: 550; } .row .tag { margin-inline-start: auto; font-size: 11px; color: var(--soft); font-weight: 400; }
+.tabs { display: flex; align-items: center; justify-content: center; gap: 2px; } .tab { height: 30px; display: flex; align-items: center; padding-inline: 12px; border-radius: 9px; color: var(--soft); white-space: nowrap; } .tab.on { background: var(--open); color: var(--ink); font-weight: 550; }
+.sheet { position: relative; min-width: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow); overflow: hidden; }
+
+/* The page's own row: how you look at it on the left, what it does on the right. Grey until touched. */
+.head { position: absolute; z-index: 6; inset: 0 0 auto; display: flex; align-items: center; gap: 4px; height: 46px; padding-inline: 10px; }
+.head .seg { padding: 2px; border-radius: 10px; background: var(--well); } .head .seg button { padding: 4px 10px; color: var(--soft); } .head .seg button[aria-pressed=true] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 15%); }
+.gap { flex: 1; }
+.act { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 11px; border-radius: 8px; color: var(--text); white-space: nowrap; transition: background-color .12s; }
+.act:hover { background: var(--well); color: var(--ink); } .act.fill { background: var(--well); color: var(--ink); } .act.fill:hover { background: var(--picked); } .act.fill svg { color: var(--accent); }
+.act:disabled { opacity: .4; pointer-events: none; }
+.icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; color: var(--soft); } .icon:hover { background: var(--well); color: var(--ink); }
+
+/* Steps: a page you read, in the column and type of a note. */
+.paper { position: absolute; inset: 0; overflow-y: auto; padding: 62px clamp(14px, 5%, 60px) 120px; }
+.paper > div { max-width: 720px; margin: auto; }
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.035em; color: var(--ink); padding-inline: 10px; }
+.can { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 22px; padding-inline: 10px; color: var(--soft); } .can span { display: flex; align-items: center; gap: 5px; } .can svg { width: 14px; height: 14px; }
+.step { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 0 10px; align-items: start; padding: 7px 10px; border-radius: 10px; font-size: 15px; line-height: 28px; color: var(--ink); outline-offset: -2px; transition: background-color .12s; }
+.step:hover { background: var(--hover); } .step.sel { background: var(--picked); }
+.dot { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--c); background: color-mix(in oklab, var(--c) 13%, transparent); }
+.grip { position: absolute; left: -20px; top: 11px; width: 18px; height: 20px; display: grid; place-items: center; color: var(--soft); opacity: 0; cursor: grab; } .step:is(:hover, .sel, :focus-within) > .grip { opacity: 1; }
+.step > .say { min-width: 0; }
+.w { white-space: pre-wrap; }
+.out { margin-inline-start: 8px; font-size: 12px; color: var(--soft); white-space: nowrap; opacity: 0; transition: opacity .12s; } .step:is(:hover, .sel, :focus-within) .out, .step[data-lit] .out { opacity: 1; }
+.step[data-lit] { background: var(--open); }
+.end { display: flex; align-items: center; gap: 2px; min-height: 28px; font-size: 12.5px; color: var(--soft); }
+.end .icon { opacity: 0; } .step:is(:hover, .sel, :focus-within) .end .icon { opacity: 1; }
+.got { display: flex; align-items: center; gap: 5px; max-width: 190px; } .got span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .got svg { width: 14px; height: 14px; color: var(--good); }
+.step.going .dot { animation: now 1s ease-in-out infinite alternate; } @keyframes now { to { background: color-mix(in oklab, var(--c) 45%, transparent); } }
+.in { position: relative; margin-inline-start: 24px; padding-inline-start: 14px; } .in::before { content: ''; position: absolute; inset: 2px auto 6px 0; border-left: 1px dotted color-mix(in oklab, var(--ink) 28%, transparent); }
+.branch { padding: 5px 10px 1px; font-size: 12.5px; color: var(--soft); }
+.more { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 2px 18px; padding-block: 2px 4px; font-size: 13px; color: var(--soft); }
+.help { grid-column: 2 / 4; font-size: 13px; line-height: 22px; color: var(--warn); }
+
+/* A value you typed has a field's tone. A value from another step is a chip that names it. One still missing is dashed. */
+.well { display: inline; padding: 3px 7px; border-radius: 6px; background: var(--well); color: var(--ink); outline: 0; white-space: pre-wrap; box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: text; transition: background-color .12s; }
+.well:focus { box-shadow: 0 0 0 2px var(--accent); } .well[data-empty]::before { content: attr(data-ph); color: var(--soft); }
+.need:not(:focus) { background: none; box-shadow: inset 0 0 0 1px var(--warn); } .need:not(:focus)::before { color: var(--warn) !important; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; margin-inline: 1px; padding-inline: 8px; border-radius: 99px; background: var(--card); box-shadow: 0 0 0 1px color-mix(in oklab, var(--c, var(--soft)) 45%, transparent); font-size: .93em; line-height: 1; color: var(--ink); vertical-align: -1px; cursor: pointer; user-select: none; }
+.chip:hover { background: color-mix(in oklab, var(--c, var(--soft)) 12%, var(--card)); } .chip svg { width: 13px; height: 13px; color: var(--c, var(--soft)); } .chip i, .row i { font-style: normal; color: var(--soft); }
+.chip.miss { box-shadow: inset 0 0 0 1px var(--warn); background: none; color: var(--warn); } .chip .well { padding: 2px 6px; }
+.ins { display: none; width: 22px; height: 22px; margin-inline: 3px; vertical-align: -6px; } .step:is(.sel, :focus-within) .ins { display: inline-grid; }
+.add { display: flex; align-items: center; gap: 10px; width: 100%; height: 42px; padding-inline: 10px; border-radius: 10px; color: var(--soft); font-size: 15px; } .add svg { width: 28px; } .add:hover { background: var(--hover); color: var(--ink); }
+.in .add { height: 34px; font-size: 13.5px; }
+.drop { height: 2px; margin: -1px 10px; border-radius: 2px; background: var(--accent); }
+
+/* What floats: menus, and the line that reports a run. */
+.menu { position: absolute; z-index: 20; width: 320px; max-height: 380px; display: flex; flex-direction: column; border-radius: 13px; background: var(--float); box-shadow: var(--lift); overflow: hidden; animation: come .1s var(--ease); } .menu.wide { width: 440px; } @keyframes come { from { opacity: 0; transform: translateY(-4px); } }
+.menu input { height: 42px; padding-inline: 14px; border: 0; background: none; outline: 0 !important; font: 400 14px Geist; color: var(--ink); } .menu > div { overflow-y: auto; padding: 0 6px 8px; min-height: 0; }
+.menu .label { padding: 10px 10px 4px; font-size: 12px; color: var(--soft); } .menu .row { height: 34px; } .menu .row[aria-selected=true] { background: var(--picked); color: var(--ink); } .menu .row svg { color: var(--c, var(--soft)); } .menu .row small { margin-inline-start: auto; padding-inline-start: 12px; font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.report { position: absolute; z-index: 7; left: 50%; bottom: 14px; translate: -50%; width: max-content; max-width: min(560px, calc(100% - 28px)); border-radius: 16px; background: var(--float); box-shadow: var(--lift); overflow: hidden; } .report:empty { display: none; }
+.report > div:last-child { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 5px 6px 5px 14px; color: var(--ink); } .report .ok { color: var(--good); } .report .run { color: var(--accent); }
+.report ul { list-style: none; max-height: 210px; overflow-y: auto; padding: 10px 14px 4px; display: grid; gap: 7px; } .report li { display: flex; gap: 8px; align-items: center; color: var(--text); } .report li svg { color: var(--soft); } .report li b { font-weight: 550; color: var(--ink); }
+
+/* The canvas: the same steps as cards. Colour stays in the icon and in the wires, where it says what flows. */
+.board { position: absolute; inset: 0; overflow: hidden; cursor: default; background: radial-gradient(color-mix(in oklab, var(--ink) 12%, transparent) 1px, transparent 1.3px) var(--x, 0) var(--y, 0) / calc(22px * var(--z, 1)) calc(22px * var(--z, 1)); }
+.world { position: absolute; transform-origin: 0 0; } .world > svg { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.node { position: absolute; width: max-content; max-width: 330px; padding: 9px 12px; border-radius: 12px; background: var(--card); box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 4px 16px rgb(0 0 0 / 10%), 0 0 0 1px color-mix(in oklab, var(--ink) 6%, transparent); font-size: 14px; line-height: 27px; color: var(--ink); cursor: grab; }
+.node.sel { box-shadow: 0 0 0 2px var(--accent), 0 8px 24px rgb(0 0 0 / 18%); } .node.v { background: color-mix(in oklab, var(--card) 70%, var(--sheet)); font-size: 13px; }
+.node > .line { display: flex; gap: 9px; } .node .dot { width: 24px; height: 24px; margin-top: 2px; flex: none; } .node .dot svg { width: 14px; height: 14px; }
+.ports { display: flex; justify-content: space-between; gap: 26px; margin-top: 2px; font-size: 11.5px; line-height: 20px; color: var(--soft); } .ports > div:last-child { text-align: end; }
+.p { position: absolute; width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px var(--card); } .p.go { border-radius: 3px; background: var(--soft); clip-path: polygon(0 0, 50% 0, 100% 50%, 50% 100%, 0 100%); }
+.tools { position: absolute; z-index: 7; left: 50%; bottom: 14px; translate: -50%; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: var(--float); box-shadow: var(--lift); } .tools .act { height: 32px; } .tools output { min-width: 42px; text-align: center; color: var(--soft); }
+.now { position: absolute; inset: 0; background: center / contain no-repeat; } [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<main class="win" id="win">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side"><div class="space"><b>E</b>Estuary</div><div id="tree"></div></aside>
+    <div class="tabs" id="tabs"></div>
+    <section class="sheet" id="sheet">
+        <header class="head" id="head"></header>
+        <div class="paper" id="paper" data-fade><div id="list"></div></div>
+        <div class="board" id="board" hidden><div class="world" id="world"></div></div>
+        <div class="tools" id="tools" hidden></div>
+        <div class="report" id="report" aria-live="polite"></div>
+        <div class="now" id="now" hidden></div>
+    </section>
+</main>
+<script>
+const ICONS = {"panel-left":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/></g>","panel-right":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M15 3v18\"/></g>","chevron-down":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 9l6 6l6-6\"/>","chevron-right":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m9 18l6-6l-6-6\"/>","x":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M18 6L6 18M6 6l12 12\"/>","files":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\"/><path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706zM5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\"/></g>","messages-square":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2zm4-1a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1\"/>","search":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m21 21l-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/></g>","git-branch":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 6a9 9 0 0 0-9 9V3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/></g>","file-plus":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M9 15h6m-3 3v-6\"/></g>","folder-plus":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 10v6m-3-3h6m5 7a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>","folder":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>","folder-open":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>","list":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13\"/>","sparkles":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/></g>","file-text":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8\"/></g>","plus":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 12h14m-7-7v14\"/>","play":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","undo-2":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M9 14L4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/></g>","flask-conical":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7\"/>","step-forward":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432zM3 4v16\"/>","pause":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"5\" height=\"18\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"5\" height=\"18\" x=\"5\" y=\"3\" rx=\"1\"/></g>","square":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" rx=\"2\"/>","check":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M20 6L9 17l-5-5\"/>","circle-alert":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 8v4m0 4h.01\"/></g>","grip-vertical":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"9\" cy=\"12\" r=\"1\"/><circle cx=\"9\" cy=\"5\" r=\"1\"/><circle cx=\"9\" cy=\"19\" r=\"1\"/><circle cx=\"15\" cy=\"12\" r=\"1\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><circle cx=\"15\" cy=\"19\" r=\"1\"/></g>","trash-2":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>","copy":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></g>","repeat":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m17 2l4 4l-4 4\"/><path d=\"M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4l4-4\"/><path d=\"M21 13v1a4 4 0 0 1-4 4H3\"/></g>","split":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M16 3h5v5M8 3H3v5\"/><path d=\"M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3m12 6l6-6\"/></g>","bell":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10.268 21a2 2 0 0 0 3.464 0m-10.47-5.674A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>","file-search":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><circle cx=\"11.5\" cy=\"14.5\" r=\"2.5\"/><path d=\"M13.3 16.3L15 18\"/></g>","calendar":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M8 2v3m8-3v3\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/></g>","tag":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z\"/><circle cx=\"7.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/></g>","pencil-line":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M13 21h8M15 5l4 4m2.174-2.188a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/>","folder-input":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2 13h8M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1\"/><path d=\"m7 16l3-3l-3-3\"/></g>","message-circle":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092a10 10 0 1 0-4.777-4.719\"/>","text-cursor-input":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 20h-1a2 2 0 0 1-2-2a2 2 0 0 1-2 2H6m7-12h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7m-8 0H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1m1-4h1a2 2 0 0 1 2 2a2 2 0 0 1 2-2h1M9 6v12\"/>","workflow":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"8\" height=\"8\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M7 11v4a2 2 0 0 0 2 2h4\"/><rect width=\"8\" height=\"8\" x=\"13\" y=\"13\" rx=\"2\"/></g>","list-tree":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M8 5h13m-8 7h8m-8 7h8M3 10a2 2 0 0 0 2 2h3\"/><path d=\"M3 5v12a2 2 0 0 0 2 2h3\"/></g>","route":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><circle cx=\"6\" cy=\"5\" r=\"3\"/></g>","zoom-in":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21l-4.35-4.35M11 8v6m-3-3h6\"/></g>","zoom-out":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21l-4.35-4.35M8 11h6\"/></g>","scan":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2\"/>","wand-sparkles":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9\"/>","ellipsis":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/></g>","corner-down-right":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"m15 10l5 5l-5 5\"/><path d=\"M4 4v7a4 4 0 0 0 4 4h12\"/></g>","circle-play":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/></g>","hash":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M4 9h16M4 15h16M10 3L8 21m8-18l-2 18\"/>","toggle-left":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"9\" cy=\"12\" r=\"3\"/><rect width=\"20\" height=\"14\" x=\"2\" y=\"5\" rx=\"7\"/></g>","book-open":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z\"/>","type":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 4v16M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6\"/>","eye":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></g>","pencil":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4\"/>","arrow-right":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 12h14m-7-7l7 7l-7 7\"/>","lightbulb":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M15 14c.2-1 .7-1.7 1.5-2.5c1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5c.7.7 1.3 1.5 1.5 2.5m0 4h6m-5 4h4\"/>","maximize":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3\"/>","list-plus":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M16 5H3m8 7H3m13 7H3M18 9v6m3-3h-6\"/>","shield-check":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"m9 12l2 2l4-4\"/></g>","message-square-text":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM7 11h10M7 15h6M7 7h8\"/>","circle-help":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5m0 4h.01\"/></g>","variable":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M8 21s-4-3-4-9s4-9 4-9m8 0s4 3 4 9s-4 9-4 9M15 9l-6 6m0-6l6 6\"/>","puzzle":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M15.39 4.39a1 1 0 0 0 1.68-.474a2.5 2.5 0 1 1 3.014 3.015a1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474a2.5 2.5 0 1 0-3.014 3.015a1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474a2.5 2.5 0 1 1-3.014-3.015a1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474a2.5 2.5 0 1 0 3.014-3.015a1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z\"/>","circle-check":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m16 9l-5.5 5.5L8 12\"/></g>","clock":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/></g>","link":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m11 6l1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13m-5 5l-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11m3 4l6-6\"/>","file-pen-line":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004zm.123-5.776A1 1 0 0 1 14 7V2\"/><path d=\"M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516M8 18h1\"/></g>","notebook-pen":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4M2 6h4m-4 4h4m-4 4h4m-4 4h4\"/><path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/></g>","tags":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1zM2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193\"/><circle cx=\"10.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/></g>","message-circle-question-mark":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092a10 10 0 1 0-4.777-4.719\"/><path d=\"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5m0 4h.01\"/></g>","unplug":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m19 5l3-3M2 22l3-3m1.3 1.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6l-2.3 2.3a2.4 2.4 0 0 0 0 3.4Zm1.2-6.8L10 11m.5 5.5L13 14m-1-8l6 6l2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z\"/>","octagon-alert":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M12 16h.01M12 8v4m3.312-10a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z\"/>","minus":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 12h14\"/>","box-select":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M5 3a2 2 0 0 0-2 2m16-2a2 2 0 0 1 2 2m0 14a2 2 0 0 1-2 2M5 21a2 2 0 0 1-2-2M9 3h1M9 21h1m4-18h1m-1 18h1M3 9v1m18-1v1M3 14v1m18-1v1\"/>","sticky-note":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z\"/><path d=\"M15 3v5a1 1 0 0 0 1 1h5\"/></g>"}
+const $ = id => document.getElementById(id), root = document.documentElement
+const icon = name => `<svg viewBox="0 0 24 24">${ICONS[name] ?? ''}</svg>`
+const esc = text => String(text).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c])
+
+// What a workflow can do. Every one of these is a node Vertex has today; only the wording is new.
+const STEPS = {
+    pick: {group: 'Ask and show', say: 'Ask for a file', short: 'Ask for a file', c: 'ask', i: 'file-search', more: {title: 'Heading', only: 'Only these kinds'}, out: ['File', 'file']},
+    ask: {group: 'Ask and show', say: 'Ask {question}', short: 'Ask a question', c: 'ask', i: 'message-circle-question-mark', args: {question: ['text', 'a question']}, out: ['Answer', 'text']},
+    yesno: {group: 'Ask and show', say: 'Ask {question}', short: 'Ask yes or no', c: 'ask', i: 'circle-help', args: {question: ['text', 'a question']}, body: 'If yes', other: 'If no'},
+    show: {group: 'Ask and show', say: 'Show {message}', short: 'Show a message', c: 'ask', i: 'message-circle', args: {message: ['text', 'a message']}},
+    open: {group: 'Ask and show', say: 'Open {file}', short: 'Open a file', c: 'ask', i: 'eye', args: {file: ['file', 'a file']}},
+    create: {group: 'Notes and files', say: 'Create a note called {name}', short: 'Create a note', c: 'notes', i: 'file-plus', args: {name: ['text', 'a name']}, more: {folder: 'In folder', template: 'Start from'}, out: ['New note', 'file'], does: 'create'},
+    append: {group: 'Notes and files', say: 'Add {text} to the end of {file}', short: 'Add text to a note', c: 'notes', i: 'text-cursor-input', args: {text: ['text', 'some text'], file: ['file', 'a note']}, does: 'edit'},
+    rename: {group: 'Notes and files', say: 'Rename {file} to {name}', short: 'Rename', c: 'files', i: 'pencil-line', args: {file: ['file', 'a file'], name: ['text', 'a new name']}, does: 'rename'},
+    move: {group: 'Notes and files', say: 'Move {file} to {folder}', short: 'Move to a folder', c: 'files', i: 'folder-input', args: {file: ['file', 'a file'], folder: ['text', 'a folder']}, does: 'move'},
+    trash: {group: 'Notes and files', say: 'Move {file} to the trash', short: 'Move to the trash', c: 'files', i: 'trash-2', args: {file: ['file', 'a file']}, does: 'trash'},
+    prop: {group: 'Properties and tags', say: 'Set {key} of {file} to {value}', short: 'Set a property', c: 'props', i: 'list-plus', args: {key: ['text', 'a property'], file: ['file', 'a note'], value: ['text', 'a value']}, does: 'set'},
+    tag: {group: 'Properties and tags', say: 'Tag {file} with {tag}', short: 'Add a tag', c: 'props', i: 'tag', args: {file: ['file', 'a note'], tag: ['text', 'a tag']}, does: 'tag'},
+    each: {group: 'Repeat and decide', say: 'For each note in {list}', short: 'For each', c: 'flow', i: 'repeat', args: {list: ['list', 'some notes']}, out: ['Note', 'file'], body: ''},
+    when: {group: 'Repeat and decide', say: 'If {a} is {b}', short: 'If', c: 'flow', i: 'split', args: {a: ['text', 'something'], b: ['text', 'a value']}, body: '', other: 'Otherwise'},
+}
+// Values worked out from others. On today's canvas each is a box of its own.
+const WORK = {
+    name: {say: x => `${x} <i>›</i> name`, text: 'name', c: 'files', i: 'file-text', node: 'Name of {file}', port: 'name', type: 'text'},
+    folder: {say: x => `${x} <i>›</i> folder`, text: 'folder', c: 'files', i: 'folder', node: 'Folder of {file}', port: 'folder', type: 'text'},
+    tagged: {c: 'notes', i: 'tags', node: 'Notes tagged {tag}', port: 'notes', type: 'list', short: 'Notes tagged…'},
+    within: {c: 'files', i: 'folder-open', node: 'Notes in {tag}', port: 'notes', type: 'list', short: 'Notes in a folder…'},
+}
+const ref = (from, work) => work ? {work, from} : {from}
+const EXAMPLES = {
+    yours: {title: 'Delete a file', steps: [
+        {id: 1, kind: 'pick', args: {title: [], only: ['md']}},
+        {id: 2, kind: 'trash', args: {file: ref(1)}},
+        {id: 3, kind: 'show', args: {message: ['The file “', ref(1, 'name'), '” is now deleted.']}}]},
+    loop: {title: 'Archive drafts', steps: [
+        {id: 1, kind: 'yesno', args: {question: ['Archive every draft?']}, body: [
+            {id: 2, kind: 'each', args: {list: {work: 'tagged', tag: ['draft']}}, body: [
+                {id: 3, kind: 'rename', args: {file: ref(2), name: [ref(2, 'name'), '_archive']}},
+                {id: 4, kind: 'prop', args: {key: ['status'], file: ref(2), value: ['archived']}}]},
+            {id: 5, kind: 'show', args: {message: ['All drafts are archived.']}}], other: []}]},
+    gap: {title: 'New meeting', steps: [
+        {id: 1, kind: 'ask', args: {question: ['Who is it with?']}},
+        {id: 2, kind: 'create', args: {name: [], folder: ['Meetings'], template: []}},
+        {id: 3, kind: 'open', args: {file: null}}]},
+    empty: {title: 'New workflow', steps: []},
+}
+let example = 'yours', flow, sel = null, view = 'steps', past = [], results = {}, running = null, report = null, told = null, nextId = 50, spots = {}
+const copy = value => JSON.parse(JSON.stringify(value))
+const keep = () => { past.push(copy(flow)); results = {}; report = null; told = null }
+function load(name) { example = name; flow = copy(EXAMPLES[name]); past = []; sel = null; results = {}; report = null; told = null; spots = {}; draw() }
+
+// Every step in order, with the list it's in and what was there before it.
+function each(list = flow.steps, seen = [], depth = 0, visit = []) {
+    const before = [...seen]
+    list.forEach((step, at) => {
+        visit.push({step, list, at, before: [...before], depth})
+        const inside = STEPS[step.kind].out && step.kind === 'each' ? [...before, step] : before
+        if (step.body) each(step.body, inside, depth + 1, visit)
+        if (step.other) each(step.other, before, depth + 1, visit)
+        if (STEPS[step.kind].out && step.kind !== 'each') before.push(step)
+    })
+    return visit
+}
+const find = id => each().find(x => x.step.id === id)
+/** A step's result goes by its kind, numbered when there are several: File, File 2. */
+function called(id) {
+    const at = find(id)
+    if (!at) return null
+    const [name] = STEPS[at.step.kind].out, same = each().filter(x => STEPS[x.step.kind].out?.[0] === name).map(x => x.step.id)
+    return same.length > 1 && same.indexOf(id) ? `${name} ${same.indexOf(id) + 1}` : name
+}
+const valueAt = (step, path) => path.split('.').reduce((v, key) => v?.args ? v.args[key] : v?.[key], step)
+function setValue(step, path, value) { const keys = path.split('.'), last = keys.pop(), to = keys.length ? valueAt(step, keys.join('.')) : step.args; to[last] = value }
+
+let scope = null
+function chip(value, path, i) {
+    const attrs = `data-path="${path}" ${i === undefined ? '' : `data-i="${i}"`} role="button" tabindex="0" contenteditable="false"`
+    if (!value) return ''
+    if (value.file) return `<span class="chip" ${attrs} style="--c:var(--files)">${icon('file-text')}${esc(value.file)}</span>`
+    if (value.work && value.from === undefined) { const w = WORK[value.work]; return `<span class="chip" ${attrs} style="--c:var(--${w.c})">${icon(w.i)}${w.node.split('{')[0].trim()} ${text(value.tag, `${path}.tag`, value.work === 'within' ? 'a folder' : 'a tag')}</span>` }
+    const at = find(value.from), name = called(value.from)
+    if (!name) return `<span class="chip miss" ${attrs}>${icon('circle-alert')}gone</span>`
+    if (scope && !scope.includes(value.from)) return `<span class="chip miss" ${attrs}>${icon('circle-alert')}${name} comes later</span>`
+    const def = STEPS[at.step.kind]
+    return `<span class="chip" ${attrs} data-from="${value.from}" style="--c:var(--${def.c})">${icon(def.i)}<span>${value.work ? WORK[value.work].say(name) : name}</span></span>`
+}
+const text = (parts, path, hint, need = false) => `<span class="well ${need && !parts?.length ? 'need' : ''}" contenteditable="true" spellcheck="false" role="textbox" aria-label="${hint}" data-path="${path}" data-ph="${hint}" ${parts?.length ? '' : 'data-empty'}>${(parts ?? []).map((part, i) => typeof part === 'string' ? esc(part) : chip(part, path, i)).join('')}</span>`
+function sentence(step) {
+    const def = STEPS[step.kind]
+    return def.say.split(/(\{\w+\})/).map(part => {
+        if (part[0] !== '{') return part && `<span class="w">${part}</span>`
+        const name = part.slice(1, -1), [type, hint] = def.args[name], value = step.args[name]
+        if (type === 'text') return text(value, name, hint, told === step.id) + `<button class="icon ins" data-insert="${name}" title="Insert a value" aria-label="Insert a value">${icon('plus')}</button>`
+        return value ? chip(value, name) : `<span class="chip ${told === step.id ? 'miss' : ''}" data-path="${name}" role="button" tabindex="0">${hint}</span>`
+    }).join('')
+}
+const gapsIn = step => Object.entries(STEPS[step.kind].args ?? {}).filter(([name]) => { const v = step.args[name]; return !v || (Array.isArray(v) && !v.length) || [v].flat().some(p => p?.from !== undefined && !find(step.id).before.some(s => s.id === p.from)) })
+
+function drawStep(step) {
+    const def = STEPS[step.kind], on = sel === step.id, got = results[step.id]
+    scope = find(step.id).before.map(s => s.id)
+    const more = on && def.more ? `<div class="more">${Object.entries(def.more).map(([name, label]) => `<span>${label} ${text(step.args[name] ?? [], name, 'any')}</span>`).join('')}</div>` : ''
+    const help = told === step.id ? `<div class="help">${gapsIn(step).map(([, [, hint]]) => `Choose ${hint} first.`)[0] ?? ''}</div>` : ''
+    return `<div class="step ${on ? 'sel' : ''} ${running === step.id ? 'going' : ''}" data-step="${step.id}" tabindex="0" style="--c:var(--${def.c})">
+        <span class="grip" draggable="true" title="Drag to move">${icon('grip-vertical')}</span><span class="dot">${icon(def.i)}</span>
+        <div class="say">${sentence(step)}${def.out ? `<span class="out">gives ${called(step.id)}</span>` : ''}</div>
+        <div class="end">${got ? `<span class="got" title="${esc(got)}">${icon('check')}<span>${esc(got)}</span></span>` : ''}<button class="icon" data-remove aria-label="Delete step" title="Delete">${icon('trash-2')}</button></div>${more}${help}</div>`
+        + (step.body ? `<div class="in">${def.body ? `<div class="branch">${def.body}</div>` : ''}${drawList(step.body, `${step.id}:body`)}${step.other ? `<div class="branch">${def.other}</div>${drawList(step.other, `${step.id}:other`)}` : ''}</div>` : '')
+}
+const drawList = (list, where) => list.map(drawStep).join('') + `<button class="add" data-add="${where}">${icon('plus')}${where === 'main' ? 'Add a step' : list.length ? 'Add a step here' : 'Nothing yet. Add a step'}</button>`
+const listOf = where => where === 'main' ? flow.steps : find(Number(where.split(':')[0])).step[where.split(':')[1]]
+
+function draw() {
+    const steps = each(), does = steps.some(x => STEPS[x.step.kind].does), asks = steps.some(x => STEPS[x.step.kind].c === 'ask')
+    $('head').innerHTML = `<div class="seg" role="group" aria-label="View">${[['steps', 'list', 'Steps'], ['canvas', 'workflow', 'Canvas']].map(([name, i, label]) => `<button data-view="${name}" aria-pressed="${view === name}">${icon(i)}${label}</button>`).join('')}</div><span class="gap"></span>`
+        + (running ? `<button class="act fill" data-do="stop">${icon('square')}Stop</button>` : `<button class="act" data-do="preview" title="Shows what would change. Touches nothing.">${icon('eye')}Preview</button><button class="act fill" data-do="run">${icon('play')}Run</button>`)
+    $('list').innerHTML = `<h1>${flow.title}</h1><div class="can">${does ? `<span>${icon('pencil')}Changes files</span>` : ''}${asks ? `<span>${icon('message-circle')}Asks you</span>` : ''}${does || asks ? '' : '<span>Does nothing yet</span>'}</div>
+        <div class="step" style="--c:var(--start)"><span class="dot">${icon('circle-play')}</span><div class="say">When you run it</div></div>${drawList(flow.steps, 'main')}`
+    $('paper').hidden = view !== 'steps'; $('board').hidden = $('tools').hidden = view !== 'canvas'
+    $('tools').style.bottom = report ? '70px' : ''
+    if (view === 'canvas') drawBoard()
+    $('report').innerHTML = !report ? '' : `${report.open && report.list.length ? `<ul>${report.list.map(([i, line]) => `<li>${icon(i)}<span>${line}</span></li>`).join('')}</ul>` : ''}<div>${icon(report.icon).replace('<svg', `<svg class="${report.tone}"`)}<span>${report.text}</span><span class="gap"></span>${report.list?.length ? `<button class="act" data-do="list">${report.open ? 'Hide' : 'Show'}</button>` : ''}${report.acts.map(([name, label]) => `<button class="act ${name === 'run' ? 'fill' : ''}" data-do="${name}">${label}</button>`).join('')}<button class="icon" data-do="close" aria-label="Close">${icon('x')}</button></div>`
+    drawBar(); fades()
+}
+function fades() { const el = $('paper'); el.dataset.fade = [el.scrollTop > 1 && 'top', el.scrollTop + el.clientHeight < el.scrollHeight - 1 && 'bottom'].filter(Boolean).join(' ') }
+$('paper').addEventListener('scroll', fades, {passive: true})
+
+// Menus: one for adding a step, one for choosing a value. Both start with a field and go by arrows and Enter.
+let menu = null
+function openMenu(anchor, rows, pick, wide = false, hint = 'Search') {
+    closeMenu()
+    const el = document.createElement('div'), at = anchor.getBoundingClientRect(), box = $('sheet').getBoundingClientRect()
+    el.className = `menu ${wide ? 'wide' : ''}`
+    el.innerHTML = `<input placeholder="${hint}" aria-label="${hint}"><div data-fade></div>`
+    $('sheet').append(el); menu = el
+    let shown = [], on = 0
+    const list = el.lastChild, field = el.firstChild
+    const fill = () => {
+        const q = field.value.trim().toLowerCase(); let group
+        shown = rows.filter(r => `${r.label} ${r.group} ${r.note ?? ''}`.toLowerCase().includes(q)); on = Math.min(on, Math.max(0, shown.length - 1))
+        list.innerHTML = shown.map((r, i) => `${r.group !== group ? `<div class="label">${group = r.group}</div>` : ''}<button class="row" data-n="${i}" aria-selected="${i === on}" style="--c:var(--${r.c ?? 'soft'})">${icon(r.i)}<span>${r.html ?? r.label}</span>${r.note ? `<small>${r.note}</small>` : ''}</button>`).join('') || '<div class="label">Nothing matches.</div>'
+        list.dataset.fade = list.scrollHeight > list.clientHeight + 1 ? 'bottom' : ''
+    }
+    fill()
+    const width = wide ? 440 : 320, tall = Math.min(380, el.scrollHeight), below = box.bottom - at.bottom > tall + 16
+    el.style.left = `${Math.max(8, Math.min(at.left - box.left, box.width - width - 8))}px`
+    el.style.top = `${below ? at.bottom - box.top + 6 : Math.max(50, at.top - box.top - tall - 6)}px`
+    field.oninput = () => { on = 0; fill() }
+    field.onkeydown = e => {
+        e.stopPropagation()
+        if (e.key === 'Escape') return closeMenu()
+        if (e.key === 'Enter') { e.preventDefault(); const r = shown[on]; if (r) { closeMenu(); pick(r) } return }
+        const d = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (!d || !shown.length) return
+        e.preventDefault(); on = (on + d + shown.length) % shown.length; fill(); list.querySelector('[aria-selected=true]').scrollIntoView({block: 'nearest'})
+    }
+    el.onclick = e => { const r = e.target.closest('.row'); if (r) { closeMenu(); pick(shown[r.dataset.n]) } }
+    field.focus({preventScroll: true})
+}
+function closeMenu() { menu?.remove(); menu = null }
+const make = kind => { const def = STEPS[kind]; return {id: nextId++, kind, args: Object.fromEntries([...Object.entries(def.args ?? {}).map(([name, [type]]) => [name, type === 'text' ? [] : null]), ...Object.keys(def.more ?? {}).map(name => [name, []])]), ...(def.body !== undefined && {body: []}), ...(def.other && {other: []})} }
+function addStep(anchor, list, at) {
+    openMenu(anchor, Object.entries(STEPS).map(([kind, def]) => ({kind, label: def.short, group: def.group, i: def.i, c: def.c, note: def.does ? 'changes files' : ''})), ({kind}) => {
+        keep()
+        const step = make(kind); list.splice(at, 0, step)
+        // The nearest earlier result that fits goes in by itself, as you nearly always want it.
+        const before = find(step.id).before
+        for (const [name, [type]] of Object.entries(STEPS[kind].args ?? {})) if (type === 'file') { const last = before.findLast(s => STEPS[s.kind].out[1] === 'file'); if (last) step.args[name] = ref(last.id) }
+        sel = step.id; draw(); focusStep(step.id, true)
+    }, true, 'What should happen next?')
+}
+function focusStep(id, field = false) { const el = $('list').querySelector(`[data-step="${id}"]`); if (!el) return; ((field && (el.querySelector('.say .well[data-empty]') ?? el.querySelector('.say .chip:not([data-from])'))) || el).focus({preventScroll: true}); el.scrollIntoView({block: 'nearest'}) }
+function chooseValue(anchor, id, path, i) {
+    const {step, before} = find(id), base = path.split('.')[0], type = (STEPS[step.kind].args ?? {})[base]?.[0] ?? 'text', rows = []
+    for (const from of [...before].reverse()) {
+        const [, gives] = STEPS[from.kind].out, name = called(from.id), look = STEPS[from.kind], of = find(from.id)
+        const row = work => rows.push({group: 'From earlier steps', label: `${name} ${work ?? ''}`, html: work ? WORK[work].say(name) : name, i: work ? WORK[work].i : look.i, c: look.c, value: ref(from.id, work), note: work ? '' : STEPS[of.step.kind].short.toLowerCase()})
+        if (type === 'file' && gives === 'file') row()
+        if (type === 'text') { if (gives === 'text') row(); else { row('name'); row('folder') } }
+    }
+    if (type === 'list') for (const work of ['tagged', 'within']) rows.push({group: 'Find notes', label: WORK[work].short, i: WORK[work].i, c: WORK[work].c, value: {work, tag: []}})
+    if (type === 'file') for (const file of ['Glass beach', 'The night ferry', 'Winter light', 'Tide tables']) rows.push({group: 'Always this file', label: file, i: 'file-text', c: 'files', value: {file}})
+    if (i !== undefined) rows.push({group: 'This value', label: 'Take it out', i: 'x', value: null, out: true})
+    openMenu(anchor, rows, row => {
+        keep()
+        if (type !== 'text') setValue(step, path, row.value)
+        else { const parts = [...(valueAt(step.args, path) ?? step.args[path] ?? [])]; if (row.out) parts.splice(i, 1); else if (i !== undefined) parts[i] = row.value; else parts.push(row.value); step.args[path] = parts }
+        draw(); focusStep(id, !!row.value?.tag)
+    }, false, type === 'file' ? 'Which file?' : type === 'list' ? 'Which notes?' : 'Which value?')
+}
+
+// Typing goes straight into the workflow; the page isn't drawn again under the cursor.
+$('list').addEventListener('focusin', e => { if (e.target.matches('.well') && !e.target.dataset.held) { e.target.dataset.held = 1; past.push(copy(flow)) } })
+$('sheet').addEventListener('input', e => {
+    const well = e.target.closest?.('.well'), at = well && find(Number(well.closest('[data-step]')?.dataset.step))
+    if (!at) return
+    const path = well.dataset.path, was = path.includes('.') ? at.step.args[path.split('.')[0]].tag : at.step.args[path] ?? []
+    const parts = [...well.childNodes].map(n => n.nodeType === 3 ? n.data : n.dataset?.i !== undefined ? was[n.dataset.i] : n.textContent).filter(p => p !== '')
+    if (path.includes('.')) at.step.args[path.split('.')[0]].tag = parts; else at.step.args[path] = parts
+    ;[...well.querySelectorAll('.chip')].forEach(c => c.dataset.i = parts.indexOf(was[c.dataset.i]))
+    well.toggleAttribute('data-empty', !parts.length); if (!parts.length) well.textContent = ''
+    if (told === at.step.id) { told = null; well.classList.remove('need'); at && $('list').querySelector('.help')?.remove() }
+    results = {}
+})
+$('list').addEventListener('click', e => {
+    const hit = s => e.target.closest(s), at = hit('[data-step]') && find(Number(hit('[data-step]').dataset.step))
+    if (hit('[data-add]')) { const list = listOf(hit('[data-add]').dataset.add); return addStep(hit('[data-add]'), list, list.length) }
+    if (!at) return
+    if (hit('[data-remove]')) { keep(); at.list.splice(at.at, 1); sel = null; return draw() }
+    if (hit('[data-insert]')) return chooseValue(hit('[data-insert]'), at.step.id, hit('[data-insert]').dataset.insert)
+    if (hit('.well') && !(hit('.chip') && hit('.well').contains(hit('.chip')))) { if (sel !== at.step.id) { sel = at.step.id; for (const el of $('list').querySelectorAll('.step')) el.classList.toggle('sel', el === hit('.step')) } return }
+    if (hit('.chip')) { const c = hit('.chip'); return chooseValue(c, at.step.id, c.dataset.path, c.dataset.i === undefined ? undefined : Number(c.dataset.i)) }
+    sel = sel === at.step.id ? null : at.step.id; draw(); if (sel) focusStep(sel)
+})
+// Pointing at a value lights the step it comes from: what a wire is for.
+$('list').addEventListener('mouseover', e => { const from = e.target.closest('.chip')?.dataset.from; for (const el of $('list').querySelectorAll('[data-step]')) el.toggleAttribute('data-lit', el.dataset.step === from) })
+$('list').addEventListener('keydown', e => {
+    const el = e.target.closest('[data-step]'), at = el && find(Number(el.dataset.step)); if (!at) return
+    if (e.target.matches('.chip') && ['Enter', ' '].includes(e.key)) { e.preventDefault(); return e.target.click() }
+    if (e.target.matches('.well')) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); el.focus() } return }
+    if (e.target !== el) return
+    const all = [...$('list').querySelectorAll('[data-step]')], d = {ArrowDown: 1, ArrowUp: -1}[e.key]
+    if (d && e.altKey) { e.preventDefault(); const to = at.at + d; if (to < 0 || to >= at.list.length) return; keep(); at.list.splice(to, 0, at.list.splice(at.at, 1)[0]); draw(); return focusStep(at.step.id) }
+    if (d) { e.preventDefault(); const next = all[all.indexOf(el) + d]; if (next) { sel = Number(next.dataset.step); draw(); focusStep(sel) } return }
+    if (e.key === 'Enter') { e.preventDefault(); return addStep(el, at.list, at.at + 1) }
+    if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); keep(); at.list.splice(at.at, 1); const next = at.list[Math.min(at.at, at.list.length - 1)]; sel = next?.id ?? null; draw(); if (sel) focusStep(sel) }
+})
+let dragged = null, line = null
+$('list').addEventListener('dragstart', e => { const el = e.target.closest('[data-step]'); dragged = Number(el.dataset.step); e.dataTransfer.setDragImage(el, 20, 20); e.dataTransfer.effectAllowed = 'move' })
+$('list').addEventListener('dragover', e => {
+    const el = e.target.closest('[data-step], [data-add]'); if (!dragged || !el) return
+    const own = $('list').querySelector(`[data-step="${dragged}"]`); if (own.nextElementSibling?.matches('.in') && own.nextElementSibling.contains(el)) return
+    e.preventDefault(); const r = el.getBoundingClientRect(), after = el.dataset.step && e.clientY > r.top + r.height / 2
+    line ??= Object.assign(document.createElement('div'), {className: 'drop'}); after ? el.after(line) : el.before(line); line.to = [el, after]
+})
+$('list').addEventListener('drop', e => {
+    if (!line?.to) return; e.preventDefault(); const [el, after] = line.to, from = find(dragged); keep()
+    const target = el.dataset.add ? null : Number(el.dataset.step), list = el.dataset.add ? listOf(el.dataset.add) : find(target).list
+    from.list.splice(from.at, 1); list.splice(target === null ? list.length : list.findIndex(s => s.id === target) + (after ? 1 : 0), 0, from.step); if (target === dragged) Object.assign(flow, past.pop()); sel = dragged
+})
+$('list').addEventListener('dragend', () => { line?.remove(); line = dragged = null; draw() })
+
+// A run, over three pretend drafts. Preview does the same and only tells.
+const wait = ms => new Promise(done => setTimeout(done, ms))
+let stop = false
+async function start(real) {
+    const gap = each().find(x => gapsIn(x.step).length)
+    if (!flow.steps.length) return addStep($('list').querySelector('[data-add]'), flow.steps, 0)
+    if (gap) { view = 'steps'; told = sel = gap.step.id; draw(); return focusStep(gap.step.id, true) }
+    results = {}; told = null; stop = false; sel = null; report = {icon: 'play', tone: 'run', text: real ? 'Running…' : 'Looking at what would change…', list: [], acts: []}
+    const env = {}, ops = [], count = {}
+    const of = v => Array.isArray(v) ? v.map(p => typeof p === 'string' ? p : of(p)).join('') : v.file ?? (v.from === undefined ? null : v.work === 'folder' ? 'Drafts' : env[v.from])
+    const go = async list => { for (const step of list) {
+        if (stop) return
+        running = step.id; draw(); await wait(each().length > 5 ? 260 : 420); if (stop) return
+        const a = name => of(step.args[name]); count[step.id] = (count[step.id] ?? 0) + 1
+        const say = {pick: () => env[step.id] = 'Glass beach', ask: () => env[step.id] = 'Harriet', yesno: () => 'Yes', show: () => a('message'), open: () => a('file'), create: () => env[step.id] = a('name'), rename: () => `${a('file')} → ${a('name')}`, prop: () => `${a('key')}: ${a('value')}`, trash: () => a('file'), tag: () => a('tag'), append: () => a('file'), move: () => a('folder')}[step.kind]
+        if (step.kind === 'each') { const notes = step.args.list.tag.join('') === 'draft' || step.args.list.work === 'within' ? ['Glass beach', 'The night ferry', 'Winter light'] : []; for (const note of notes) { env[step.id] = note; await go(step.body) } results[step.id] = `${notes.length} notes`; continue }
+        results[step.id] = say?.() ?? 'done'
+        const does = {trash: ['trash-2', v => `Move <b>${v}</b> to the trash`], rename: ['pencil-line', v => `Rename <b>${v.replace(' → ', '</b> to <b>')}</b>`], set: ['list-plus', v => `Set <b>${v}</b> in ${esc(a('file'))}`], create: ['file-plus', v => `Create <b>${v}</b>`], tag: ['tag', v => `Tag ${esc(a('file'))} with <b>${v}</b>`], edit: ['text-cursor-input', v => `Add text to <b>${v}</b>`], move: ['folder-input', v => `Move ${esc(a('file'))} to <b>${v}</b>`]}[STEPS[step.kind].does]
+        if (does) ops.push([does[0], does[1](esc(results[step.id]))])
+        if (count[step.id] > 1) results[step.id] = `${count[step.id]} times`
+        if (step.body) await go(step.kind === 'when' && a('a') !== a('b') ? step.other : step.body)
+    } }
+    await go(flow.steps); running = null
+    const n = ops.length, what = `${n} ${n === 1 ? 'change' : 'changes'}`
+    report = stop ? {icon: 'square', tone: '', text: 'Stopped.', list: real ? ops : [], acts: real && n ? [['undo', 'Undo']] : []}
+        : real ? {icon: 'circle-check', tone: 'ok', text: n ? `Done. Made ${what}.` : 'Done. Nothing changed.', list: ops, acts: n ? [['undo', 'Undo']] : []}
+        : {icon: 'eye', tone: 'run', text: n ? `Would make ${what}. Nothing was touched.` : 'Would change nothing.', list: ops, open: true, acts: n ? [['run', 'Run']] : []}
+    draw()
+}
+$('sheet').addEventListener('click', e => {
+    const v = e.target.closest('[data-view]')?.dataset.view, act = e.target.closest('[data-do]')?.dataset.do
+    if (v) { view = v; closeMenu(); return draw() }
+    if (act === 'run') start(true); if (act === 'preview') start(false); if (act === 'stop') stop = true
+    if (act === 'close') { report = null; results = {}; draw() } if (act === 'list') { report.open = !report.open; draw() }
+    if (act === 'undo') { report = {icon: 'undo-2', tone: '', text: 'Every change is undone.', list: [], acts: []}; results = {}; draw() }
+})
+addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target)) closeMenu() }, true)
+addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !menu && past.length) { e.preventDefault(); flow = past.pop(); results = {}; report = null; draw() }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); start(!e.shiftKey) }
+})
+
+// The same workflow as cards and wires, laid out from the steps.
+let zoom = 1, pan = {x: 0, y: 0}, free = false
+const plain = parts => (parts ?? []).map(p => typeof p === 'string' ? esc(p) : chip(p, '')).join('')
+function drawBoard() {
+    scope = null
+    const nodes = [], wires = [], colour = type => ({file: 'var(--files)', text: 'var(--notes)', list: 'var(--files)'})[type]
+    const values = (owner, value, port, x) => { for (const v of Array.isArray(value) ? value : [value]) {
+        if (!v || typeof v === 'string' || v.file) continue
+        if (!v.work) { wires.push([`s${v.from}`, STEPS[find(v.from).step.kind].out[0], owner, port, colour(STEPS[find(v.from).step.kind].out[1])]); continue }
+        const id = `${owner}-${port}-${v.work}`, w = WORK[v.work]
+        nodes.push({id, value: true, under: owner, c: w.c, i: w.i, say: w.node.replace(/\{\w+\}/, () => v.from === undefined ? text(v.tag, '', '') : chip(ref(v.from), '')), ins: v.from === undefined ? [] : ['file'], outs: [[w.port, w.type]]})
+        wires.push([id, w.port, owner, port, colour(w.type)]); if (v.from !== undefined) wires.push([`s${v.from}`, STEPS[find(v.from).step.kind].out[0], id, 'file', colour('file')])
+    } }
+    const go = (list, from, row, col) => { let last = from; for (const step of list) {
+        const def = STEPS[step.kind], id = `s${step.id}`, ins = []
+        nodes.push({id, step: step.id, row, col: col++, c: def.c, i: def.i, say: def.say.replace(/\{(\w+)\}/g, (_, n) => Array.isArray(step.args[n]) ? `<span class="well">${plain(step.args[n]) || def.args[n][1]}</span>` : step.args[n] ? chip(step.args[n], '') : def.args[n][1]), ins, outs: def.out ? [[def.out[0], def.out[1]]] : []})
+        wires.push([...last, id, 'go', 'var(--soft)', true])
+        for (const [name, value] of Object.entries(step.args)) { const before = wires.length; values(id, value, name); if (wires.slice(before).some(w => w[2] === id)) ins.push(name) }
+        if (step.body) { const under = ++rows; col = Math.max(col, go(step.body, [id, 'body'], under, nodes.find(n => n.id === id).col + .35)) ; if (step.other?.length) col = Math.max(col, go(step.other, [id, 'other'], ++rows, nodes.find(n => n.id === id).col + .35)) }
+        last = [id, 'then']
+    } return col }
+    let rows = 0
+    nodes.push({id: 's0', row: 0, col: 0, c: 'start', i: 'circle-play', say: 'When you run it', ins: [], outs: []})
+    go(flow.steps, ['s0', 'then'], 0, 1)
+    $('world').innerHTML = `<svg></svg>` + nodes.map(n => `<div class="node ${n.value ? 'v' : ''} ${n.step && sel === n.step ? 'sel' : ''}" data-node="${n.id}" ${n.step ? `data-pick="${n.step}"` : ''} style="--c:var(--${n.c})"><div class="line"><span class="dot">${icon(n.i)}</span><span>${n.say}</span></div>${n.ins.length || n.outs.length ? `<div class="ports"><div>${n.ins.map(p => `<div data-in="${p}">${p}</div>`).join('')}</div><div>${n.outs.map(([p]) => `<div data-out="${p}">${p}</div>`).join('')}</div></div>` : ''}</div>`).join('')
+    for (const el of $('world').querySelectorAll('[contenteditable]')) el.contentEditable = 'false'
+    const els = Object.fromEntries([...$('world').querySelectorAll('.node')].map(el => [el.dataset.node, el]))
+    // Steps run left to right, what's inside one goes below it, and values sit under the card that uses them.
+    const main = nodes.filter(n => !n.value), tall = {}, cols = {}
+    for (const n of main) n.w = els[n.id].offsetWidth, n.h = els[n.id].offsetHeight
+    for (const n of nodes.filter(n => n.value)) n.w = els[n.id].offsetWidth, n.h = els[n.id].offsetHeight
+    for (const r of new Set(main.map(n => n.row))) { const inRow = main.filter(n => n.row === r); tall[r] = Math.max(...inRow.map(n => n.h)) + (nodes.some(v => v.value && inRow.some(n => n.id === v.under)) ? 104 : 0) }
+    const top = r => Array.from({length: r}, (_, i) => (tall[i] ?? 0) + 56).reduce((a, b) => a + b, 0)
+    for (const r of new Set(main.map(n => n.row))) { let x = null; for (const n of main.filter(m => m.row === r)) { const parent = wires.find(w => w[2] === n.id && w[5])?.[0]; x = x === null ? (parent ? (cols[parent]?.x ?? 0) + (r ? nodes.find(m => m.id === parent).w * .45 : 0) : 0) : x; cols[n.id] = {x, y: top(r)}; x += n.w + 72 } }
+    for (const v of nodes.filter(n => n.value)) { const o = cols[v.under] ?? {x: 0, y: 0}, own = nodes.find(n => n.id === v.under); cols[v.id] = {x: o.x - v.w - 36, y: o.y + (own?.h ?? 60) + 44} }
+    for (const [id, el] of Object.entries(els)) { const at = spots[id] ?? cols[id]; el.style.left = `${at.x}px`; el.style.top = `${at.y}px` }
+    const wire = () => {
+        for (const p of $('world').querySelectorAll('.p')) p.remove()
+        const spot = (id, port, side, go) => { const el = els[id], row = !go && el.querySelector(`[data-${side}="${port}"]`), y = row ? row.offsetTop + 10 : port === 'body' || port === 'other' ? el.offsetHeight : 22, x = port === 'body' || port === 'other' ? 30 + (port === 'other' ? 24 : 0) : side === 'in' ? 0 : el.offsetWidth; return {el, x, y, X: el.offsetLeft + x, Y: el.offsetTop + y} }
+        $('world').firstChild.innerHTML = wires.map(([a, ap, b, bp, c, order]) => {
+            const s = spot(a, ap, 'out', order), t = spot(b, bp, 'in', order), down = ap === 'body' || ap === 'other', d = Math.max(36, Math.abs(t.X - s.X) / 2)
+            for (const [q, show] of [[s, !down], [t, true]]) if (show) q.el.insertAdjacentHTML('beforeend', `<i class="p ${order ? 'go' : ''}" style="left:${q.x}px;top:${q.y}px;--c:${c}"></i>`)
+            return `<path d="M${s.X} ${s.Y} C${down ? `${s.X} ${s.Y + 34}, ${t.X - 34} ${t.Y}` : `${s.X + d} ${s.Y}, ${t.X - d} ${t.Y}`}, ${t.X} ${t.Y}" fill="none" stroke="${c}" stroke-width="${order ? 2.5 : 1.75}" stroke-opacity="${order ? .75 : .85}"/>`
+        }).join('')
+    }
+    wire(); drawBoard.wire = wire; if (!free) fit()
+    $('tools').innerHTML = `<button class="act" data-t="add">${icon('plus')}Add a step</button><button class="icon" data-t="note" title="Comment" aria-label="Comment">${icon('sticky-note')}</button><button class="act" data-t="tidy">${icon('wand-sparkles')}Tidy up</button><button class="icon" data-t="out" aria-label="Zoom out">${icon('minus')}</button><output>${Math.round(zoom * 100)}%</output><button class="icon" data-t="in" aria-label="Zoom in">${icon('plus')}</button><button class="icon" data-t="fit" title="Show all" aria-label="Show all">${icon('scan')}</button>`
+}
+function place() { $('world').style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`; $('board').style.setProperty('--x', `${pan.x}px`); $('board').style.setProperty('--y', `${pan.y}px`); $('board').style.setProperty('--z', zoom); const o = $('tools').querySelector('output'); if (o) o.textContent = `${Math.round(zoom * 100)}%` }
+function fit() {
+    const all = [...$('world').querySelectorAll('.node')].map(el => [el.offsetLeft, el.offsetTop, el.offsetLeft + el.offsetWidth, el.offsetTop + el.offsetHeight])
+    const [l, t, r, b] = [0, 1, 2, 3].map(i => Math[i < 2 ? 'min' : 'max'](...all.map(x => x[i]))), {clientWidth: W, clientHeight: H} = $('board')
+    zoom = Math.min(1, (W - 70) / (r - l), (H - 190) / (b - t)); pan = {x: (W - (r - l) * zoom) / 2 - l * zoom, y: 62 + (H - 160 - (b - t) * zoom) / 2 - t * zoom}; place()
+}
+const zoomTo = (z, x = $('board').clientWidth / 2, y = $('board').clientHeight / 2) => { z = Math.max(.3, Math.min(1.6, z)); pan = {x: x - (x - pan.x) * z / zoom, y: y - (y - pan.y) * z / zoom}; zoom = z; free = true; place() }
+$('tools').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t === 'in') zoomTo(zoom * 1.2); if (t === 'out') zoomTo(zoom / 1.2); if (t === 'fit') { free = false; fit() } if (t === 'tidy') { spots = {}; free = false; draw() } if (t === 'add') addStep(e.target.closest('button'), flow.steps, flow.steps.length) }
+$('board').addEventListener('wheel', e => { e.preventDefault(); const r = $('board').getBoundingClientRect(); if (e.ctrlKey || e.metaKey) zoomTo(zoom * Math.exp(-e.deltaY / 200), e.clientX - r.left, e.clientY - r.top); else { pan.x -= e.deltaX; pan.y -= e.deltaY; free = true; place() } }, {passive: false})
+$('board').addEventListener('pointerdown', e => {
+    const el = e.target.closest('.node'), from = {x: e.clientX, y: e.clientY}, was = el ? {x: el.offsetLeft, y: el.offsetTop} : {...pan}; let moved = false
+    const move = m => { const dx = m.clientX - from.x, dy = m.clientY - from.y; moved ||= Math.hypot(dx, dy) > 3; if (!moved) return; if (el) { const at = spots[el.dataset.node] = {x: was.x + dx / zoom, y: was.y + dy / zoom}; el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; drawBoard.wire() } else pan = {x: was.x + dx, y: was.y + dy}, place(); free = true }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (!moved) { sel = el?.dataset.pick ? Number(el.dataset.pick) : null; for (const n of $('world').querySelectorAll('.node')) n.classList.toggle('sel', n === el && !!sel) } }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+})
+
+$('tree').innerHTML = [['folder-open', 'Drafts', ''], ['', 'Glass beach', '.md'], ['', 'The night ferry', '.md'], ['', 'Winter light', '.md'], ['folder', 'Meetings', ''], ['folder', 'Places', ''], ['folder-open', 'Workflows', ''], ['', '*', '.workflow'], ['', 'Weekly review', '.workflow']].map(([i, name, tag]) => `<button class="row" ${name === '*' ? 'aria-current="page" id="own"' : ''} style="padding-left:${i ? 10 : 33}px">${i ? icon(i) : ''}<span>${name}</span><span class="tag">${tag}</span></button>`).join('')
+let mode = 'dark', scene = 'new', size = 'large'
+function drawBar() {
+    $('own').children[0].textContent = flow.title
+    $('tabs').innerHTML = `<span class="tab">The night ferry</span><span class="tab on">${flow.title}</span><span class="tab">Tide tables</span>`
+    const seg = (label, key, options, now) => `<div class="seg">${label ? `<span>${label}</span>` : ''}${options.map(([value, text]) => `<button data-key="${key}" data-value="${value}" aria-pressed="${value === now}">${text}</button>`).join('')}</div>`
+    $('bar').innerHTML = seg('', 'scene', [['now', 'Today'], ['new', 'Proposed']], scene) + seg('Workflow', 'example', [['yours', 'Your own'], ['loop', 'With a loop'], ['gap', 'Unfinished'], ['empty', 'New']], example) + seg('', 'mode', [['dark', 'Night'], ['light', 'Day']], mode) + seg('Window', 'size', [['large', 'Large'], ['small', '900 × 600']], size)
+    $('now').hidden = scene === 'new'; $('now').style.background = `var(--ground) center / contain no-repeat url(${size === 'small' ? 'now-small' : 'now'}.webp)`
+    for (const id of ['head', 'report']) $(id).style.visibility = scene === 'now' ? 'hidden' : ''
+}
+$('bar').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return
+    const {key, value} = b.dataset
+    if (key === 'example') { scene = 'new'; stop = true; free = false; return load(value) }
+    if (key === 'mode') root.classList.toggle('dark', (mode = value) === 'dark')
+    if (key === 'scene') scene = value
+    if (key === 'size') { $('win').classList.toggle('small', (size = value) === 'small'); free = false }
+    draw()
+}
+root.classList.add('dark')
+load('yours')
+if (location.hash === '#canvas') { view = 'canvas'; draw() }
+document.fonts.ready.then(draw)
+new ResizeObserver(() => { if (view === 'canvas' && !free) fit(); fades() }).observe($('sheet'))
+</script>
+</body>
+</html>

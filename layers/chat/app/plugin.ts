@@ -16,14 +16,15 @@ let ctx: PluginContext<ChatConfig> | undefined
  */
 export const chatContext = () => ctx!
 
-let session: SessionContext | undefined
+/** A ref: a reopened chat's tab is drawn before the session starts, and gets its name then. */
+const session = shallowRef<SessionContext>()
 /** What a chat's tab needs of the session, from `onSession`. */
 let tabs: Pick<ReturnType<typeof useChats>, 'liveChat' | 'showInSidePanel'> & Pick<ReturnType<typeof useChatActions>, 'chatActions'> | undefined
 /**
  * This window's session, for the components inside chat's views (the views and tabs get it as their `session` prop);
  * `undefined` until it starts and after it ends.
  */
-export const chatSession = () => session
+export const chatSession = () => session.value
 
 /** Whether AI is on and chat with it (chat requires AI, so its API is there while chat runs). */
 const chatOn = () => !!ctx?.use('ai')?.featureOn('chat')
@@ -53,11 +54,11 @@ export default definePlugin<ChatConfig>({
         context.views.tabKind({
             kind: 'chat',
             describe(id) {
-                return {label: (session && chatSummaryOf(session, id)?.title) || t('plugins.chat.untitled'), icon: 'i-lucide-message-square'}
+                return {label: (session.value && chatSummaryOf(session.value, id)?.title) || t('plugins.chat.untitled'), icon: 'i-lucide-message-square'}
             },
             persist: true,
             menu(id) {
-                const chat = session && chatSummaryOf(session, id)
+                const chat = session.value && chatSummaryOf(session.value, id)
                 return chat && tabs ? tabs.chatActions(chat, 'tab') as PluginMenuItem[][] : []
             },
             async preview(id) {
@@ -81,9 +82,9 @@ export default definePlugin<ChatConfig>({
             component: () => import('./components/ChangeView.vue'),
         })
         context.onSession((s) => {
-            session = s
+            session.value = s
             onScopeDispose(() => {
-                if (session === s) session = tabs = undefined
+                if (session.value === s) session.value = tabs = undefined
             })
             if (!s.session.workspaceSession) return
             const {root, index, refresh, search, syncExternal, askInChat, liveChat, showInSidePanel, openInTab} = useChats(s)

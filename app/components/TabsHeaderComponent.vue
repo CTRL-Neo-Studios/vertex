@@ -109,8 +109,12 @@ const settle = useRafFn(() => {
     motion.glide(() => list.value?.querySelector(`[data-index="${target}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'}))
     if (!--frames) settle.pause()
 }, {immediate: false})
+/** Until someone scrolls the strip, the open tab stays in view. */
+let following = true
+useEventListener(list, ['wheel', 'touchmove'], () => { following = false }, {passive: true})
 function reveal(index: number) {
     if (index < 0) return
+    following = true
     motion.glide(() => scrollAreas.value?.[0]?.virtualizer?.scrollToIndex(index, {align: 'auto'}))
     target = index
     frames = 3
@@ -126,6 +130,10 @@ useResizeObserver(list, () => requestAnimationFrame(() => {
     const index = focusedIndex()
     reveal(index >= 0 ? index : activeIndex.value)
 }))
+// Names get wider after the first picture: the theme's font arrives, or a chat's title.
+useResizeObserver(() => list.value?.firstElementChild as HTMLElement | undefined, () => {
+    if (following) requestAnimationFrame(() => reveal(activeIndex.value))
+})
 watch(() => props.layout, async () => {
     const index = focusedIndex()
     const closing = document.activeElement?.matches('[data-part=tab-close]')

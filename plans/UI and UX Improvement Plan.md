@@ -2,7 +2,7 @@
 
 28 Dec 2026. **Every phase is built (1 Jan 2027).** The look of UX3 and UX5 was not accepted (29 Dec): it lost fades, added lines and marked
 the wrong file. The [redesign (UX11–UX16)](UI%20Redesign%20Plan.md) replaced it and holds the results of UX7–UX10. UX9 and UX10 wait for
-your eye. [What's left](UI%20Redesign%20Plan.md#20-what-was-still-open-1-jan-2027) needs real hands or another computer. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
+your eye. [What's left](UI%20Redesign%20Plan.md#21-one-row-on-windows-and-linux-and-three-whole-computers-1-jan-2027) needs real hands or another computer. Follows [Vertex-Cordis R0–R9](Vertex-Cordis%20Architecture%20Plan.md).
 [Creative Writing](Creative%20Writing%20Plan.md) is paused for this pass.
 
 **A person can start writing without configuring anything, make the workspace their own without learning CSS,
@@ -624,7 +624,6 @@ Physical input, OS dialogs, screen readers, Windows and Linux remain manual.
   session recovery. Verify rollback of OS changes. Never use the developer's login items for an automated test.
   Passes on GitHub's macOS, Windows and Linux machines, where the system itself started Vertex from its login item. That was a
   development build: the installed app's own login is left. [Results and limits](UI%20Redesign%20Plan.md#19-ux10-running-without-a-window-results-and-limits-1-jan-2027).
-  A real login, Windows and Linux are left.
 
 ## Decisions proposed
 

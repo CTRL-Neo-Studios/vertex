@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import type {TypeTerm} from "@type32/workflows/core"
-import {defaultMessages, useWorkflowEditor, WorkflowWidget, WorkflowWorkbench, type WorkflowMessages} from "@type32/workflows/vue"
+import {defaultMessages, useWorkflowEditor, WorkflowViews, WorkflowWidget, WorkflowWorkbench, type WorkflowView} from "@type32/workflows/vue"
 import {readText, writeText} from "@tauri-apps/plugin-clipboard-manager"
+import type {DropdownMenuItem} from "@nuxt/ui"
 import type {SessionContext} from "#shared/plugin/api"
 import {ViewerLayout} from "~/plugin/ui"
 import type {UndoResult} from "../../shared/effects"
 import {useNotify} from "../lib/notify"
 import {useWorkflowManifest} from "../lib/useWorkflowManifest"
-import {failureOf, newWorkflow, parseWorkflow, useWorkflowRunner} from "../lib/useWorkflowRunner"
+import {newWorkflow, parseWorkflow, useWorkflowRunner} from "../lib/useWorkflowRunner"
+import {useWorkflowWords} from "../lib/words"
 import type {RunOutcome} from "../api"
 
 /**
- * The `.workflow` editor (workspace mode only). The file is untrusted JSON: it's loaded through `migrate`, and
- * a file that doesn't load stays read-only. Edits serialize back into the text model, which the tab autosaves.
+ * The `.workflow` editor (workspace mode only): a page of steps, or the same workflow as a canvas. The file is
+ * untrusted JSON: it's loaded through `migrate`, and a file that doesn't load stays read-only. Edits serialize back
+ * into the text model, which the tab autosaves.
  */
 const fileName = defineModel<string>('fileName')
 const content = defineModel<string>({default: ''})
@@ -33,27 +36,20 @@ const runner = useWorkflowRunner(props.session)
 const initial = parseWorkflow(content.value)
 const loadProblems = ref(initial.problems)
 
-// The canvas's own strings, translated; a getter, so a locale switch reaches them.
-const wf = (key: string, params: Record<string, unknown> = {}) => t(`plugins.workflows.canvas.${key}`, params)
-const messages = (): WorkflowMessages => ({
-    ...Object.fromEntries(Object.keys(defaultMessages).map(key => [key, wf(key)])) as unknown as WorkflowMessages,
-    cantConnect: reason => wf('cantConnect', {reason}),
-    getVariable: name => wf('getVariable', {name}),
-    setVariable: name => wf('setVariable', {name}),
-    defaultValue: value => wf('defaultValue', {value}),
-    selected: count => wf('selected', {count}),
-    referenceIn: (graph, node) => wf('referenceIn', {graph, node}),
-    variableName: n => wf('variableName', {n}),
-    blockName: n => wf('blockName', {n}),
-    usedBy: count => wf('usedBy', {count}),
-    returnVia: exit => wf('returnVia', {exit}),
-    pausedBefore: node => wf('pausedBefore', {node}),
-})
-// Node labels follow the app's language as of opening the tab.
+const words = useWorkflowWords()
+// Step names follow the app's language as of opening the tab.
 const editor = useWorkflowEditor(useWorkflowManifest().value, initial.doc ?? newWorkflow(), {
-    messages,
+    // A getter, so a locale switch reaches them.
+    messages: () => words.messages(defaultMessages),
+    show: words.show,
+    problem: words.problem,
     clipboard: {read: readText, write: writeText},
 })
+// A tab opens as what was chosen last, in any of them.
+const lastView = useLocalStorage<WorkflowView>('vertex-workflow-view', 'steps')
+const view = ref(lastView.value)
+watch(view, chosen => { lastView.value = chosen })
+const title = computed(() => (fileName.value ?? '').replace(/\.workflow$/i, ''))
 
 /** The picker an Entry, File, Note or Folder literal gets, by its resolved type. */
 const PATH_WIDGETS: Record<string, {kind: 'file' | 'folder' | 'any', extensions?: string}> = {
@@ -89,25 +85,30 @@ watch(content, text => {
     }
 })
 
-const errors = computed(() => editor.analysis.value.diagnostics.filter(d => d.severity === 'error'))
 const busy = ref(false)
 const outcome = shallowRef<RunOutcome>()
 const undone = shallowRef<UndoResult>()
+const listed = ref(false)
 
-// Runs go through the editor, so the canvas shows them live and can pause, step or cancel them. Trust is asked
-// first, so the run bar doesn't show over the prompt.
-async function act(kind: 'dry' | 'run') {
-    if (busy.value || editor.running.value || errors.value.length) return
-    undone.value = undefined
+// Runs go through the editor, so its views show them live and can pause, step or stop them. Trust is asked first, so
+// nothing of a run shows behind that question.
+async function act(kind: 'dry' | 'run', stepping = false) {
+    if (busy.value || editor.running.value || !editor.ready()) return
+    undone.value = outcome.value = undefined
     try {
         const doc = editor.snapshot()
-        const name = fileName.value || 'Workflow'
+        const name = title.value || t('plugins.workflows.fileType')
         if (kind === 'run' && !await runner.askTrust(doc, name, props.filePath)) return notify.info(t('plugins.workflows.workflow.declined'))
+        editor.stepping.value = stepping
         const out = await editor.run(live => kind === 'dry' ? runner.dryRun(doc, name, {}, live) : runner.run(doc, name, props.filePath, {}, live))
         if (!out) return notify.info(t('plugins.workflows.workflow.declined'))
         outcome.value = out
+        listed.value = out.dry && out.ops.length > 0
+        if (out.result.fault?.node) editor.focus(out.result.fault.node)
     } catch (error) {
-        notify.error(t('plugins.workflows.workflow.failed'), failureOf(error))
+        notify.error(t('plugins.workflows.workflow.failed'), await runner.failureOf(error, editor.snapshot()))
+    } finally {
+        editor.stepping.value = false
     }
 }
 defineShortcuts({meta_enter: () => act('run'), meta_shift_enter: () => act('dry')})
@@ -116,25 +117,41 @@ async function undo() {
     busy.value = true
     try {
         undone.value = await runner.undo()
+        outcome.value = undefined
         editor.trace.value = []
     } catch (error) {
-        notify.error(t('plugins.workflows.workflow.failed'), String(error))
+        notify.error(t('plugins.workflows.workflow.failed'), await runner.failureOf(error))
     } finally {
         busy.value = false
     }
 }
+function closeReport() {
+    outcome.value = undone.value = undefined
+    editor.trace.value = []
+}
+const runMenu = computed<DropdownMenuItem[]>(() => [
+    {label: t('plugins.workflows.workflow.stepByStep'), icon: 'i-lucide-step-forward', onSelect: () => void act('run', true)},
+])
 
-const status = computed(() => {
-    const r = outcome.value?.result
-    if (!r) return undefined
-    const dry = outcome.value!.dry ? `${t('plugins.workflows.workflow.dryRun')} · ` : ''
-    if (r.status === 'ok') return {color: 'success' as const, icon: 'i-lucide-circle-check', title: dry + t('plugins.workflows.workflow.ok', {steps: r.steps})}
-    return {
-        color: 'error' as const,
-        icon: 'i-lucide-octagon-alert',
-        title: dry + (r.status === 'aborted' ? t('plugins.workflows.workflow.aborted') : t('plugins.workflows.workflow.fault', {code: r.fault?.code ?? ''})),
-        description: r.fault?.message ?? '',
+/** How the last run went, or its undo, in a line. */
+const report = computed(() => {
+    const u = undone.value
+    if (u) {
+        const reasons = [...new Set(u.skipped.map(s => words.problem(s.reason) ?? s.reason))].join('; ')
+        return {
+            icon: 'i-lucide-undo-2', color: u.skipped.length ? 'text-warning' : 'text-muted',
+            text: [t('plugins.workflows.workflow.undone', {count: u.undone}, u.undone), u.skipped.length && t('plugins.workflows.workflow.undoSkipped', {count: u.skipped.length, reasons}, u.skipped.length)].filter(Boolean).join(' '),
+        }
     }
+    const out = outcome.value
+    if (!out) return undefined
+    const {fault, status} = out.result
+    const count = out.ops.length
+    const changes = t(out.dry ? 'plugins.workflows.workflow.wouldChangeCount' : 'plugins.workflows.workflow.changedCount', {count}, count)
+    if (status === 'ok') return out.dry ? {icon: 'i-lucide-eye', color: 'text-primary', text: changes} : {icon: 'i-lucide-circle-check', color: 'text-success', text: `${t('plugins.workflows.workflow.ok')} ${changes}`}
+    if (!fault || status === 'aborted') return {icon: 'i-lucide-square', color: 'text-muted', text: `${t('plugins.workflows.workflow.aborted')} ${changes}`}
+    const where = fault.node ? t('plugins.workflows.workflow.fault', {step: editor.said(fault.node)}) : t('plugins.workflows.workflow.faultPlain')
+    return {icon: 'i-lucide-circle-alert', color: 'text-error', text: `${where} ${editor.explainFault(fault)} ${count ? changes : ''}`}
 })
 </script>
 
@@ -148,7 +165,40 @@ const status = computed(() => {
         :showStatusBar="false"
         :topSpacing="false"
         :bottomSpacing="false"
+        :cursorText="false"
     >
+        <template v-if="!loadProblems.length" #header-left>
+            <WorkflowViews v-model="view" :editor="editor"/>
+        </template>
+        <template v-if="!loadProblems.length" #header-right>
+            <div class="flex items-center gap-1" data-part="workflow-run">
+                <UTooltip v-if="runner.canUndo.value && !editor.running.value" :text="t('plugins.workflows.workflow.undoHint')">
+                    <UButton
+                        size="sm" color="neutral" variant="ghost" icon="i-lucide-undo-2"
+                        :aria-label="t('plugins.workflows.workflow.undoHint')" :disabled="busy" @click="undo"
+                    />
+                </UTooltip>
+                <template v-if="editor.running.value">
+                    <UButton
+                        v-if="!editor.pausedAt.value && !editor.stepping.value"
+                        size="sm" color="neutral" variant="ghost" icon="i-lucide-pause"
+                        :label="t('plugins.workflows.canvas.pause')" @click="editor.stepping.value = true"
+                    />
+                    <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-square" :label="t('plugins.workflows.workflow.stop')" @click="editor.cancel()"/>
+                </template>
+                <template v-else>
+                    <UTooltip :text="t('plugins.workflows.workflow.dryRunHint')">
+                        <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-eye" :label="t('plugins.workflows.workflow.dryRun')" :disabled="busy" @click="act('dry')"/>
+                    </UTooltip>
+                    <UFieldGroup size="sm">
+                        <UButton color="neutral" variant="soft" icon="i-lucide-play" :label="t('plugins.workflows.workflow.run')" :disabled="busy" @click="act('run')"/>
+                        <UDropdownMenu :items="runMenu" :content="{align: 'end'}">
+                            <UButton color="neutral" variant="soft" icon="i-lucide-chevron-down" :aria-label="t('plugins.workflows.workflow.runMore')" :disabled="busy"/>
+                        </UDropdownMenu>
+                    </UFieldGroup>
+                </template>
+            </div>
+        </template>
         <div
             v-if="loadProblems.length"
             class="w-full p-6 pt-12"
@@ -161,15 +211,15 @@ const status = computed(() => {
                 :description="t('plugins.workflows.workflow.invalidDescription')"
             />
             <ul class="mt-3 space-y-1 font-mono text-xs text-muted">
-                <li v-for="(d, i) in loadProblems" :key="i"><span class="text-error">{{ d.code }}</span> {{ d.message }}</li>
+                <li v-for="(d, i) in loadProblems" :key="i">{{ d.message }}</li>
             </ul>
         </div>
-        <!-- Under the header, whose gradient fades the canvas out at the top, as a note fades under it. -->
+        <!-- Under the header, whose gradient fades it out at the top, as a note fades under it. -->
         <div
             v-else
             class="workflow-viewer w-full h-full"
         >
-            <WorkflowWorkbench :key="canvasKey" :editor="editor">
+            <WorkflowWorkbench :key="canvasKey" v-model:view="view" :editor="editor" :title="title" :top="40">
                 <template #widget="w">
                     <WorkflowPathWidget
                         v-if="pathWidget(w.type)"
@@ -179,6 +229,7 @@ const status = computed(() => {
                         :value="w.value"
                         :fallback="w.fallback"
                         :update="w.update"
+                        :embedded="w.where === 'menu'"
                     />
                     <WorkflowDataWidget
                         v-else-if="w.schema?.type === 'array' || w.schema?.type === 'object'"
@@ -187,60 +238,26 @@ const status = computed(() => {
                         :value="w.value"
                         :fallback="w.fallback"
                         :update="w.update"
+                        :embedded="w.where === 'menu'"
                     />
                     <WorkflowWidget v-else v-bind="w"/>
                 </template>
-                <template #toolbar>
-                    <UTooltip :text="errors.length ? t('plugins.workflows.workflow.runDisabled') : undefined" :disabled="!errors.length">
-                        <UButton
-                            size="sm"
-                            icon="i-lucide-play"
-                            class="shadow-sm"
-                            :label="t('plugins.workflows.workflow.run')"
-                            :loading="editor.running.value"
-                            :disabled="busy || editor.running.value || errors.length > 0"
-                            @click="act('run')"
-                        />
-                    </UTooltip>
-                    <UButton
-                        size="sm"
-                        color="neutral"
-                        variant="outline"
-                        icon="i-lucide-flask-conical"
-                        class="bg-default shadow-sm"
-                        :label="t('plugins.workflows.workflow.dryRun')"
-                        :disabled="busy || editor.running.value || errors.length > 0"
-                        @click="act('dry')"
-                    />
-                    <UButton
-                        size="sm"
-                        color="neutral"
-                        variant="outline"
-                        icon="i-lucide-undo-2"
-                        class="bg-default shadow-sm"
-                        :aria-label="t('plugins.workflows.workflow.undo')"
-                        :disabled="busy || editor.running.value || !runner.canUndo.value"
-                        @click="undo"
-                    />
-                </template>
-                <template #inspector>
-                    <section class="p-3">
-                        <h3 class="mb-2 text-xs font-medium text-dimmed">{{ t('plugins.workflows.workflow.lastRun') }}</h3>
-                        <p v-if="!status" class="text-sm text-muted">{{ t('plugins.workflows.workflow.noRun') }}</p>
-                        <div v-else class="space-y-2">
-                            <UAlert :color="status.color" variant="soft" :icon="status.icon" :title="status.title" :description="status.description"/>
-                            <h4 class="text-xs text-dimmed">{{ outcome!.dry ? t('plugins.workflows.workflow.wouldChange') : t('plugins.workflows.workflow.changed') }}</h4>
-                            <WorkflowOps :ops="outcome!.ops"/>
+                <template #report>
+                    <section v-if="report" class="wf-float flex flex-col overflow-hidden" data-part="workflow-report" role="status">
+                        <div v-if="listed && outcome" class="max-h-56 overflow-y-auto fade-edges px-3.5 pt-3">
+                            <WorkflowOps :ops="outcome.ops"/>
                         </div>
-                        <UAlert
-                            v-if="undone"
-                            class="mt-2"
-                            :color="undone.skipped.length ? 'warning' : 'success'"
-                            variant="soft"
-                            icon="i-lucide-undo-2"
-                            :title="t('plugins.workflows.workflow.undone', {count: undone.undone})"
-                            :description="undone.skipped.length ? t('plugins.workflows.workflow.undoSkipped', {count: undone.skipped.length, reasons: [...new Set(undone.skipped.map(s => s.reason))].join('; ')}) : ''"
-                        />
+                        <div class="flex items-center gap-2 py-1.5 ps-3.5 pe-1.5 text-sm">
+                            <UIcon :name="report.icon" class="size-4 shrink-0" :class="report.color"/>
+                            <p class="min-w-0 grow pe-2">{{ report.text }}</p>
+                            <UButton
+                                v-if="outcome?.ops.length" size="sm" color="neutral" variant="ghost"
+                                :label="t(listed ? 'plugins.workflows.workflow.hide' : 'plugins.workflows.workflow.show')" @click="listed = !listed"
+                            />
+                            <UButton v-if="outcome?.dry && outcome.result.status === 'ok' && outcome.ops.length" size="sm" color="neutral" variant="soft" :label="t('plugins.workflows.workflow.run')" @click="act('run')"/>
+                            <UButton v-else-if="outcome && !outcome.dry && runner.canUndo.value" size="sm" color="neutral" variant="ghost" :label="t('plugins.workflows.workflow.undo')" :disabled="busy" @click="undo"/>
+                            <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('plugins.workflows.workflow.close')" @click="closeReport"/>
+                        </div>
                     </section>
                 </template>
             </WorkflowWorkbench>
@@ -249,39 +266,10 @@ const status = computed(() => {
 </template>
 
 <style scoped>
-@reference "../../../../app/assets/css/main.css";
 /* It moves as the theme says. */
 .workflow-viewer {
     --wf-enter: var(--vertex-pane-enter);
     --wf-exit: var(--vertex-pane-exit);
     --wf-ease: var(--vertex-pane-ease);
-}
-/*
- * The canvas runs under the tab's header (h-10); what the workbench pins to the top (its side panels and the canvas's
- * banner) starts below it, where it can be clicked. `@type32/workflows` has no top inset (`insets` is left and right).
- */
-.workflow-viewer :deep(.inset-y-3) {
-    top: calc(2.5rem + 0.75rem);
-}
-
-.workflow-viewer :deep(.top-3.left-1\/2) {
-    top: calc(2.5rem + 0.75rem);
-}
-
-/* The package divides its node list with a line and outlines every node: tone instead, as in the rest of the app. */
-.workflow-viewer :deep(nav.border-e) {
-    @apply fade-edges no-scrollbar;
-    border: 0;
-}
-
-.workflow-viewer :deep(nav.border-e ~ * .overflow-y-auto) {
-    @apply fade-edges;
-    --fade-top-size: 0px;
-}
-
-.workflow-viewer :deep(.ring.text-start) {
-    --tw-ring-shadow: 0 0 #0000;
-    background: color-mix(in oklab, var(--ui-bg-elevated) 60%, transparent);
-    &:hover { background: var(--ui-bg-elevated); }
 }
 </style>

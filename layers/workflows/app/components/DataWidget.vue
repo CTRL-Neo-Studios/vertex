@@ -12,6 +12,8 @@ const props = defineProps<{
     value: Json | undefined,
     fallback: Json | undefined,
     update: (value: Json | undefined) => void,
+    /** In a menu that's open already: the form itself. */
+    embedded?: boolean,
 }>()
 const {t} = useI18n()
 const list = computed(() => props.schema.type === 'array')
@@ -35,19 +37,21 @@ function set(v: unknown) {
 <template>
     <UInputTags
         v-if="tags"
-        size="xs"
-        class="min-w-32 max-w-64"
+        size="sm"
+        variant="soft"
+        class="min-w-32 max-w-80"
         :model-value="Array.isArray(props.value) ? props.value as string[] : []"
         :placeholder="Array.isArray(props.fallback) && props.fallback.length ? props.fallback.join(', ') : t('plugins.workflows.data.addItem')"
         @update:model-value="set"
     />
+    <YamlFormField v-else-if="props.embedded" class="w-full" :field-key="props.port" :model-value="shown as never" size="xs" @update:model-value="set" @remove="props.update(undefined)"/>
     <UPopover v-else>
         <UButton
             size="xs"
             color="neutral"
-            variant="outline"
+            variant="soft"
             :icon="list ? 'i-lucide-list' : 'i-lucide-braces'"
-            :label="t(list ? 'plugins.workflows.data.list' : 'plugins.workflows.data.dictionary', {count})"
+            :label="t(list ? 'plugins.workflows.data.list' : 'plugins.workflows.data.dictionary', {count}, count)"
             :class="props.value === undefined && 'text-dimmed'"
         />
         <template #content>
